@@ -67,9 +67,10 @@
 ///     a variable, so `a - a / b * b` is written where C writes `a % b`.
 ///   - MISSING: arguments of `main`, so the command line is read with `mu:process` and split by hand,
 ///     and the quotes that it may have are not looked at.
-///   - MISSING: a `Rune` as a `Byte`. A rune literal is compared with a `Byte` with `==`, but it has no
-///     order with one, and it is not an argument for a parameter of a `Byte`, so the numbers of the
-///     characters are written, such as 48 for `'0'`, or the compared byte is made an `Int`.
+///   - MISSING: a `Rune` as a `Byte`. A rune literal is compared with a `Byte` with `==` and is given
+///     to a parameter of a `Byte`, but it has no order with one and is not the value of a variable of
+///     one, so the numbers of the characters are written, such as 48 for `'0'`, or the compared byte
+///     is made an `Int`.
 ///   - MISSING: the sizes of the integers in memory. An `I32` takes 8 bytes in a struct or an array,
 ///     so a pointer to one is not a pointer to an `int`. `mu:net` makes the structures that Winsock
 ///     takes, `WSADATA` and `sockaddr_in`, and the `DWORD` that `setsockopt` takes, as bytes by hand.
@@ -162,7 +163,6 @@ LEFT_PARENTHESIS  : Byte : cast(Byte)'('
 RIGHT_PARENTHESIS : Byte : cast(Byte)')'
 SPACE             : Byte : cast(Byte)' '
 HASH              : Byte : cast(Byte)'#'
-DASH              : Byte : cast(Byte)'-'
 DOT               : Byte : cast(Byte)'.'
 QUESTION          : Byte : cast(Byte)'?'
 CARRIAGE_RETURN   : Byte : cast(Byte)'\r'
@@ -241,7 +241,9 @@ put_int :: proc(buffer: []Byte, at: Int, number: Int) Int ->
         position = put_byte(buffer, position, digits[count - 1 - index])
     return position
 
-/// Whether the bytes are the characters of `text`, which are all of the ASCII range here.
+/// Whether the bytes are the characters of `text`, which are all of the ASCII range here. It is for a
+/// `text` that is known only when the program runs: bytes are compared with a string that is written
+/// out by `==`, as in `bytes == "GET"`.
 bytes_are :: proc(bytes: []Byte, text: Str) Bool ->
     if length_of(bytes) not= length_of(text) ->
         return false
@@ -268,10 +270,10 @@ bytes_end_with :: proc(bytes: []Byte, text: Str) Bool ->
 is_digit_at :: proc(bytes: []Byte, index: Int) Bool ->
     return index >= 0 and index < length_of(bytes) and cast(Int)bytes[index] >= ZERO and cast(Int)bytes[index] <= NINE
 
-/// Where the first two bytes in a row that are `target` are in `bytes`, or -1.
-find_pair :: proc(bytes: []Byte, target: Byte) Int ->
+/// Where the first `**` is in `bytes`, which ends a text that is bold, or -1.
+find_double_star :: proc(bytes: []Byte) Int ->
     for index in 0..<length_of(bytes) - 1 ->
-        if bytes[index] == target and bytes[index + 1] == target ->
+        if bytes[index:index + 2] == "**" ->
             return index
     return -1
 
@@ -363,9 +365,9 @@ receive_head :: proc(client: mu.Socket, buffer: []Byte) Int ->
 /// Where the body of a request starts, which is after the empty line that ends its head, `CR LF CR LF`,
 /// or -1 when the bytes have no such line.
 find_head_end :: proc(bytes: []Byte) Int ->
-    for index in 3..<length_of(bytes) ->
-        if bytes[index] == '\n' and bytes[index - 1] == '\r' and bytes[index - 2] == '\n' and bytes[index - 3] == '\r' ->
-            return index + 1
+    for end in 4..<=length_of(bytes) ->
+        if bytes[end - 4:end] == "\r\n\r\n" ->
+            return end
     return -1
 
 // ---------------------------------------------------------------------------------------------
@@ -600,9 +602,9 @@ render_inline :: proc(out: ^Output, text: []Byte) ->
                 index += code_length + 2
                 continue
 
-        if value == STAR and rest > 1 and text[index + 1] == STAR ->
+        if rest > 1 and text[index:index + 2] == "**" ->
             strong := text[index + 2:]
-            strong_length := find_pair(strong, STAR)
+            strong_length := find_double_star(strong)
             if strong_length > 0 ->
                 emit_text(out, "<strong>")
                 render_inline(out, strong[0:strong_length])
@@ -720,14 +722,14 @@ close_everything :: proc(out: ^Output, state: ^Render) ->
 /// Gives how many bytes the marker of a list item takes, `- `, `* ` or `12. `, and whether it is a
 /// number. It is 0 when the text does not start with one.
 list_marker :: proc(text: []Byte) (Int, Bool) ->
-    // MISSING: parentheses to group a condition, so the two bullets are two conditions.
-    if length_of(text) > 1 and text[1] == SPACE ->
-        if text[0] == DASH or text[0] == STAR ->
+    // MISSING: parentheses to group a condition, so the length is a condition of its own.
+    if length_of(text) > 1 ->
+        if text[0:2] == "- " or text[0:2] == "* " ->
             return 2, false
     digits := 0
     for is_digit_at(text, digits) ->
         digits += 1
-    if digits > 0 and digits + 1 < length_of(text) and text[digits] == DOT and text[digits + 1] == SPACE ->
+    if digits > 0 and digits + 1 < length_of(text) and text[digits:digits + 2] == ". " ->
         return digits + 2, true
     return 0, false
 
@@ -813,7 +815,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
             emit_text(out, "<pre><code>")
         state.in_code = true
         state.code_indent = indent
-        state.is_mialu_code = bytes_are(language, "mialu")
+        state.is_mialu_code = language == "mialu"
         return 0
 
     if indent == 0 and text[0] == '#' ->
@@ -834,7 +836,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
             emit_text(out, ">\n")
             return 0
 
-    if bytes_are(text, "---") ->
+    if text == "---" ->
         close_everything(out, state)
         emit_text(out, "<hr>\n")
         return 0
@@ -1098,15 +1100,6 @@ is_word_byte :: proc(value: Byte) Bool ->
 is_word_at :: proc(bytes: []Byte, index: Int) Bool ->
     return index >= 0 and index < length_of(bytes) and is_word_byte(bytes[index])
 
-/// Whether two sequences of bytes are the same.
-bytes_equal :: proc(first: []Byte, second: []Byte) Bool ->
-    if length_of(first) not= length_of(second) ->
-        return false
-    for index in 0..<length_of(first) ->
-        if first[index] not= second[index] ->
-            return false
-    return true
-
 /// Whether `word` is one of the words of `list`, which are separated by spaces.
 list_has :: proc(list: Str, word: []Byte) Bool ->
     matched := 0
@@ -1218,7 +1211,7 @@ emit_json_bytes :: proc(out: ^Output, bytes: []Byte, strip_links: Bool) Int ->
 
         // The carriage return before a line feed is how Windows ends a line, and is not text. One
         // that is not is, such as the one that a string of the program has.
-        if value == '\r' and index + 1 < length_of(bytes) and bytes[index + 1] == LINE_FEED ->
+        if index + 1 < length_of(bytes) and bytes[index:index + 2] == "\r\n" ->
             index += 1
             continue
         emit_json_byte(out, value)
@@ -1380,14 +1373,17 @@ emit_json_string :: proc(out: ^Output, bytes: []Byte) Int ->
     emit_text(out, "\"")
     return 0
 
+/// The lower case of a byte that is a capital letter of the ASCII range, and any other byte as it is.
+lower_case :: proc(value: Byte) Byte ->
+    if cast(Int)value >= UPPER_A and cast(Int)value <= UPPER_Z ->
+        return int_to_byte(cast(Int)value + LETTER_CASE_OFFSET)
+    return value
+
 /// Puts the bytes in the page as a JSON string of their lower case, which are all ASCII here.
 emit_json_lower :: proc(out: ^Output, bytes: []Byte) Int ->
     emit_text(out, "\"")
     for value in bytes ->
-        if cast(Int)value >= UPPER_A and cast(Int)value <= UPPER_Z ->
-            emit_byte(out, int_to_byte(cast(Int)value + LETTER_CASE_OFFSET))
-        else ->
-            emit_byte(out, value)
+        emit_byte(out, lower_case(value))
     emit_text(out, "\"")
     return 0
 
@@ -1475,7 +1471,7 @@ emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte)
         text := line[0:length]
         stripped := trim(text)
         if not in_enum ->
-            if bytes_are(stripped, "typedef enum {") ->
+            if stripped == "typedef enum {" ->
                 in_enum = true
             continue
         if bytes_start_with(stripped, "} Token_Kind;") ->
@@ -1503,7 +1499,7 @@ emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte)
                 is_member = true
             else if bytes_start_with(stripped[name_end:], " = ") ->
                 start := name_end + 3
-                if start + 3 < length_of(stripped) and stripped[start] == QUOTE and stripped[start + 2] == QUOTE and stripped[start + 3] == COMMA ->
+                if start + 3 < length_of(stripped) and stripped[start] == QUOTE and stripped[start + 2:start + 4] == "'," ->
                     is_member = true
                     value_start = start
                     value_end = start + 3
@@ -1602,7 +1598,7 @@ find_ast_description :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, name
             start := length_of(AST_ENTRY)
             entry := text[start:]
             name_length := mu.find_first_index_of(entry, BACKTICK)
-            if name_length >= 0 and bytes_equal(entry[0:name_length], name) ->
+            if name_length >= 0 and entry[0:name_length] == name ->
                 is_found = true
                 rest := entry[name_length + 1:]
                 // The name is followed by a colon, and a space that is not part of the description.
@@ -1644,7 +1640,7 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []By
         text := line[0:length]
         stripped := trim(text)
         if not in_enum ->
-            if bytes_are(stripped, "typedef enum {") ->
+            if stripped == "typedef enum {" ->
                 in_enum = true
             continue
         if bytes_start_with(stripped, "} Ast_Node_Type;") ->
@@ -1737,7 +1733,7 @@ emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
             break
         text := line[0:length]
         if not in_section ->
-            if bytes_are(text, "## Reserved words") ->
+            if text == "## Reserved words" ->
                 in_section = true
             continue
         if in_block ->
@@ -1830,7 +1826,7 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
             break
         text := line[0:length]
         if not in_section ->
-            if bytes_are(text, "## Operators") ->
+            if text == "## Operators" ->
                 in_section = true
             continue
         if bytes_start_with(text, "## ") ->
@@ -1977,7 +1973,7 @@ first_visible :: proc(bytes: []Byte) Int ->
 /// Where the `*/` that ends a block comment starts, from `from` on, or -1.
 find_comment_end :: proc(bytes: []Byte, from: Int) Int ->
     for index in from..<length_of(bytes) - 1 ->
-        if bytes[index] == '*' and bytes[index + 1] == '/' ->
+        if bytes[index:index + 2] == "*/" ->
             return index
     return -1
 
@@ -2487,17 +2483,11 @@ content_length_of :: proc(head: []Byte) Int ->
         // A line ends with a carriage return and a line feed, and the carriage return is not part of it.
         field := head[start:start + trim_lines(head[start:end])]
         if length_of(field) > 15 ->
-            name := field[0:15]
-            matches := true
-            index := 0
-            for character in "content-length:" ->
-                lower := cast(Int)name[index]
-                if lower >= UPPER_A and lower <= UPPER_Z ->
-                    lower += LETTER_CASE_OFFSET
-                if lower not= cast(Int)character ->
-                    matches = false
-                index += 1
-            if matches ->
+            // The name of a header is the same in either case, so it is compared in lower case.
+            name := [15]Byte { .. = 0 }
+            for index in 0..<15 ->
+                name[index] = lower_case(field[index])
+            if name == "content-length:" ->
                 rest := field[15:]
                 rest = trim(rest)
                 digits, is_number := try_str_to_int(utf8_decode_or_empty(rest))
@@ -2690,9 +2680,9 @@ answer :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, request: []Byte, d
     if not is_line or not bytes_start_with(version, "HTTP/") ->
         return send_error(client, STATUS_BAD_REQUEST, "Bad Request", true)
 
-    is_head := bytes_are(method, "HEAD")
-    is_post := bytes_are(method, "POST")
-    if not is_head and not is_post and not bytes_are(method, "GET") ->
+    is_head := method == "HEAD"
+    is_post := method == "POST"
+    if not is_head and not is_post and method not= "GET" ->
         return send_error(client, STATUS_METHOD_NOT_ALLOWED, "Method Not Allowed", true)
 
     // What follows a `?` or a `#` is not part of the page.
@@ -2705,29 +2695,29 @@ answer :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, request: []Byte, d
     // The only page that is posted to is the compiler of the playground.
     if is_post ->
         head_end := find_head_end(request)
-        if bytes_are(target, "/compile") and head_end >= 0 ->
+        if target == "/compile" and head_end >= 0 ->
             return send_compile(client, arena, directory, request, head_end)
         return send_error(client, STATUS_METHOD_NOT_ALLOWED, "Method Not Allowed", true)
 
-    if bytes_are(target, "/") ->
+    if target == "/" ->
         return send_index(client, arena, directory, with_body)
-    if bytes_are(target, "/logo.png") ->
+    if target == "/logo.png" ->
         path := [PATH_BYTES]Byte { .. = 0 }
         path_length := make_path(path[:], directory, "/media/mialu-logo.png", path[0:0], "")
         return send_file(client, arena, path[0:path_length], "image/png", with_body)
     // The playground and the page of the internals of the compiler are files of the project, and so are
     // the programs that the playground offers as examples, which its page asks for.
-    if bytes_are(target, "/tools/playground") ->
+    if target == "/tools/playground" ->
         return send_page(client, arena, directory, "/tests/wasm/", "playground.html", with_body)
-    if bytes_are(target, "/tools/internals") ->
+    if target == "/tools/internals" ->
         return send_page(client, arena, directory, "/tests/wasm/", "internals.html", with_body)
-    if bytes_are(target, "/api/internals") ->
+    if target == "/api/internals" ->
         return send_internals(client, arena, directory, with_body)
-    if bytes_are(target, "/tools/architecture") ->
+    if target == "/tools/architecture" ->
         return send_page(client, arena, directory, "/tests/wasm/", "architecture.html", with_body)
-    if bytes_are(target, "/tools/stats") ->
+    if target == "/tools/stats" ->
         return send_page(client, arena, directory, "/tests/wasm/", "stats.html", with_body)
-    if bytes_are(target, "/api/stats") ->
+    if target == "/api/stats" ->
         return send_stats(client, arena, directory, with_body)
     if bytes_start_with(target, "/test-code/wasm/") ->
         return send_static(client, arena, directory, "/test-code/wasm/", target[length_of("/test-code/wasm/"):], with_body)
