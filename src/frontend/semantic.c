@@ -490,6 +490,8 @@ static bool semantic_constants_check(Semantic_Analyzer *analyzer) {
                 bool is_candidate = node_type == AST_NODE_TYPE_ADDITION ||
                                     node_type == AST_NODE_TYPE_AND ||
                                     node_type == AST_NODE_TYPE_BOOL_LITERAL ||
+                                    // The cast of a rune that is known to an integer type.
+                                    node_type == AST_NODE_TYPE_CAST ||
                                     node_type == AST_NODE_TYPE_COMPARISON ||
                                     is_int_to_str ||
                                     node_type == AST_NODE_TYPE_CONCATENATION ||
@@ -591,10 +593,19 @@ static Str semantic_constant_subject(Semantic_Analyzer const *analyzer, Ast_Node
                                      Ast_Node_Index definition) {
     assert(definition < analyzer->node_count);
 
+    Ast_Node const *definition_node = &analyzer->nodes[definition];
+    bool is_in_procedure =
+        definition_node->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+        analyzer->nodes[definition_node->first_child].node_type == AST_NODE_TYPE_PROCEDURE;
     Ast_Node_Index current = node;
     // Each step goes to a child, so there cannot be more than there are nodes.
     for (size_t i = 0; i < analyzer->node_count && current != AST_NODE_INDEX_NONE; i += 1) {
         Ast_Node const *current_node = &analyzer->nodes[current];
+        // A cast of a rune in a procedure has no name but the one of its type, which is where the
+        // error is, as the name of the procedure is not.
+        if (current_node->node_type == AST_NODE_TYPE_CAST && is_in_procedure) {
+            return current_node->payload.cast.type_name;
+        }
         if (current_node->node_type == AST_NODE_TYPE_IDENTIFIER) {
             return current_node->payload.identifier.name;
         }
