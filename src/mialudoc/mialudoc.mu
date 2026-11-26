@@ -291,26 +291,26 @@ find_double_star :: proc(bytes: []Byte) Int ->
     return -1
 
 /// Where the bytes start after the spaces at their start.
-trim_start :: proc(bytes: []Byte) Int ->
+index_of_trim_space_start :: proc(bytes: []Byte) Int ->
     index := 0
     for index < length_of(bytes) and bytes[index] == SPACE ->
         index += 1
     return index
 
 /// Where the bytes end before the spaces at their end.
-trim_end :: proc(bytes: []Byte) Int ->
+index_of_trim_space_end :: proc(bytes: []Byte) Int ->
     end := length_of(bytes)
     for end > 0 and bytes[end - 1] == SPACE ->
         end -= 1
     // Bytes that are all spaces end where they start, so a range from one to the other is empty.
-    start := trim_start(bytes)
+    start := index_of_trim_space_start(bytes)
     if end < start ->
         end = start
     return end
 
 /// The bytes without the spaces at their start and at their end.
-trim :: proc(bytes: []Byte) []Byte ->
-    return bytes[trim_start(bytes):trim_end(bytes)]
+trim_space :: proc(bytes: []Byte) []Byte ->
+    return bytes[index_of_trim_space_start(bytes):index_of_trim_space_end(bytes)]
 
 /// Whether a byte can be in the name of a document: a letter, a digit, `-` or `_`.
 is_name_byte :: proc(value: Byte) Bool ->
@@ -774,12 +774,12 @@ render_table_row :: proc(out: ^Output, text: []Byte, is_head: Bool) ->
             cell_start = position + 1
     if cell_start < length_of(text) ->
         rest := text[cell_start:]
-        if trim_start(rest) < length_of(rest) ->
+        if index_of_trim_space_start(rest) < length_of(rest) ->
             render_table_cell(out, rest, is_head)
     emit_text(out, "</tr>")
 
 render_table_cell :: proc(out: ^Output, cell: []Byte, is_head: Bool) ->
-    trimmed := trim(cell)
+    trimmed := trim_space(cell)
     if is_head ->
         emit_text(out, "<th>")
     else ->
@@ -792,7 +792,7 @@ render_table_cell :: proc(out: ^Output, cell: []Byte, is_head: Bool) ->
 
 /// Puts the HTML of one line of Markdown, and keeps in `state` what the next line needs to know.
 render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
-    indent := trim_start(line)
+    indent := index_of_trim_space_start(line)
     text := line[indent:]
 
     if state.in_code ->
@@ -819,7 +819,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
             close_lists(out, state)
         close_flow(out, state)
         language := text[3:]
-        language = trim(language)
+        language = trim_space(language)
         if length_of(language) > 0 ->
             emit_text(out, "<pre><code class=\"language-")
             emit_escaped(out, language)
@@ -1495,7 +1495,7 @@ emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte)
         if not has_line ->
             break
         text := line[0:length]
-        stripped := trim(text)
+        stripped := trim_space(text)
         if not in_enum ->
             if stripped == "typedef enum {" ->
                 in_enum = true
@@ -1504,7 +1504,7 @@ emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte)
             break
         if bytes_start_with(stripped, "//") ->
             rest := stripped[2:]
-            rest = trim(rest)
+            rest = trim_space(rest)
             if comment_length > 0 ->
                 comment_length = put_byte(comment[:], comment_length, 32)
             comment_length = put_bytes(comment[:], comment_length, rest)
@@ -1630,12 +1630,12 @@ find_ast_description :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, name
                 // The name is followed by a colon, and a space that is not part of the description.
                 if length_of(rest) > 0 and rest[0] == COLON ->
                     rest = rest[1:]
-                rest = trim(rest)
+                rest = trim_space(rest)
                 length = put_bytes(description, 0, rest)
         else if is_found ->
             if bytes_start_with(text, AST_CONTINUATION) ->
                 rest := text[length_of(AST_CONTINUATION):]
-                rest = trim(rest)
+                rest = trim_space(rest)
                 length = put_byte(description, length, 32)
                 length = put_bytes(description, length, rest)
             else ->
@@ -1664,7 +1664,7 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []By
         if not has_line ->
             break
         text := line[0:length]
-        stripped := trim(text)
+        stripped := trim_space(text)
         if not in_enum ->
             if stripped == "typedef enum {" ->
                 in_enum = true
@@ -1854,7 +1854,7 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
             continue
         if bytes_start_with(text, "## ") ->
             break
-        text = text[0:trim_end(text)]
+        text = text[0:index_of_trim_space_end(text)]
         if length_of(text) == 0 or text[0] not= PIPE or text[length_of(text) - 1] not= PIPE ->
             continue
 
@@ -1869,13 +1869,13 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
         if count not= 5 ->
             continue
         cell := text[bars[0] + 1:bars[1]]
-        operator_text := trim(cell)
+        operator_text := trim_space(cell)
         cell = text[bars[1] + 1:bars[2]]
-        description := trim(cell)
+        description := trim_space(cell)
         cell = text[bars[2] + 1:bars[3]]
-        precedence_text := trim(cell)
+        precedence_text := trim_space(cell)
         cell = text[bars[3] + 1:bars[4]]
-        example := trim(cell)
+        example := trim_space(cell)
         is_number := length_of(precedence_text) > 0
         for value in precedence_text ->
             if cast(Int)value < ZERO or cast(Int)value > NINE ->
@@ -2522,7 +2522,7 @@ content_length_of :: proc(head: []Byte) Int ->
                 name[index] = lower_case(field[index])
             if name == "content-length:" ->
                 rest := field[15:]
-                rest = trim(rest)
+                rest = trim_space(rest)
                 digits, is_number := try_str_to_int(utf8_decode_or_empty(rest))
                 if is_number ->
                     return digits
