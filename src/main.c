@@ -209,6 +209,7 @@ static bool         main_result_type_write                 (Ast_Node const *node
                                                             size_t text_size_bytes);
 static bool         main_text_write                        (char *text, size_t text_size_bytes,
                                                             Str part);
+static bool         main_type_text_is_string               (char const *type);
 static bool         main_type_text_write                   (Ast_Node const *nodes,
                                                             Ast_Node_Index type_node, char *text,
                                                             size_t text_size_bytes);
@@ -1214,8 +1215,9 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
         if (node->node_type == AST_NODE_TYPE_PARAMETER) {
             return main_type_text_write(nodes, node->first_child, text, text_size_bytes);
         } else if (node->node_type == AST_NODE_TYPE_FOR_STATEMENT) {
-            // The iterator of a range is an `Int`, and the one of an array or a slice is one of
-            // its elements, so it has the type that the brackets of the array leave.
+            // The iterator of a range is an `Int`, the one of a string is one of its characters,
+            // a `Rune`, and the one of an array or a slice is one of its elements, so it has the
+            // type that the brackets of the array leave.
             if (nodes[node->first_child].node_type == AST_NODE_TYPE_RANGE) {
                 return main_text_write(text, text_size_bytes, STR("Int"));
             }
@@ -1224,6 +1226,9 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
                                                node->first_child, depth + 1, sequence,
                                                sizeof(sequence))) {
                 return false;
+            }
+            if (main_type_text_is_string(sequence)) {
+                return main_text_write(text, text_size_bytes, STR("Rune"));
             }
             char const *close = sequence[0] == '[' ? strchr(sequence, ']') : NULL;
             return close != NULL &&
@@ -1467,6 +1472,23 @@ static bool main_expression_type_write(Ast_Node const *nodes, Semantic_Binding c
                main_text_write(text, text_size_bytes, node->payload.struct_literal.name);
     case AST_NODE_TYPE_ARRAY_LITERAL:
         return main_array_literal_type_write(nodes, expression, text, text_size_bytes);
+    case AST_NODE_TYPE_CALL:
+        // A constant, such as the text that `int_to_str` makes, has the type of its value.
+        if (constants[expression].status == CONSTANT_STATUS_OK) {
+            break;
+        }
+        if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+            return main_built_in_result_write(node->payload.call.name, 0, text, text_size_bytes);
+        }
+        if (binding.kind == SEMANTIC_BINDING_KIND_CONSTANT) {
+            // A call that is a part of an expression gives one value.
+            Ast_Node const *procedure = &nodes[nodes[binding.target].first_child];
+            return procedure->node_type == AST_NODE_TYPE_PROCEDURE &&
+                   ast_procedure_return_count(procedure) == 1 &&
+                   main_text_write(text, text_size_bytes,
+                                   ast_procedure_return_type_at(procedure, 0));
+        }
+        return false;
     case AST_NODE_TYPE_DEREFERENCE:
     case AST_NODE_TYPE_SLICE:
     case AST_NODE_TYPE_SUBSCRIPT:
@@ -1483,6 +1505,12 @@ static bool main_expression_type_write(Ast_Node const *nodes, Semantic_Binding c
         }
         if (node->node_type == AST_NODE_TYPE_SUBSCRIPT ||
             node->node_type == AST_NODE_TYPE_SLICE) {
+            // A subscript of a string is one of its characters, and a range of it is a string.
+            if (main_type_text_is_string(base)) {
+                return main_text_write(text, text_size_bytes,
+                                       node->node_type == AST_NODE_TYPE_SUBSCRIPT ? STR("Rune")
+                                                                                  : STR("Str"));
+            }
             // The type of an array or a slice has the brackets first, and the element is the rest.
             char const *close = base[0] == '[' ? strchr(base, ']') : NULL;
             if (close == NULL) {
@@ -1508,8 +1536,25 @@ static bool main_expression_type_write(Ast_Node const *nodes, Semantic_Binding c
                main_type_text_write(nodes, nodes[field].first_child, text, text_size_bytes);
     }
     default:
+        break;
+    }
+    // A literal, and anything else that is known when the program is compiled, such as the text
+    // that `++` joins, has the type of its value.
+    Constant_Value known = constants[expression];
+    if (known.status != CONSTANT_STATUS_OK) {
         return false;
     }
+    int written = snprintf(text, text_size_bytes, "%s",
+                           main_constant_type_text(known.type, false));
+    return written >= 0 && (size_t)written < text_size_bytes;
+}
+
+/**
+ * Returns whether `type`, a type as `dump-types` writes it, is the one of a string, also of a
+ * constant that has no type of its own.
+ */
+static bool main_type_text_is_string(char const *type) {
+    return strcmp(type, "Str") == 0 || strcmp(type, "untyped Str") == 0;
 }
 
 /**

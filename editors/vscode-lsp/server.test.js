@@ -479,6 +479,61 @@ test("a name that stores the result of a cast shows the type that the cast names
     });
 });
 
+test("the iterator of a for statement over a string shows that it is a rune", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///characters.mu";
+        const text = [
+            "package characters",
+            "",
+            "name :: proc() Str ->",
+            "    return \"name\"",
+            "",
+            "count :: proc(text: Str) Int ->",
+            "    for character in text ->",
+            "        copy := character",
+            "    for written in \"héllo\" ->",
+            "        continue",
+            "    for returned in name() ->",
+            "        continue",
+            "    for sliced in text[1:] ->",
+            "        continue",
+            "    first := text[0]",
+            "    rest := text[1:]",
+            "    return length_of(rest)",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = async (line, character) =>
+            (await request("textDocument/hover", {
+                textDocument: { uri }, position: { line, character },
+            })).result.contents.value;
+
+        // Where it is defined and where it is used, with the string that it is a character of.
+        const ofText = "```mialu\ncharacter: Rune\n```\nelement of\n```mialu\ntext: Str\n```";
+        assert.strictEqual(await hover(6, 8), ofText);
+        assert.strictEqual(await hover(7, 16), ofText);
+        assert.match(await hover(7, 8), /copy: Rune/);
+        // A string that is not a name: a literal, what a call returns and a range of a string.
+        assert.match(await hover(8, 8), /written: Rune/);
+        assert.match(await hover(10, 8), /returned: Rune/);
+        assert.match(await hover(12, 8), /sliced: Rune/);
+        // A character and a range of a string have their types too.
+        assert.match(await hover(14, 4), /first: Rune/);
+        assert.match(await hover(15, 4), /rest: Str/);
+        assert.strictEqual((await request("shutdown", null)).result, null);
+    });
+});
+
 test("a call of a polymorphic procedure shows the types that are deduced", async () => {
     await withServer(async (request, notify) => {
         await request("initialize", {
