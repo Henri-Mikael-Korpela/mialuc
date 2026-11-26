@@ -25,7 +25,7 @@ console.log("Grade, for 95, 70 and 20:", grade(95n), grade(70n), grade(20n));
 console.log("Leap year, for 2024, 1900, 2000 and 2023:", Boolean(is_leap_year(2024n)),
     Boolean(is_leap_year(1900n)), Boolean(is_leap_year(2000n)), Boolean(is_leap_year(2023n)));
 // The keywords and, or and not combine Bool values. not binds tighter than and, and and tighter
-// than or, and a comparison binds tighter than all three. There are no parentheses yet.
+// than or, and a comparison binds tighter than all three.
 console.log("Not, for true and false:", Boolean(logical_not(true)), Boolean(logical_not(false)));
 console.log("And, for the four combinations:", Boolean(logical_and(false, false)),
     Boolean(logical_and(false, true)), Boolean(logical_and(true, false)),
@@ -59,3 +59,22 @@ console.log("Fizz only, for 3, 5, 15 and 7:", Boolean(fizz_buzz_only(3n)),
 console.log("Can enter, for (20, ticket), (10, ticket), (20, no ticket), (20, ticket, banned):",
     can_enter(20n, true, false), can_enter(10n, true, false), can_enter(20n, false, false),
     can_enter(20n, true, true));
+// Parentheses group the operands in another order than the precedence does.
+console.log("(a or b) and c, for true false false, true false true and false true true:",
+    Boolean(or_grouped_before_and(true, false, false)),
+    Boolean(or_grouped_before_and(true, false, true)),
+    Boolean(or_grouped_before_and(false, true, true)));
+console.log("Not (a and b), for the four combinations:", Boolean(not_of_group(false, false)),
+    Boolean(not_of_group(false, true)), Boolean(not_of_group(true, false)),
+    Boolean(not_of_group(true, true)));
+console.log("(not a) == b, for the four combinations:",
+    Boolean(not_grouped_before_comparison(false, false)),
+    Boolean(not_grouped_before_comparison(false, true)),
+    Boolean(not_grouped_before_comparison(true, false)),
+    Boolean(not_grouped_before_comparison(true, true)));
+console.log("(a < b) == (b > 0), for 1 and 2, 3 and 2, -3 and -2:",
+    Boolean(comparisons_grouped(1n, 2n)), Boolean(comparisons_grouped(3n, 2n)),
+    Boolean(comparisons_grouped(-3n, -2n)));
+console.log("Leap year with groups, for 2024, 1900, 2000 and 2023:",
+    Boolean(is_leap_year_grouped(2024n)), Boolean(is_leap_year_grouped(1900n)),
+    Boolean(is_leap_year_grouped(2000n)), Boolean(is_leap_year_grouped(2023n)));

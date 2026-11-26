@@ -69,6 +69,14 @@ enum {
     PARSE_SYSTEM_LIBRARY_MAX = 16,
 };
 
+enum {
+    /**
+     * The most parentheses that can be open at once in an expression, which is far more than a
+     * person reads, and bounds the recursion that they need.
+     */
+    PARSE_PARENTHESIS_DEPTH_MAX = 32,
+};
+
 /**
  * The state shared by the parsing functions. A parsing function returns the index of the node it
  * made, or `AST_NODE_INDEX_NONE` after it recorded an error here, and its caller then returns
@@ -87,6 +95,8 @@ typedef struct {
     // How many lists of type arguments are open, as in `Stack(Pair(Int))`, which are inside each
     // other because an argument is a type. It is bounded like `literal_depth`.
     size_t type_argument_depth;
+    // How many parentheses that group an expression are open, see `PARSE_PARENTHESIS_DEPTH_MAX`.
+    size_t parenthesis_depth;
     // Whether `type_info_of` was parsed, which makes the module get the types of the information,
     // see `parse_reflection_types_append`.
     bool has_type_info;
@@ -134,6 +144,7 @@ static Ast_Node_Index parse_sum                 (Parser *parser);
 static Ast_Node_Index parse_fail                (Parser *parser, Str expected);
 static Ast_Node_Index parse_for_statement       (Parser *parser, Ast_Node_Index parent);
 static Ast_Node_Index parse_global_variable_definition(Parser *parser);
+static Ast_Node_Index parse_group               (Parser *parser);
 static bool           parse_typed_constant_is_next(Parser const *parser);
 static Ast_Node_Index parse_jump_statement      (Parser *parser);
 static bool           parse_line_has_range      (Parser const *parser);
@@ -210,6 +221,7 @@ Parse_Result parse_at(Array_Slice tokens, Array_Slice node_buffer, size_t node_s
         .expected = STR(""),
         .literal_depth = 0,
         .type_argument_depth = 0,
+        .parenthesis_depth = 0,
         .has_type_info = false,
         .procedure = AST_NODE_INDEX_NONE,
         .system_aliases = {{0}},
@@ -1848,7 +1860,8 @@ static Ast_Node_Index parse_branch(Parser *parser, Ast_Node_Index statement) {
 /**
  * Parses an expression, which is the value of a variable or of a `return`, as well as the
  * condition of an `if`. The operators from the loosest to the tightest are `or`, `and`, `not`,
- * a comparison, `+` and `-`, and `*` and `/`, and there is a function for each level.
+ * a comparison, `+` and `-`, and `*` and `/`, and there is a function for each level. Parentheses
+ * make an expression of any of the levels an operand, see `parse_group`.
  */
 static Ast_Node_Index parse_expression(Parser *parser) {
     assert(parser->status == PARSE_STATUS_OK);
@@ -2399,10 +2412,8 @@ static bool parse_line_end_expect(Parser *parser) {
 /**
  * Parses terms separated by `+`, `-` or `++`, which have the same precedence. They are left
  * associative, so `a - b + c` is `(a - b) + c`: each operator makes a node that takes the expression
- * so far as
- * its left operand. The operands of these operators are terms, see `parse_term`, so the operators
- * of a term bind tighter: `a + b * c` is `a + (b * c)`. The parser does not call itself, because
- * there are no parentheses yet.
+ * so far as its left operand. The operands of these operators are terms, see `parse_term`, so the
+ * operators of a term bind tighter: `a + b * c` is `a + (b * c)`.
  */
 static Ast_Node_Index parse_sum(Parser *parser) {
     assert(parser->status == PARSE_STATUS_OK);
@@ -2711,8 +2722,8 @@ static Ast_Node_Index parse_operand(Parser *parser) {
 
 /**
  * Parses a value: an integer literal, a string literal, `true` or `false`, the name of
- * something, such as a parameter, or a call of a procedure, or an array literal. The name and the
- * array literal can have subscripts after them.
+ * something, such as a parameter, or a call of a procedure, or an array literal, or an expression
+ * in parentheses. The name and the array literal can have subscripts after them.
  */
 static Ast_Node_Index parse_operand_value(Parser *parser) {
     assert(parser->status == PARSE_STATUS_OK);
@@ -2792,6 +2803,9 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
     if (next == TOKEN_KIND_KEYWORD_TYPE_INFO_OF) {
         return parse_type_info_of(parser);
     }
+    if (next == TOKEN_KIND_PARENTHESIS_LEFT) {
+        return parse_group(parser);
+    }
     if (next == TOKEN_KIND_KEYWORD_NIL) {
         Ast_Node_Index nil = parse_node_make(parser, AST_NODE_TYPE_NIL_LITERAL);
         if (nil == AST_NODE_INDEX_NONE) {
@@ -2803,8 +2817,37 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
 
     return parse_fail(parser, STR("an integer literal, a float literal, a rune literal, a string "
                                   "literal, 'true', 'false', 'nil', a name, a call, an array "
-                                  "literal, a struct literal, 'cast', 'type_info_of' or a member "
-                                  "of an enum such as '.RED'"));
+                                  "literal, a struct literal, 'cast', 'type_info_of', '(' or a "
+                                  "member of an enum such as '.RED'"));
+}
+
+/**
+ * Parses `(expression)`, which groups an expression, so that it is one operand of the operator
+ * next to it whatever its own operators are: `a * (b + c)`. The parentheses are the order of the
+ * tree and nothing else, so there is no node for them, and the node that is returned is the one of
+ * the expression between them. Nothing follows them but an operator: a subscript, a field or a
+ * caret follows the name that it is part of, as in `p^.x`.
+ */
+static Ast_Node_Index parse_group(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(parse_token_current(parser)->kind == TOKEN_KIND_PARENTHESIS_LEFT);
+
+    if (parser->parenthesis_depth >= PARSE_PARENTHESIS_DEPTH_MAX) {
+        return parse_fail(parser, STR("fewer nested parentheses"));
+    }
+    parse_token_advance(parser);
+
+    parser->parenthesis_depth += 1;
+    Ast_Node_Index expression = parse_expression(parser);
+    parser->parenthesis_depth -= 1;
+    if (expression == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"))) {
+        return AST_NODE_INDEX_NONE;
+    }
+
+    return expression;
 }
 
 /**

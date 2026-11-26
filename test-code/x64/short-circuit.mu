@@ -64,6 +64,15 @@ negated :: proc(a: Bool, b: Bool) Int ->
         return runs * 10 + 1
     return runs * 10
 
+/// Parentheses make `or` the right operand of `and`, so neither `b` nor `c` is evaluated when `a`
+/// is false.
+grouped :: proc(a: Bool, b: Bool, c: Bool) Int ->
+    runs := 0
+    result := count_and_give(%runs, a) and (count_and_give(%runs, b) or count_and_give(%runs, c))
+    if result ->
+        return runs * 10 + 1
+    return runs * 10
+
 /// The bytes that are not spaces at the start, found with a loop that checks the index first.
 leading_non_spaces :: proc(bytes: []Byte) Int ->
     index := 0
@@ -143,6 +152,11 @@ main :: proc() Int ->
     wrong += check("negated(false, true) is %lld", negated(false, true), 21)
     wrong += check("negated(false, false) is %lld", negated(false, false), 20)
     wrong += check("negated(true, true) is %lld", negated(true, true), 10)
+
+    wrong += check("grouped(false, true, true) is %lld", grouped(false, true, true), 10)
+    wrong += check("grouped(true, false, false) is %lld", grouped(true, false, false), 30)
+    wrong += check("grouped(true, false, true) is %lld", grouped(true, false, true), 31)
+    wrong += check("grouped(true, true, false) is %lld", grouped(true, true, false), 21)
 
     text := [5]Byte { 97, 98, 32, 99, 100 }
     wrong += check("leading_non_spaces(text) is %lld", leading_non_spaces(text[:]), 2)

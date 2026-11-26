@@ -1,0 +1,8 @@
+error[E0202]: unexpected end of the line
+ --> test-code/errors/front/E0202-unexpected-token-unclosed-parenthesis.mu:4:20
+  |
+2 |
+3 | main :: proc() Int ->
+4 |     x := (1 + 2 * 3
+  |                    ^ expected ')'
+5 |     return x

@@ -1,4 +1,5 @@
-// Booleans: comparisons, the operators `and`, `or` and `not`, and how tightly each binds.
+// Booleans: comparisons, the operators `and`, `or` and `not`, how tightly each binds, and the
+// parentheses that group in another order.
 
 package boolean_logic
 
@@ -98,6 +99,26 @@ not_binds_looser_than_comparison :: proc(a: Int, b: Int) Bool ->
 /// `a or b and c` is `a or (b and c)`.
 and_binds_tighter_than_or :: proc(a: Bool, b: Bool, c: Bool) Bool ->
     return a or b and c
+
+/// `(a or b) and c` takes the `or` first, which `a or b and c` does not.
+or_grouped_before_and :: proc(a: Bool, b: Bool, c: Bool) Bool ->
+    return (a or b) and c
+
+/// `not (a and b)` negates both, which `not a and b` does not.
+not_of_group :: proc(a: Bool, b: Bool) Bool ->
+    return not (a and b)
+
+/// `(not a) == b` negates `a` alone, which `not a == b` does not.
+not_grouped_before_comparison :: proc(a: Bool, b: Bool) Bool ->
+    return (not a) == b
+
+/// A comparison in parentheses is an operand of another comparison.
+comparisons_grouped :: proc(a: Int, b: Int) Bool ->
+    return (a < b) == (b > 0)
+
+/// Parentheses inside each other: the rule of the leap years with its groups written out.
+is_leap_year_grouped :: proc(year: Int) Bool ->
+    return year / 4 * 4 == year and (not (year / 100 * 100 == year) or year / 400 * 400 == year)
 
 is_leap_year_keywords :: proc(year: Int) Bool ->
     return year / 4 * 4 == year and not year / 100 * 100 == year or year / 400 * 400 == year

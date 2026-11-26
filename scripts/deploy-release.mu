@@ -87,8 +87,7 @@ ask :: proc(question: Str) Bool ->
     line := [16]Byte { .. = 0 }
     count, error := mu.file_read_line(mu.file_standard_input(), line[:])
     answer := line[0]
-    is_yes := answer == 'y' or answer == 'Y'
-    return error == .NONE and count > 0 and is_yes
+    return error == .NONE and count > 0 and (answer == 'y' or answer == 'Y')
 
 /// Runs the command in the first `length` bytes of `command` through the shell, with its output
 /// written to the file of the output, and gives the output without the line feeds at its end, and

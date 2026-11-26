@@ -40,8 +40,7 @@ process_arguments_start :: proc(command_line: []Byte) Int ->
         character := command_line[index]
         if character == '"' ->
             is_quoted = not is_quoted
-        is_separator := character == ' ' or character == '\t'
-        if is_separator and not is_quoted ->
+        if (character == ' ' or character == '\t') and not is_quoted ->
             break
         index += 1
 

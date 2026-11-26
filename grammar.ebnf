@@ -688,7 +688,9 @@ return_statement = "return" , required_space , expression , { ws , "," , ws , ex
    `-`, and `*` and `/`. `or` and `and` are left associative, so `a or b or c` is
    `(a or b) or c`, and `not` may be repeated. `and`, `or` and `not` take `Bool` values, which the
    grammar cannot tell. They are words, so a space must separate them from what is next to them,
-   unlike the symbols. There are no parentheses yet, so the precedence is the only way to group. *)
+   unlike the symbols, also from a parenthesis, as in `a and (b or c)`. An expression in
+   parentheses is an operand, see `group`, which is how another order than the precedence is
+   written. *)
 expression = disjunction ;
 
 disjunction = conjunction , { required_space , "or" , required_space , conjunction } ;
@@ -732,8 +734,13 @@ cast_array_type = "[" , ws , decimal_literal , ws , "]" , ws , qualified_name ;
    after them. *)
 operand_value =
     float_literal | signed_float_literal | integer_literal | signed_integer_literal | rune_literal |
-    string_literal | bool_literal | nil_literal | enum_literal | call |
+    string_literal | bool_literal | nil_literal | enum_literal | call | group |
     ( name | array_literal | dynamic_array_type | struct_literal | type_info_of ) , { ws , postfix } ;
+
+(* An expression between parentheses, on one line, which groups it: `a * (b + c)`. Only an
+   operator can follow it, so it has no subscripts, fields or carets. The compiler accepts up to
+   32 of them inside each other, which a grammar cannot count. *)
+group = "(" , ws , expression , ws , ")" ;
 
 (* The information about a type, which the compiler works out while it compiles the program:
    `type_info_of(Color)`. Only a field can follow it, such as `type_info_of(Color).members`, and

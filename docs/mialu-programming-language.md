@@ -18,6 +18,7 @@
   - [Floating-point numbers](#floating-point-numbers)
   - [Strings](#strings)
 - [Operators](#operators)
+  - [Grouping with parentheses](#grouping-with-parentheses)
   - [Arithmetic operators](#arithmetic-operators)
   - [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators)
   - [Comparison operators](#comparison-operators)
@@ -623,15 +624,33 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `:=`     | Defines a variable, deducing its type from the value. It is `:` followed by `=`, with the type left out. | 0 | `x := 4` |
 | `=`      | Sets the initial value of a variable whose type is written. It also assigns a new value to a variable, an element or a field, and copies to a range of elements. | 0 | `x : Int = 5`, `x = 6`, `a[0] = 5`, `p.age = 5` |
 
-A binary operator is written between its two operands, such as `a + b`. The operands are integer literals, float literals, rune literals, string literals, `true`, `false`, names, [calls](#calling-procedures) or [array literals](#array-literals), which can have subscripts, or the results of operators of a higher precedence. An operand can have `%` or `cast(Type)` before it, and a name can have `^` after it. `not` is a unary operator, written before its operand. A comparison gives a `Bool`, and which operands it takes is described in [Comparison operators](#comparison-operators).
+A binary operator is written between its two operands, such as `a + b`. The operands are integer literals, float literals, rune literals, string literals, `true`, `false`, names, [calls](#calling-procedures) or [array literals](#array-literals), which can have subscripts, expressions [in parentheses](#grouping-with-parentheses), or the results of operators of a higher precedence. An operand can have `%` or `cast(Type)` before it, and a name can have `^` after it. `not` is a unary operator, written before its operand. A comparison gives a `Bool`, and which operands it takes is described in [Comparison operators](#comparison-operators).
 
-> **Lessons learnt from C** In C, `a < b < c` is valid, and it does not mean what it means in mathematics: it compares the `0` or `1` of `a < b` with `c`. Mialu makes the comparison of a comparison an error, so the mistake is found at compile-time.
+> **Lessons learnt from C** In C, `a < b < c` is valid, and it does not mean what it means in mathematics: it compares the `0` or `1` of `a < b` with `c`. In Mialu the comparison of a comparison is an error unless parentheses say that it is meant, so the mistake is found at compile-time.
 
-Operators of the same precedence are left associative, see [Arithmetic operators](#arithmetic-operators). A comparison binds looser than `+` and `-`, and tighter than `not`, `and` and `or`, so `a + 1 > b * 2` means `(a + 1) > (b * 2)`. A comparison is an expression of type `Bool`, but its operands are not comparisons, so it cannot be an operand of another operator, and `a < b < c` and `a == b == c` are errors.
+Operators of the same precedence are left associative, see [Arithmetic operators](#arithmetic-operators). A comparison binds looser than `+` and `-`, and tighter than `not`, `and` and `or`, so `a + 1 > b * 2` means `(a + 1) > (b * 2)`. A comparison is an expression of type `Bool`, but without [parentheses](#grouping-with-parentheses) its operands are not comparisons, so `a < b < c` and `a == b == c` are errors.
 
 The operators of precedence 0 define names or assign to them, and are not part of an expression. Each one is written after the name that it defines or assigns to, which can be followed by subscripts, fields and carets, as in `a[0] = 1`, `p.age = 1` and `p^ = 1`, and takes everything up to the end of the line as its right-hand side, so `x := a + b` means `x := (a + b)`, and `x += a * b` means `x += (a * b)`. Spaces may be written between the characters of `::` and `:=`, because they are separate tokens. An assignment operator such as `+=`, `-=`, `*=` or `/=` is one token, so no space may be written between its characters.
 
 See [Variables](#variables) for variable definitions and [Constants](#constants) for constants.
+
+### Grouping with parentheses
+
+An expression between parentheses is one operand, whatever operators it has in it, so parentheses say which operands an operator takes where the precedence says something else:
+
+```mialu
+area :: proc(width: Int, height: Int, border: Int) Int ->
+    return (width + 2 * border) * (height + 2 * border)
+
+may_open :: proc(is_owner: Bool, is_admin: Bool, is_locked: Bool) Bool ->
+    return not is_locked and (is_owner or is_admin)
+```
+
+`(2 + 3) * 4` is 20 and not 14, `10 - (4 - 1)` is 7 and not 5, `a and (b or c)` is not `a and b or c`, and `not (a and b)` negates both. A comparison can be the operand of an operator that takes a `Bool` when it is in parentheses, so `(a < b) == (c < d)` compares two `Bool` values. Parentheses around what has that order already change nothing, as in `(a * b) + c`, and they may be written to make the order easier to read.
+
+An expression in parentheses can be written wherever an operand can: in the value of a variable or a constant, in a condition, as an argument of a call, as an index or a bound of a slice or of a range, as an element of an array literal or the value of a field of a struct literal, in the length of an array, and in the subject or a pattern of a match statement. Parentheses can be inside each other, up to 32 deep, and the opening and the closing one are on the same line. A space is written between a word, such as `and`, `not`, `if` or `return`, and a parenthesis next to it, and none is needed inside the parentheses.
+
+Parentheses only group. They have no value of their own and cost nothing when the program runs, and an expression is a [constant](#constants) in parentheses when it is one without them. They are not followed by a [subscript](#elements), a [field](#fields) or a [dereference](#address-of-and-dereference-operators), which follow the name that they are part of, as in `p^.x`, so `(a)[0]` is an error. A `-` before a parenthesis is not the sign of a [number](#integers), and the negation of an `Int` is written `0 - (a + b)`.
 
 ### Arithmetic operators
 
@@ -644,7 +663,7 @@ Addition, subtraction, multiplication and division are defined for [`Int`](#inte
 | `a * b`  | Multiplication. | 6 | `x := 2 + 3 * 4` makes `x` 14 |
 | `a / b`  | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
 
-`+` and `-` have the same precedence, and so do `*` and `/`, and operators of the same precedence are left associative. So `a + b + c` means `(a + b) + c`, `a - b + c` means `(a - b) + c`, `5 - 1 + 2` is 6 and not 2, and `8 / 2 * 3` is 12 and not 1. An operator of a higher precedence binds tighter, so `2 + 3 * 4` means `2 + (3 * 4)`, which is 14 and not 20, and `20 - 12 / 4` means `20 - (12 / 4)`, which is 17 and not 2. Parentheses are not part of the language, so the order is changed by naming a part of the expression in a variable.
+`+` and `-` have the same precedence, and so do `*` and `/`, and operators of the same precedence are left associative. So `a + b + c` means `(a + b) + c`, `a - b + c` means `(a - b) + c`, `5 - 1 + 2` is 6 and not 2, and `8 / 2 * 3` is 12 and not 1. An operator of a higher precedence binds tighter, so `2 + 3 * 4` means `2 + (3 * 4)`, which is 14 and not 20, and `20 - 12 / 4` means `20 - (12 / 4)`, which is 17 and not 2. [Parentheses](#grouping-with-parentheses) change the order, so `(2 + 3) * 4` is 20.
 
 Division of `Int` values truncates toward zero, as described in [Integers](#integers), while division of floats is not truncated, so `7.0 / 2.0` is 3.5. Dividing by zero is an error at compile-time when both operands are constants, see [Constants](#constants). The arithmetic can be combined with an assignment, see [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators).
 
@@ -773,7 +792,7 @@ can_enter :: proc(age: Int, has_ticket: Bool, is_banned: Bool) Bool ->
     return age >= 18 and has_ticket and not is_banned
 ```
 
-A comparison binds tighter than all three, so `n >= low and n <= high` needs no grouping. `not` binds tighter than `and`, and `and` binds tighter than `or`, so `a or b and c` means `a or (b and c)`, and `a and not b or not a and b` is true when exactly one of `a` and `b` is. `not` binds looser than a comparison, so `not a == b` means `not (a == b)`, and it may be repeated: `not not a` is `a`. `and` and `or` are left associative. There are no parentheses yet, so the precedence is the only way to group.
+A comparison binds tighter than all three, so `n >= low and n <= high` needs no grouping. `not` binds tighter than `and`, and `and` binds tighter than `or`, so `a or b and c` means `a or (b and c)`, and `a and not b or not a and b` is true when exactly one of `a` and `b` is. `not` binds looser than a comparison, so `not a == b` means `not (a == b)`, and it may be repeated: `not not a` is `a`. `and` and `or` are left associative. [Parentheses](#grouping-with-parentheses) group the operands in another order: `a and (b or c)` is `false` whenever `a` is, and `not (a or b)` is `true` when neither is.
 
 `and` and `or` short circuit: the right operand is only evaluated when the left one does not decide the result. `a and b` evaluates `b` only when `a` is `true`, and when `a` is `false` the result is `false` and `b` is left alone. `a or b` evaluates `b` only when `a` is `false`, and when `a` is `true` the result is `true`. So the right operand can rely on what the left one has checked, as in `d not= 0 and n / d > 1`, where the division is not done when `d` is zero, and `index < length_of(bytes) and bytes[index] == ' '`, where the element is not read when the index is outside of the bytes. An operand that is not evaluated has none of its effects either: a call in it is not made.
 
@@ -785,7 +804,7 @@ can_divide :: proc(n: Int, d: Int) Bool ->
     return d == 0 or n / d > 1
 ```
 
-The operators are left associative, so in `a and b and c` the operand `c` is only evaluated when `a` and `b` are both `true`, and in `a or b and c` the operand `b` is evaluated when `a` is `false`, and `c` only after it, when `b` is `true`. `not` evaluates its one operand. An operand that is a constant has no effect to leave out, so a [constant expression](#constants) is the same with or without the short circuit.
+The operators are left associative, so in `a and b and c` the operand `c` is only evaluated when `a` and `b` are both `true`, and in `a or b and c` the operand `b` is evaluated when `a` is `false`, and `c` only after it, when `b` is `true`. An expression in parentheses is one operand, which is evaluated or left alone as a whole, so in `a and (b or c)` neither `b` nor `c` is evaluated when `a` is `false`. `not` evaluates its one operand. An operand that is a constant has no effect to leave out, so a [constant expression](#constants) is the same with or without the short circuit.
 
 A word must be separated from what is next to it by whitespace, unlike a symbol, so `a and b` cannot be written `aandb`. `not=` is one token for the inequality, and the keyword `not` is a `not` that is not directly followed by `=`.
 
@@ -1011,7 +1030,7 @@ The initial value is a constant expression, such as `0`, `"calls"`, `true` or `L
 
 ### If statements
 
-An if statement runs a block of statements only when a condition holds. It is written like in C, but the condition has no parentheses. The `->` after the condition starts the block, which is the lines that are indented one level deeper than the `if`, so an indented block takes the place of the curly braces:
+An if statement runs a block of statements only when a condition holds. It is written like in C, but the condition needs no parentheses around it. The `->` after the condition starts the block, which is the lines that are indented one level deeper than the `if`, so an indented block takes the place of the curly braces:
 
 ```mialu
 foo :: proc() Int ->

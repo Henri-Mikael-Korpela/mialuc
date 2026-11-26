@@ -86,7 +86,6 @@
 ///   - MISSING: a check that a procedure with a result returns on every path. `mialuc` builds one that
 ///     ends without a `return`, and it then runs on into whatever follows, which stopped this server
 ///     once, so it is a gap of the compiler and not a feature to add.
-///   - MISSING: parentheses to group an expression, such as `a and (b or c)`.
 ///   - MISSING: a string constant of many lines, so the style sheet of the pages is a call of
 ///     `emit_text` for each of its lines.
 package mialudoc
@@ -702,13 +701,11 @@ power :: proc(base: Int, exponent: Int) Int ->
 /// The digit of `packed` at `place`, where `packed` is a number whose digits are of base `base`.
 digit_at :: proc(packed: Int, base: Int, place: Int) Int ->
     unit := power(base, place)
-    next := unit * base
-    return packed / unit - packed / next * base
+    return packed / unit - packed / (unit * base) * base
 
 /// `packed` with the digit at `place` set to `value`.
 with_digit :: proc(packed: Int, base: Int, place: Int, value: Int) Int ->
-    change := value - digit_at(packed, base, place)
-    return packed + change * power(base, place)
+    return packed + (value - digit_at(packed, base, place)) * power(base, place)
 
 /// Closes the innermost level of list, and the item that is open in it.
 close_list_level :: proc(out: ^Output, state: ^Render) ->
@@ -735,10 +732,8 @@ close_everything :: proc(out: ^Output, state: ^Render) ->
 /// Gives how many bytes the marker of a list item takes, `- `, `* ` or `12. `, and whether it is a
 /// number. It is 0 when the text does not start with one.
 list_marker :: proc(text: []Byte) (Int, Bool) ->
-    // MISSING: parentheses to group a condition, so the length is a condition of its own.
-    if length_of(text) > 1 ->
-        if text[0:2] == "- " or text[0:2] == "* " ->
-            return 2, false
+    if length_of(text) > 1 and (text[0:2] == "- " or text[0:2] == "* ") ->
+        return 2, false
     digits := 0
     for is_digit_at(text, digits) ->
         digits += 1

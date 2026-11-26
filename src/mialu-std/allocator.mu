@@ -52,5 +52,4 @@ arena_remaining :: proc(arena: ^Arena_Allocator) Int ->
 
 /// Gives `offset` rounded up to the next multiple of the alignment of an arena.
 arena_aligned :: proc(offset: Int) Int ->
-    last := offset + ARENA_ALIGNMENT_BYTES - 1
-    return last / ARENA_ALIGNMENT_BYTES * ARENA_ALIGNMENT_BYTES
+    return (offset + ARENA_ALIGNMENT_BYTES - 1) / ARENA_ALIGNMENT_BYTES * ARENA_ALIGNMENT_BYTES
