@@ -217,6 +217,24 @@ bool constant_is_u64(Constant_Value value) {
     return value.type == CONSTANT_TYPE_UNTYPED_INTEGER && value.integer >= 0;
 }
 
+bool constant_is_ascii_string(Ast_Node const *nodes, Constant_Value value) {
+    assert(nodes != NULL);
+    assert(value.status == CONSTANT_STATUS_OK);
+
+    if (value.type != CONSTANT_TYPE_STR && value.type != CONSTANT_TYPE_UNTYPED_STRING) {
+        return false;
+    }
+    assert(value.string != AST_NODE_INDEX_NONE);
+    Str text = nodes[value.string].payload.string_literal.text;
+    for (size_t i = 0; i < text.length; i += 1) {
+        // Every byte of a character above 127 in UTF-8 has the highest bit set.
+        if (((unsigned char)text.bytes[i] & 0x80) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool constant_is_f32(Constant_Value value) {
     assert(value.status == CONSTANT_STATUS_OK);
 

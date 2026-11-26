@@ -44,6 +44,12 @@ typedef enum {
      */
     X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH,
     /**
+     * An array of bytes is compared with a string that does not have as many bytes.
+     * The subject is the array, `length_first` is its length, `length_second` is the number of bytes
+     * of the string, and `value_offset` is where the string is.
+     */
+    X64_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH,
+    /**
      * An element of an array literal, or the value that is assigned to an element or to a range of
      * elements, is not of the type of the elements.
      * The subject is its first name or string.

@@ -1084,6 +1084,9 @@ static X64_Type_Kind x64_parameter_float_at       (X64_Builder const *builder,
                                                   Ast_Node_Index procedure, size_t word);
 static bool         x64_is_ascii_rune_constant   (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
+static bool         x64_is_ascii_string_constant (X64_Builder const *builder,
+                                                  Ast_Node_Index expression);
+static bool         x64_type_is_byte_sequence    (X64_Type type);
 static bool         x64_type_is_sequence         (X64_Type type);
 static bool         x64_types_are_comparable_sequences(X64_Type left, X64_Type right);
 static void         x64_bytes_length_load        (X64_Builder *builder, X64_Type type,
@@ -6027,6 +6030,41 @@ static bool x64_comparison_write(X64_Builder *builder, X64_Expression_Frame cons
         builder->type_found = x64_comparison_type_text(builder, right_type);
         return false;
     }
+    // A sequence of bytes is compared with a string that is known when the program is compiled and
+    // is ASCII, which has one byte for each character: the two are the same when they have the same
+    // bytes, and have no order. Any other string is not compared with bytes, which is the error of
+    // two types that differ, below.
+    bool is_string_left = x64_type_is_byte_sequence(right_type) &&
+                          x64_is_ascii_string_constant(builder, left);
+    bool is_string_right = x64_type_is_byte_sequence(left_type) &&
+                           x64_is_ascii_string_constant(builder, right);
+    if (is_string_left || is_string_right) {
+        if (operator != AST_COMPARISON_OPERATOR_EQUAL &&
+            operator != AST_COMPARISON_OPERATOR_NOT_EQUAL) {
+            return x64_comparison_fail(builder, left_type, right_type,
+                                       x64_expression_subject(builder, node));
+        }
+        Ast_Node_Index sequence = is_string_right ? left : right;
+        Ast_Node_Index string = is_string_right ? right : left;
+        X64_Type sequence_type = is_string_right ? left_type : right_type;
+        Ast_Node_Index literal = builder->constant_values[string].string;
+        int64_t string_length =
+            (int64_t)builder->nodes[literal].payload.string_literal.text.length;
+        // The length of an array is known, so one that is not the length of the string is never
+        // the same as it, which is a mistake.
+        if (sequence_type.kind == X64_TYPE_KIND_ARRAY && sequence_type.length >= 0 &&
+            sequence_type.length != string_length) {
+            x64_fail(builder, X64_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH,
+                     x64_expression_subject(builder, sequence));
+            builder->length_first = sequence_type.length;
+            builder->length_second = string_length;
+            builder->value_offset = builder->nodes[string].source_offset;
+            return false;
+        }
+        x64_bytes_comparison_write(builder, frame, left_type, right_type, 1,
+                                   operator == AST_COMPARISON_OPERATOR_EQUAL);
+        return true;
+    }
     // Two arrays are compared when they have the same length, which is known when the program is
     // compiled.
     if (left_type.kind == X64_TYPE_KIND_ARRAY && right_type.kind == X64_TYPE_KIND_ARRAY &&
@@ -6170,6 +6208,23 @@ static bool x64_is_ascii_rune_constant(X64_Builder const *builder, Ast_Node_Inde
     Constant_Value constant = builder->constant_values[expression];
     return constant.status == CONSTANT_STATUS_OK && constant.type == CONSTANT_TYPE_RUNE &&
            constant.integer >= 0 && constant.integer <= 0x7F;
+}
+
+/**
+ * Returns whether `expression` is known when the program is compiled to be a string whose characters
+ * are all in the ASCII range, so that it has one byte for each character.
+ */
+static bool x64_is_ascii_string_constant(X64_Builder const *builder, Ast_Node_Index expression) {
+    Constant_Value constant = builder->constant_values[expression];
+    return constant.status == CONSTANT_STATUS_OK &&
+           constant_is_ascii_string(builder->nodes, constant);
+}
+
+/**
+ * Returns whether `type` is an array, a dynamic array or an array slice of bytes.
+ */
+static bool x64_type_is_byte_sequence(X64_Type type) {
+    return x64_type_is_sequence(type) && x64_type_element(type).kind == X64_TYPE_KIND_BYTE;
 }
 
 /**

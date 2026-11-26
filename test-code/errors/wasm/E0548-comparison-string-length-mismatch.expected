@@ -1,0 +1,14 @@
+error[E0548]: an array and a string of different lengths cannot be compared: 3 elements and 2 bytes
+ --> test-code/errors/wasm/E0548-comparison-string-length-mismatch.mu:5:13
+  |
+3 | main :: proc() Int ->
+4 |     word := [const]Byte { 105, 102, 33 }
+5 |     same := word == "if"
+  |             ^^^^ this array has 3 elements
+5 |     same := word == "if"
+  |                     ^^^^ this string has 2 bytes
+6 |     return 0
+  |
+  = note: an array is compared with a string byte by byte, so it must have as many elements as the
+          string has bytes, and the length of an array is known when the program is compiled
+  = help: compare a slice of the array that is as long as the string, as in 'a[0:2] == "if"'

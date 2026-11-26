@@ -511,6 +511,9 @@ static byte            wasm_division_opcode                   (Wasm_Type type);
 static bool            wasm_type_is_32_bit_integer            (Wasm_Type type);
 static bool            wasm_is_ascii_rune_constant            (Wasm_Builder const *builder,
                                                                Ast_Node_Index expression);
+static bool            wasm_is_ascii_string_constant          (Wasm_Builder const *builder,
+                                                               Ast_Node_Index expression);
+static bool            wasm_type_is_byte_sequence             (Wasm_Type type);
 static void            wasm_utf8_skip_write                   (Wasm_Builder *builder, size_t next,
                                                                size_t end, size_t count);
 static void            wasm_utf8_decode_write                 (Wasm_Builder *builder, size_t next,
@@ -5307,6 +5310,40 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
         builder->type_found = wasm_comparison_type_text(builder, right_type);
         return false;
     }
+    // A sequence of bytes is compared with a string that is known when the program is compiled and
+    // is ASCII, which has one byte for each character: the two are the same when they have the same
+    // bytes, and have no order. Any other string is not compared with bytes, which is the error of
+    // an operand that is not a string, below.
+    bool is_string_left =
+        wasm_type_is_byte_sequence(right_type) && wasm_is_ascii_string_constant(builder, left);
+    bool is_string_right =
+        wasm_type_is_byte_sequence(left_type) && wasm_is_ascii_string_constant(builder, right);
+    if (is_string_left || is_string_right) {
+        if (not is_equality) {
+            return wasm_comparison_fail(builder, left_type, right_type,
+                             wasm_expression_subject(builder, definition, left));
+        }
+        Ast_Node_Index sequence = is_string_right ? left : right;
+        Ast_Node_Index string = is_string_right ? right : left;
+        Wasm_Type sequence_type = is_string_right ? left_type : right_type;
+        // The length of an array is known, so one that is not the length of the string is never
+        // the same as it, which is a mistake.
+        if (sequence_type.kind != WASM_VALUE_TYPE_ARRAY) {
+            return true;
+        }
+        Ast_Node_Index literal = builder->constants[string].string;
+        size_t string_length = builder->nodes[literal].payload.string_literal.text.length;
+        size_t array_length = wasm_array_length(builder, sequence);
+        if (array_length != string_length) {
+            wasm_fail(builder, WASM_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH,
+                      wasm_expression_subject(builder, definition, sequence));
+            builder->length_first = (int64_t)array_length;
+            builder->length_second = (int64_t)string_length;
+            builder->value_offset = builder->nodes[string].source_offset;
+            return false;
+        }
+        return true;
+    }
     // Two arrays are compared when they have the same length, which is known when the program is
     // compiled.
     if (left_type.kind == WASM_VALUE_TYPE_ARRAY && right_type.kind == WASM_VALUE_TYPE_ARRAY &&
@@ -5669,6 +5706,22 @@ static byte wasm_comparison_opcode(Ast_Comparison_Operator operator) {
     // Unreachable: every operator is handled above.
     assert(false);
     return WASM_OPCODE_I64_EQ;
+}
+
+/**
+ * Returns whether `expression` is known when the program is compiled to be a string whose characters
+ * are all in the ASCII range, so that it has one byte for each character.
+ */
+static bool wasm_is_ascii_string_constant(Wasm_Builder const *builder, Ast_Node_Index expression) {
+    return wasm_is_constant(builder, expression) &&
+           constant_is_ascii_string(builder->nodes, builder->constants[expression]);
+}
+
+/**
+ * Returns whether `type` is an array, a dynamic array or an array slice of bytes.
+ */
+static bool wasm_type_is_byte_sequence(Wasm_Type type) {
+    return wasm_type_is_sequence(type) && wasm_type_element(type).kind == WASM_VALUE_TYPE_BYTE;
 }
 
 /**

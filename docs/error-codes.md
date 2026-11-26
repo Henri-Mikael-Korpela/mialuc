@@ -169,7 +169,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0508 | the procedure 'name' returns no value, so its call cannot be used as one |  |
 | E0509 | 'name' does not hold a pointer to a procedure, so it cannot be called |  |
 | E0510 | the value cannot be cast to 'name' | A Byte, a Bool, an I32, an I64, a U32, a U64, an Int, a Rune or a float can be cast to Int or I64, an integer or a Rune to a U64, a Byte, a Bool, a U32 or a Rune to a U32, a Byte, a Bool, an I32 or a Rune to an I32, a Byte, an I32, an I64, a U32, an Int or a float to a float, a Byte or a Rune to Rune, and a Rune to [4]Byte. |
-| E0511 | a type cannot be compared with the other type | This operand cannot be compared here. Values of different types cannot be compared, except an untyped constant or 'nil' with the type that it fits, a Byte with an ASCII rune, and arrays, dynamic arrays or array slices of the same type of elements with each other with == and not=, and only numbers have an order. |
+| E0511 | a type cannot be compared with the other type | This operand cannot be compared here. Values of different types cannot be compared, except an untyped constant or 'nil' with the type that it fits, a Byte with an ASCII rune, arrays, dynamic arrays or array slices of the same type of elements with each other with == and not=, and those of bytes with an ASCII string that is known when the program is compiled, and only numbers have an order. |
 | E0512 | the condition at 'name' is not a Bool | An Int is not converted to a Bool. |
 | E0513 | the enum has no member 'name' | Not a member of the enum. |
 | E0514 | the enum of 'name' is not known here | Write the member with its enum, as in 'Color.RED', or give it to something that has an enum type. |
@@ -206,6 +206,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0545 | a type cannot be compared with the other type | An array, a dynamic array and an array slice are only compared with their own kind, even when their elements are the same. Compare slices of both instead, as in 'a[:] == b[:]'. |
 | E0546 | two arrays of different lengths cannot be compared: N elements and M elements | Each array is labeled with its length, which is known when the program is compiled and is worked out from a constant expression. Compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'. |
 | E0547 | 'make' makes an array slice, and the type at 'name' is not the type of one | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`. Write the type of an array slice, such as `[]Byte`. |
+| E0548 | an array and a string of different lengths cannot be compared: N elements and M bytes | The array of bytes and the string are labeled with their lengths. Compare a slice of the array that is as long as the string instead, as in 'a[0:2] == "if"'. |
 
 ## E0601 - E0699: what the x64 target rejects
 

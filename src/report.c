@@ -656,8 +656,9 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "{detail} cannot be compared with {other}",
         .label = "this operand cannot be compared here",
         .note = "values of different types cannot be compared, except an untyped constant or 'nil' "
-                "with the type that it fits, a Byte with an ASCII rune, and arrays, dynamic arrays "
-                "or array slices of one type of elements with each other, and only numbers have an "
+                "with the type that it fits, a Byte with an ASCII rune, arrays, dynamic arrays or "
+                "array slices of one type of elements with each other, and those of bytes with an "
+                "ASCII string that is known when the program is compiled, and only numbers have an "
                 "order",
     },
     [ERROR_CODE_CONDITION_TYPE_INVALID] = {
@@ -810,6 +811,17 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .note = "arrays are compared element by element, so they must have as many elements, and "
                 "the length of an array is known when the program is compiled",
         .help = "compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'",
+    },
+    [ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH] = {
+        .title = "an array and a string of different lengths cannot be compared: {detail} and "
+                 "{other}",
+        .label = "this array has {detail}",
+        .second_label = "this string has {other}",
+        .note = "an array is compared with a string byte by byte, so it must have as many elements "
+                "as the string has bytes, and the length of an array is known when the program is "
+                "compiled",
+        .help = "compare a slice of the array that is as long as the string, as in "
+                "'a[0:2] == \"if\"'",
     },
     [ERROR_CODE_MAKE_TYPE_INVALID] = {
         .title = "'make' makes an array slice, and the type at '{subject}' is not the type of one",
@@ -1119,6 +1131,7 @@ static Error_Code const REPORT_X64_CODES[] = {
     [X64_BUILD_STATUS_APPEND_TARGET_INVALID] = ERROR_CODE_APPEND_TARGET_INVALID,
     [X64_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH,
     [X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_LENGTH_MISMATCH,
+    [X64_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH,
     [X64_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID] = ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH] = ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH,
     [X64_BUILD_STATUS_ARRAY_EXPECTED] = ERROR_CODE_ARRAY_EXPECTED,
@@ -1185,6 +1198,7 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_APPEND_TARGET_INVALID] = ERROR_CODE_APPEND_TARGET_INVALID,
     [WASM_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH,
     [WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_LENGTH_MISMATCH,
+    [WASM_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH,
     [WASM_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID] =
         ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID,
     [WASM_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH] = ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH,
@@ -1640,6 +1654,16 @@ void report_x64_error(Reporter const *reporter, char const *path, Str source,
         texts.second_offset = result.value_offset;
         texts.has_second = true;
     }
+    if (result.status == X64_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH) {
+        int first_size = snprintf(first_length, sizeof(first_length), "%" PRId64 " element%s",
+                                  result.length_first, result.length_first == 1 ? "" : "s");
+        int second_size = snprintf(second_length, sizeof(second_length), "%" PRId64 " byte%s",
+                                   result.length_second, result.length_second == 1 ? "" : "s");
+        texts.detail = str_make(first_length, (size_t)first_size);
+        texts.other = str_make(second_length, (size_t)second_size);
+        texts.second_offset = result.value_offset;
+        texts.has_second = true;
+    }
     if (result.status == X64_BUILD_STATUS_COMPARISON_OPERAND_TYPE_INVALID ||
         result.status == X64_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH) {
         texts.detail = result.type_expected;
@@ -1684,6 +1708,16 @@ void report_wasm_error(Reporter const *reporter, char const *path, Str source,
         int first_size = snprintf(first_length, sizeof(first_length), "%" PRId64 " element%s",
                                   result.length_first, result.length_first == 1 ? "" : "s");
         int second_size = snprintf(second_length, sizeof(second_length), "%" PRId64 " element%s",
+                                   result.length_second, result.length_second == 1 ? "" : "s");
+        texts.detail = str_make(first_length, (size_t)first_size);
+        texts.other = str_make(second_length, (size_t)second_size);
+        texts.second_offset = result.value_offset;
+        texts.has_second = true;
+    }
+    if (result.status == WASM_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH) {
+        int first_size = snprintf(first_length, sizeof(first_length), "%" PRId64 " element%s",
+                                  result.length_first, result.length_first == 1 ? "" : "s");
+        int second_size = snprintf(second_length, sizeof(second_length), "%" PRId64 " byte%s",
                                    result.length_second, result.length_second == 1 ? "" : "s");
         texts.detail = str_make(first_length, (size_t)first_size);
         texts.other = str_make(second_length, (size_t)second_size);

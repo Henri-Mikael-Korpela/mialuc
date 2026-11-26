@@ -250,6 +250,12 @@ typedef enum {
      */
     WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH,
     /**
+     * An array of bytes is compared with a string that does not have as many bytes.
+     * The subject is the array, `length_first` is its length, `length_second` is the number of bytes
+     * of the string, and `value_offset` is where the string is.
+     */
+    WASM_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH,
+    /**
      * An element of an array, or a value that is assigned to one, that is not an `Int`.
      */
     WASM_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH,

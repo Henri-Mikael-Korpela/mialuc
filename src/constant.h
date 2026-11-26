@@ -255,6 +255,13 @@ bool constant_definition_is_value(Ast_Node const *nodes, Ast_Node_Index definiti
  * `Byte`, which is a number from 0 to 255, so that it becomes one where a `Byte` is wanted.
  */
 bool constant_is_byte(Constant_Value value);
+
+/**
+ * Returns whether `value`, whose status is OK, is a string, typed or untyped, whose characters are
+ * all in the ASCII range, from 0 to 127, so that it has one byte for each character. `nodes` are
+ * the nodes that the literal of the string is one of.
+ */
+bool constant_is_ascii_string(Ast_Node const *nodes, Constant_Value value);
 bool constant_is_i32(Constant_Value value);
 
 /**
