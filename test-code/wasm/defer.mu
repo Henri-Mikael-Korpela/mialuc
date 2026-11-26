@@ -127,6 +127,19 @@ return_runs_every_defer :: proc(n: Int) Int ->
     note(4)
     return 0
 
+/// A `return` without a value leaves a procedure that returns nothing, and runs the deferred
+/// statements of the blocks that it leaves.
+return_without_value :: proc(passes: Int) ->
+    defer note(1)
+    ->
+        defer note(2)
+        for i in 0..<passes ->
+            defer note(3)
+            if i == 1 ->
+                return
+            note(4)
+    note(5)
+
 /// A `break` with a label leaves several scopes at once, and runs the deferred statements of each.
 break_by_label_runs_defers :: proc() ->
     :outer ->

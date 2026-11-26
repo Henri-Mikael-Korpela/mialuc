@@ -22,3 +22,8 @@ console.log("Str:", Str(chosen_name(false)), Str(chosen_name(true)));
 console.log("Called above its definition:", uses_later());
 // A call that is a statement throws its value away.
 console.log("Call as a statement:", ignores_result(5n));
+// `return` alone leaves a procedure that returns nothing.
+console.log("Return from a case and at the end, 1 and 110:", total_of_add_for(1n),
+    total_of_add_for(2n));
+console.log("Return that gives the memory back, in 100000 calls, 99999:",
+    total_of_add_first(100000n));

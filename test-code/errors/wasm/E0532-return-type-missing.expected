@@ -7,3 +7,5 @@ error[E0532]: 'nothing' returns a value but has no return type
   | ^^^^^^^ this has no return type
 4 |     return 1
 5 |
+  |
+  = help: write 'return' alone to leave a procedure that returns nothing

@@ -755,6 +755,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_RETURN_TYPE_MISSING] = {
         .title = "'{subject}' returns a value but has no return type",
         .label = "this has no return type",
+        .help = "write 'return' alone to leave a procedure that returns nothing",
     },
     [ERROR_CODE_STRUCT_FIELD_DUPLICATE] = {
         .title = "the field '{subject}' is given a value twice",

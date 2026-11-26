@@ -681,8 +681,9 @@ assignment = name , { ws , postfix } , ws , ( "+=" | "-=" | "*=" | "/=" | "=" ) 
 
 (* `return` and its value must be separated, or `return0` would be one identifier. A procedure
    that returns several values gives one expression for each of them, separated by commas, in the
-   order of its return types. The compiler checks the number, which the grammar cannot tell. *)
-return_statement = "return" , required_space , expression , { ws , "," , ws , expression } ;
+   order of its return types, and one that returns nothing has `return` alone on its line. The
+   compiler checks the number, which the grammar cannot tell. *)
+return_statement = "return" , [ required_space , expression , { ws , "," , ws , expression } ] ;
 
 (* The operators from the loosest to the tightest are `or`, `and`, `not`, a comparison, `+` and
    `-`, and `*` and `/`. `or` and `and` are left associative, so `a or b or c` is

@@ -1,7 +1,8 @@
 // Deferred statements, which run when their block is left: at its end, and at every `break`,
 // `continue` and `return` that leaves it, the innermost block first and in each block the last
-// `defer` first. The results are the ones that the language specification gives. The exit code of
-// the program is the number of results that are wrong, 0.
+// `defer` first. A procedure that returns nothing is left early with a `return` without a value.
+// The results are the ones that the language specification gives. The exit code of the program is
+// the number of results that are wrong, 0.
 
 package deferred_cleanup
 
@@ -86,6 +87,57 @@ return_runs_every_defer :: proc(n: Int) Int ->
     puts("    not reached when n > 1")
     return 0
 
+/// A `return` without a value leaves a procedure that returns nothing. It runs the deferred
+/// statements of the blocks that it leaves, which add their digits to the trace.
+leave_early :: proc(trace: ^Int, passes: Int) ->
+    defer trace^ = trace^ * 10 + 1
+    ->
+        defer trace^ = trace^ * 10 + 2
+        for i in 0..<passes ->
+            defer trace^ = trace^ * 10 + 3
+            if i == 1 ->
+                return
+            trace^ = trace^ * 10 + 4
+    trace^ = trace^ * 10 + 5
+
+trace_of_leave_early :: proc(passes: Int) Int ->
+    trace := 0
+    leave_early(%trace, passes)
+    return trace
+
+/// A `return` in the case of a match, and one as the last statement of a procedure.
+add_for :: proc(total: ^Int, kind: Int) ->
+    match kind ->
+        case 1 ->
+            total^ += 1
+            return
+        case ->
+            total^ += 10
+    total^ += 100
+    return
+
+total_of_add_for :: proc(kind: Int) Int ->
+    total := 0
+    add_for(%total, kind)
+    return total
+
+/// Leaves with a `return` while the procedure has a dynamic array in the temporary storage, which
+/// the `return` gives back, so that any number of calls fit in it.
+add_last :: proc(total: ^Int, number: Int) ->
+    numbers := [dynamic]Int
+    append(%numbers, number)
+    if numbers[0] > 0 ->
+        total^ += numbers[0]
+        return
+    total^ -= 1
+
+total_of_add_last :: proc(calls: Int) Int ->
+    total := 0
+    for i in 0..<calls ->
+        add_last(%total, 1)
+    add_last(%total, 0)
+    return total
+
 main :: proc() Int ->
     wrong := 0
     puts("return_runs_every_defer(3) prints:")
@@ -96,4 +148,9 @@ main :: proc() Int ->
     wrong += check("reverse_order(9) is %lld", reverse_order(9), 64231)
     wrong += check("reverse_order(1) is %lld", reverse_order(1), 65231)
     wrong += check("last_value() is %lld", last_value(), 7)
+    wrong += check("trace_of_leave_early(3) is %lld", trace_of_leave_early(3), 43321)
+    wrong += check("trace_of_leave_early(1) is %lld", trace_of_leave_early(1), 43251)
+    wrong += check("total_of_add_for(1) is %lld", total_of_add_for(1), 1)
+    wrong += check("total_of_add_for(2) is %lld", total_of_add_for(2), 110)
+    wrong += check("total_of_add_last(100000) is %lld", total_of_add_last(100000), 99999)
     return wrong

@@ -2895,8 +2895,8 @@ static Ast_Node_Index x64_defer_last_before(X64_Builder const *builder, Ast_Node
 
 /**
  * Writes the jump `jump` itself, after the deferred statements of the blocks that it leaves: a
- * `return` gives the value that it left on the stack of values to the caller in `rax` and returns,
- * and a `break` or a `continue` jumps to the end of the statement that it leaves, or to where the
+ * `return` gives the value that it left on the stack of values to the caller in `rax`, when the
+ * procedure returns one, and returns, and a `break` or a `continue` jumps to the end of the statement that it leaves, or to where the
  * loop that it goes on with goes on, which join the chains of that statement. `frames` are the
  * `frame_count` frames below the jump.
  */
@@ -2907,6 +2907,11 @@ static void x64_jump_end_write(X64_Builder *builder, X64_Statement_Frame *frames
     Ast_Node_Type node_type = builder->nodes[jump].node_type;
     if (node_type == AST_NODE_TYPE_RETURN_STATEMENT) {
         Ast_Node_Index procedure = builder->nodes[builder->definition].first_child;
+        // A procedure that returns nothing left no value on the stack.
+        if (ast_procedure_return_count(&builder->nodes[procedure]) == 0) {
+            x64_epilogue_write(builder);
+            return;
+        }
         X64_Type type = x64_return_type(builder, procedure);
         if (x64_result_is_hidden(builder, procedure)) {
             // The result goes to the place that the caller made for it, whose address is the
@@ -3458,14 +3463,23 @@ static bool x64_procedure_uses_temporary(X64_Builder const *builder, Ast_Node_In
 /**
  * Writes the value of a `return` statement, which is worked out on the stack of values and stays
  * there while the deferred statements of the blocks that the return leaves are written, see
- * `x64_jump_end_write`, which then gives it to the caller. Returns false after it recorded an
- * error.
+ * `x64_jump_end_write`, which then gives it to the caller. A `return` of a procedure that returns
+ * nothing has no value, and nothing is written. Returns false after it recorded an error.
  */
 static bool x64_return_value_write(X64_Builder *builder, Ast_Node_Index procedure,
                                    Ast_Node_Index statement) {
     assert(builder->nodes[statement].node_type == AST_NODE_TYPE_RETURN_STATEMENT);
 
     Str name = builder->nodes[builder->definition].payload.constant_definition.name;
+    size_t return_count = ast_procedure_return_count(&builder->nodes[procedure]);
+    size_t value_count = 0;
+    for (Ast_Node_Index child = builder->nodes[statement].first_child;
+         child != AST_NODE_INDEX_NONE; child = builder->nodes[child].next_sibling) {
+        value_count += 1;
+    }
+    if (return_count == 0 && value_count == 0) {
+        return true;
+    }
     X64_Type return_type = x64_return_type(builder, procedure);
     if (return_type.kind == X64_TYPE_KIND_NONE) {
         return x64_fail(builder, X64_BUILD_STATUS_RETURN_TYPE_MISSING, name);
@@ -3473,12 +3487,6 @@ static bool x64_return_value_write(X64_Builder *builder, Ast_Node_Index procedur
 
     // Every value that the procedure returns must be given, and no more. They are worked out one
     // after the other, and stay on the stack of values in the order of the source.
-    size_t return_count = ast_procedure_return_count(&builder->nodes[procedure]);
-    size_t value_count = 0;
-    for (Ast_Node_Index child = builder->nodes[statement].first_child;
-         child != AST_NODE_INDEX_NONE; child = builder->nodes[child].next_sibling) {
-        value_count += 1;
-    }
     if (value_count != return_count) {
         return x64_fail(builder, X64_BUILD_STATUS_RETURN_COUNT_MISMATCH, name);
     }

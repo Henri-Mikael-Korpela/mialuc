@@ -80,8 +80,6 @@
 ///     a time. A client that is slow is cut off by a timeout of the socket.
 ///   - MISSING: a log with the values of different types in a line. `printf` of the C library is
 ///     declared once with one number, and a line is printed in parts.
-///   - MISSING: a `return` with no value, to leave a procedure that has no result early. `render_line`
-///     and `emit_document_cards` have an `Int` result that is always 0, only to have one.
 ///   - MISSING: an array in a struct, so the levels of the lists of `Render` are digits of an `Int`.
 ///   - MISSING: a check that a procedure with a result returns on every path. `mialuc` builds one that
 ///     ends without a `return`, and it then runs on into whatever follows, which stopped this server
@@ -786,7 +784,7 @@ render_table_cell :: proc(out: ^Output, cell: []Byte, is_head: Bool) ->
         emit_text(out, "</td>")
 
 /// Puts the HTML of one line of Markdown, and keeps in `state` what the next line needs to know.
-render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
+render_line :: proc(out: ^Output, state: ^Render, line: []Byte) ->
     indent := index_of_trim_space_start(line)
     text := line[indent:]
 
@@ -794,7 +792,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         if bytes_start_with(text, "```") ->
             emit_text(out, "</code></pre>\n")
             state.in_code = false
-            return 0
+            return
         skip := indent
         if skip > state.code_indent ->
             skip = state.code_indent
@@ -803,11 +801,11 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         else ->
             emit_escaped(out, line[skip:])
         emit_text(out, "\n")
-        return 0
+        return
 
     if length_of(text) == 0 ->
         close_flow(out, state)
-        return 0
+        return
 
     if bytes_start_with(text, "```") ->
         if indent == 0 ->
@@ -824,7 +822,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         state.in_code = true
         state.code_indent = indent
         state.is_mialu_code = language == "mialu"
-        return 0
+        return
 
     if indent == 0 and text[0] == '#' ->
         level := 0
@@ -844,12 +842,12 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
             emit_text(out, "</h")
             emit_byte(out, level_digit)
             emit_text(out, ">\n")
-            return 0
+            return
 
     if text == "---" ->
         close_everything(out, state)
         emit_text(out, "<hr>\n")
-        return 0
+        return
 
     if indent == 0 and text[0] == '>' ->
         close_paragraph(out, state)
@@ -866,7 +864,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         else ->
             render_inline(out, content)
             emit_text(out, "\n")
-        return 0
+        return
 
     if indent == 0 and text[0] == '|' ->
         close_paragraph(out, state)
@@ -884,7 +882,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         else ->
             render_table_row(out, text, false)
         state.table_row += 1
-        return 0
+        return
 
     marker, is_numbered := list_marker(text)
     if marker > 0 ->
@@ -908,13 +906,13 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         else ->
             emit_text(out, "</li><li>")
         render_inline(out, text[marker:])
-        return 0
+        return
 
     // A line that is indented goes on with the item that is open, and any other ends the list.
     if state.list_depth > 0 and indent > 0 ->
         emit_text(out, "\n")
         render_inline(out, text)
-        return 0
+        return
     close_lists(out, state)
     close_quote(out, state)
     close_table(out, state)
@@ -924,7 +922,6 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         emit_text(out, "<p>")
         state.in_paragraph = true
     render_inline(out, text)
-    return 0
 
 /// Reads the lines of a file through a chunk of bytes that is read at once.
 Line_Reader :: struct ->
@@ -1017,17 +1014,17 @@ read_title :: proc(arena: ^mu.Arena_Allocator, path: []Byte, title: []Byte, fall
 /// Puts a card for each document of the directory `docs`, which is a link to its page and has its
 /// title. The files are found with `FindFirstFileA`, and are in the order that the system gives them,
 /// which is the one of their names.
-emit_document_cards :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) Int ->
+emit_document_cards :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
     pattern_bytes := [PATH_BYTES]Byte { .. = 0 }
     pattern_length := make_path(pattern_bytes[:], directory, "/docs/", pattern_bytes[0:0], "*.md")
     pattern, is_text := utf8_decode(pattern_bytes[0:pattern_length])
     if not is_text ->
-        return 0
+        return
 
     data := [FIND_DATA_BYTES]Byte { .. = 0 }
     handle := FindFirstFileA(str_to_c_str(pattern), %data[0])
     if handle == INVALID_HANDLE ->
-        return 0
+        return
     emit_text(out, "<ul class=\"grid\">\n")
     for ->
         name_length := 0
@@ -1051,7 +1048,6 @@ emit_document_cards :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
             break
     emit_text(out, "</ul>\n")
     FindClose(handle)
-    return 0
 
 /// Sends the index page: the logo, and the list of the documents.
 send_index :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
@@ -1206,7 +1202,7 @@ hex_digit :: proc(value: Int) Byte ->
 /// Puts the bytes in the page as the inside of a JSON string. A carriage return is left out, as the
 /// text of a line on Windows has one before its line feed. With `strip_links` a link of Markdown,
 /// `[text](url)`, is only its text.
-emit_json_bytes :: proc(out: ^Output, bytes: []Byte, strip_links: Bool) Int ->
+emit_json_bytes :: proc(out: ^Output, bytes: []Byte, strip_links: Bool) ->
     index := 0
     for index < length_of(bytes) ->
         value := bytes[index]
@@ -1228,10 +1224,9 @@ emit_json_bytes :: proc(out: ^Output, bytes: []Byte, strip_links: Bool) Int ->
             continue
         emit_json_byte(out, value)
         index += 1
-    return 0
 
 /// Puts a byte in the page as it is in a JSON string, which is itself unless it needs an escape.
-emit_json_byte :: proc(out: ^Output, value: Byte) Int ->
+emit_json_byte :: proc(out: ^Output, value: Byte) ->
     match value ->
         case '"' ->
             emit_text(out, "\\\"")
@@ -1250,18 +1245,17 @@ emit_json_byte :: proc(out: ^Output, value: Byte) Int ->
                 emit_byte(out, hex_digit(cast(Int)value - cast(Int)value / 16 * 16))
             else ->
                 emit_byte(out, value)
-    return 0
 
 /// Puts the file `name` of the directory of the playground in the page as a JSON string, or `null`
 /// when it cannot be read, a chunk at a time, so that it can be larger than any buffer.
-emit_json_work_file :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, name: Str) Int ->
+emit_json_work_file :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, name: Str) ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := work_path(path[:], directory, name)
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_path(path[0:path_length], wide_path[:])
     if open_error not= .NONE ->
         emit_text(out, "null")
-        return 0
+        return
     defer mu.file_close(file)
 
     mark := arena.used
@@ -1284,7 +1278,6 @@ emit_json_work_file :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
     if is_carriage_return ->
         emit_json_byte(out, '\r')
     emit_text(out, "\"")
-    return 0
 
 /// Where the string literal or the rune literal that starts at `start` ends, which is after its closing
 /// quote, or at the end of the line when it has none. A backslash escapes the byte after it.
@@ -1379,11 +1372,10 @@ emit_mialu :: proc(out: ^Output, bytes: []Byte) ->
         index = end
 
 /// Puts the bytes in the page as a JSON string.
-emit_json_string :: proc(out: ^Output, bytes: []Byte) Int ->
+emit_json_string :: proc(out: ^Output, bytes: []Byte) ->
     emit_text(out, "\"")
     emit_json_bytes(out, bytes, false)
     emit_text(out, "\"")
-    return 0
 
 /// The lower case of a byte that is a capital letter of the ASCII range, and any other byte as it is.
 lower_case :: proc(value: Byte) Byte ->
@@ -1398,15 +1390,14 @@ upper_case :: proc(value: Byte) Byte ->
     return value
 
 /// Puts the bytes in the page as a JSON string of their lower case, which are all ASCII here.
-emit_json_lower :: proc(out: ^Output, bytes: []Byte) Int ->
+emit_json_lower :: proc(out: ^Output, bytes: []Byte) ->
     emit_text(out, "\"")
     for value in bytes ->
         emit_byte(out, lower_case(value))
     emit_text(out, "\"")
-    return 0
 
 /// Puts the base64 of the bytes in the page, with the `=` that fill the last group.
-emit_base64 :: proc(out: ^Output, bytes: []Byte) Int ->
+emit_base64 :: proc(out: ^Output, bytes: []Byte) ->
     index := 0
     for index < length_of(bytes) ->
         first := cast(Int)bytes[index]
@@ -1429,7 +1420,6 @@ emit_base64 :: proc(out: ^Output, bytes: []Byte) Int ->
         else ->
             emit_byte(out, '=')
         index += 3
-    return 0
 
 /// The character of a number from 0 to 63 in base64: `A` to `Z`, `a` to `z`, `0` to `9`, `+` and `/`.
 /// Any other number is `?`, which is not a character of base64, so that what reads it fails.
@@ -1469,11 +1459,11 @@ open_project_file :: proc(directory: []Byte, below: Str, wide_path: []Byte) (mu.
 
 /// The members of the enum `Token_Kind` of the tokenizer, each with the comment above it as its
 /// description. A comment about a group of members is not about the next one.
-emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) Int ->
+emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/src/frontend/tokenizer.h", wide_path[:])
     if open_error not= .NONE ->
-        return 0
+        return
     defer mu.file_close(file)
 
     // What is taken from the arena is given back when this returns, for what the page puts next.
@@ -1579,13 +1569,11 @@ emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte)
         emit_text(out, "\",\"description\":")
         emit_json_string(out, description)
         emit_text(out, "}")
-    return 0
 
 /// Puts the bytes in the page as they are, which are names that need no escape.
-emit_bytes_text :: proc(out: ^Output, bytes: []Byte) Int ->
+emit_bytes_text :: proc(out: ^Output, bytes: []Byte) ->
     for value in bytes ->
         emit_byte(out, value)
-    return 0
 
 /// The start of the lines of the comment of `ast.h` that describes a node, and what the lines that
 /// go on with it start with.
@@ -1639,11 +1627,11 @@ find_ast_description :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, name
 
 /// The members of the enum `Ast_Node_Type` of `ast.h`, which is the first enum of the file, each
 /// with its group and its entry of the big comment.
-emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) Int ->
+emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/src/frontend/ast.h", wide_path[:])
     if open_error not= .NONE ->
-        return 0
+        return
     defer mu.file_close(file)
 
     // What is taken from the arena is given back when this returns, for what the page puts next.
@@ -1701,7 +1689,6 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []By
             emit_text(out, "\",\"description\":")
             emit_json_string(out, description[0:description_length])
             emit_text(out, "}")
-    return 0
 
 /// The group of a reserved word. The specification lists them only as used, literal and unused, so the
 /// finer groups are kept here. A word that is in none is in the group "Other".
@@ -1732,11 +1719,11 @@ keyword_category :: proc(word: []Byte, is_unused: Bool) Str ->
 
 /// The reserved words of the specification, which has them in three blocks of code below the heading
 /// "Reserved words": the keywords in use, the literal words and the unused keywords.
-emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) Int ->
+emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/docs/mialu-programming-language.md", wide_path[:])
     if open_error not= .NONE ->
-        return 0
+        return
     defer mu.file_close(file)
 
     // What is taken from the arena is given back when this returns, for what the page puts next.
@@ -1805,7 +1792,6 @@ emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
                 emit_text(out, "\"")
             emit_text(out, "}")
             start = end
-    return 0
 
 /// The group of an operator of the precedence.
 operator_category :: proc(precedence: Int) Str ->
@@ -1825,11 +1811,11 @@ OPERATOR_PRECEDENCE_MAX :: 15
 
 /// Puts the rows of the table of operators that have the precedence, which are the rows of the
 /// section "Operators" of the specification that have four cells and a number in the third.
-emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, wanted: Int, is_first: ^Bool) Int ->
+emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, wanted: Int, is_first: ^Bool) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/docs/mialu-programming-language.md", wide_path[:])
     if open_error not= .NONE ->
-        return 0
+        return
     defer mu.file_close(file)
 
     // What is taken from the arena is given back when this returns, for what the page puts next.
@@ -1906,16 +1892,14 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
         emit_text(out, ",\"category\":\"")
         emit_text(out, operator_category(precedence))
         emit_text(out, "\"}")
-    return 0
 
 /// Puts the operators, from the one that binds loosest to the one that binds tightest, with the
 /// operators that are not in expressions, whose precedence is 0, last.
-emit_operators :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) Int ->
+emit_operators :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
     is_first := true
     for wanted in 1..<=OPERATOR_PRECEDENCE_MAX ->
         emit_operators_of(out, arena, directory, wanted, %is_first)
     emit_operators_of(out, arena, directory, 0, %is_first)
-    return 0
 
 /// Sends the answer of /api/internals.
 send_internals :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
@@ -2081,44 +2065,45 @@ line_defines_procedure :: proc(text: []Byte) Bool ->
 count_file :: proc(arena: ^mu.Arena_Allocator, path: []Byte, is_c: Bool, count: ^Line_Count) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_path(path, wide_path[:])
-    if open_error == .NONE ->
-        defer mu.file_close(file)
-        mark := arena.used
-        defer arena.used = mark
+    if open_error not= .NONE ->
+        return
+    defer mu.file_close(file)
+    mark := arena.used
+    defer arena.used = mark
 
-        line, _ := mu.arena_allocate(arena, LINE_BYTES)
-        reader := line_reader_make(file, arena)
-        is_in_comment := false
-        depth := 0
-        count.files += 1
-        for ->
-            length, has_line := read_line(%reader, line)
-            if not has_line ->
-                break
-            count.lines += 1
-            text := line[0:length]
-            kind := line_kind(text, is_c, %is_in_comment)
-            if kind == LINE_BLANK ->
-                count.blanks += 1
-            else if kind == LINE_COMMENT ->
-                count.comments += 1
+    line, _ := mu.arena_allocate(arena, LINE_BYTES)
+    reader := line_reader_make(file, arena)
+    is_in_comment := false
+    depth := 0
+    count.files += 1
+    for ->
+        length, has_line := read_line(%reader, line)
+        if not has_line ->
+            break
+        count.lines += 1
+        text := line[0:length]
+        kind := line_kind(text, is_c, %is_in_comment)
+        if kind == LINE_BLANK ->
+            count.blanks += 1
+        else if kind == LINE_COMMENT ->
+            count.comments += 1
+        else ->
+            count.code += 1
+            code := text[first_visible(text):]
+            if is_c ->
+                if c_line_starts_function(code, %depth) ->
+                    count.functions += 1
+                if c_line_defines(code, "struct ") ->
+                    count.structs += 1
+                if c_line_defines(code, "enum ") ->
+                    count.enums += 1
             else ->
-                count.code += 1
-                code := text[first_visible(text):]
-                if is_c ->
-                    if c_line_starts_function(code, %depth) ->
-                        count.functions += 1
-                    if c_line_defines(code, "struct ") ->
-                        count.structs += 1
-                    if c_line_defines(code, "enum ") ->
-                        count.enums += 1
-                else ->
-                    if line_defines_procedure(code) ->
-                        count.functions += 1
-                    if bytes_have(code, ":: struct") ->
-                        count.structs += 1
-                    if bytes_have(code, ":: enum") ->
-                        count.enums += 1
+                if line_defines_procedure(code) ->
+                    count.functions += 1
+                if bytes_have(code, ":: struct") ->
+                    count.structs += 1
+                if bytes_have(code, ":: enum") ->
+                    count.enums += 1
 
 /// Puts a number that is not negative in the page.
 emit_number :: proc(out: ^Output, number: Int) ->

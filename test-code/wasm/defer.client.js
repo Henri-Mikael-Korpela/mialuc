@@ -34,6 +34,10 @@ console.log("Return from inside a loop, 100:", return_runs_every_defer(3n),
     "and the steps, 3321:", take_trace());
 console.log("Return at the end, 0:", return_runs_every_defer(0n),
     "and the steps, 241:", take_trace());
+return_without_value(3n);
+console.log("Return without a value from inside a loop, 43321:", take_trace());
+return_without_value(1n);
+console.log("The same procedure at its end, 43251:", take_trace());
 break_by_label_runs_defers();
 console.log("Break with a label leaves two scopes, 1234:", take_trace());
 defer_in_branch(1n);

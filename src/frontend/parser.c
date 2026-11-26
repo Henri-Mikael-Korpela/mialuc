@@ -2345,23 +2345,28 @@ static Ast_Node_Index parse_return_statement(Parser *parser) {
         return AST_NODE_INDEX_NONE;
     }
 
-    // A procedure that has a return type is given a value, so a line that ends here lacks it. The
-    // return type is told, which is what is wanted, and not the expressions that could start one.
+    // A line that ends here gives no value, which is how a procedure that returns nothing is left.
+    // A procedure that has a return type is given a value, so there it lacks one. The return type
+    // is told, which is what is wanted, and not the expressions that could start one.
     Token const *after = parse_token_current(parser);
     bool is_line_end = after->kind == TOKEN_KIND_INDENTATION || after->kind == TOKEN_KIND_END;
-    if (is_line_end && parser->procedure != AST_NODE_INDEX_NONE) {
+    if (is_line_end) {
+        // A `return` is only parsed as a statement of a body.
+        assert(parser->procedure != AST_NODE_INDEX_NONE);
         Ast_Node const *procedure = &parser->nodes[parser->procedure];
         size_t return_count = ast_procedure_return_count(procedure);
-        if (return_count > 0) {
-            // The types are written one after the other in the source, so from the first to the end
-            // of the last is the text that the source has for all of them.
-            Str first = ast_procedure_return_type_at(procedure, 0);
-            Str last = ast_procedure_return_type_at(procedure, return_count - 1);
-            parser->status = PARSE_STATUS_RETURN_VALUE_MISSING;
-            parser->expected = str_make(first.bytes, (size_t)(last.bytes - first.bytes) + last.length);
-            parser->error_token_index = parser->token_index;
-            return AST_NODE_INDEX_NONE;
+        if (return_count == 0) {
+            assert(parser->nodes[statement].first_child == AST_NODE_INDEX_NONE);
+            return statement;
         }
+        // The types are written one after the other in the source, so from the first to the end
+        // of the last is the text that the source has for all of them.
+        Str first = ast_procedure_return_type_at(procedure, 0);
+        Str last = ast_procedure_return_type_at(procedure, return_count - 1);
+        parser->status = PARSE_STATUS_RETURN_VALUE_MISSING;
+        parser->expected = str_make(first.bytes, (size_t)(last.bytes - first.bytes) + last.length);
+        parser->error_token_index = parser->token_index;
+        return AST_NODE_INDEX_NONE;
     }
 
     // Every value consumes a token, so there are fewer values than tokens, which bounds the loop.

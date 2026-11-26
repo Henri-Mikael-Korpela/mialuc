@@ -1,5 +1,5 @@
-// Procedures: parameters, results, calls inside calls, recursion, and calling a procedure
-// that is defined further down in the file.
+// Procedures: parameters, results, calls inside calls, recursion, calling a procedure that is
+// defined further down in the file, and leaving a procedure that returns nothing early.
 
 package procedure_calls
 
@@ -81,3 +81,38 @@ defined_later :: proc(n: Int) Int ->
 ignores_result :: proc(n: Int) Int ->
     double(n)
     return n
+
+/// A procedure that returns nothing is left early with `return` alone, here from the case of a
+/// match, and a `return` can be its last statement too.
+add_for :: proc(total: ^Int, kind: Int) ->
+    match kind ->
+        case 1 ->
+            total^ += 1
+            return
+        case ->
+            total^ += 10
+    total^ += 100
+    return
+
+total_of_add_for :: proc(kind: Int) Int ->
+    total := 0
+    add_for(%total, kind)
+    return total
+
+/// Leaves with a `return` while the procedure has an array and a dynamic array in memory, which
+/// the `return` gives back, so that any number of calls fit in it.
+add_first :: proc(total: ^Int, number: Int) ->
+    values := [64]Int { .. = number }
+    numbers := [dynamic]Int
+    append(%numbers, values[63])
+    if numbers[0] > 0 ->
+        total^ += numbers[0]
+        return
+    total^ -= 1
+
+total_of_add_first :: proc(calls: Int) Int ->
+    total := 0
+    for i in 0..<calls ->
+        add_first(%total, 1)
+    add_first(%total, 0)
+    return total

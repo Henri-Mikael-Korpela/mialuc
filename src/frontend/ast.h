@@ -438,8 +438,8 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   expression itself.
  * - `AST_NODE_TYPE_RETURN_STATEMENT`: one child for each returned value, in the order of the
  *   source, each one an expression: one value, or as many as the procedure has return types,
- *   separated by commas in the source, as in `return a / b, a - b`. The word `return` is in the
- *   payload, like the word of a `break`.
+ *   separated by commas in the source, as in `return a / b, a - b`. A `return` of a procedure that
+ *   returns nothing has none. The word `return` is in the payload, like the word of a `break`.
  * - `AST_NODE_TYPE_RUNE_LITERAL`: no children. One character between single quotes, such as `'A'`,
  *   whose Unicode code point is in the payload. It is an expression, whose type is `Rune`.
  * - `AST_NODE_TYPE_SCOPE_STATEMENT`: an optional `AST_NODE_TYPE_LABEL`, and then the

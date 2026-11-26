@@ -1540,7 +1540,7 @@ last_value :: proc() ->
     x = 7
 ```
 
-`last_value()` notes 7. A `return` computes its value first, and then the deferred statements run, so they cannot change the value that is returned, but what they do to something outside the procedure, such as what a pointer points to or a global variable, is seen after the call:
+`last_value()` notes 7. A `return` computes its value first, if it has one, and then the deferred statements run, so they cannot change the value that is returned, but what they do to something outside the procedure, such as what a pointer points to or a global variable, is seen after the call:
 
 ```mialu
 return_value_comes_first :: proc() Int ->
@@ -2262,6 +2262,17 @@ factorial :: proc(n: Int) Int ->
 ```
 
 Mialu does not check that a recursion ends, and every call takes space of the stack of the target, so a recursion that never ends, or that is too deep, makes the program fail at run time. For the WebAssembly target the call from JavaScript throws a `RangeError`.
+
+A `return` statement ends the procedure at once. In a procedure that has a return type it gives the value that is returned, and a `return` without one is an error. A procedure that has no return type is left early with `return` alone on its line, and it also ends after its last statement, so a `return` there changes nothing. A `return` with a value in such a procedure is an error:
+
+```mialu
+print_positive :: proc(n: Int) ->
+    if n <= 0 ->
+        return
+    printf("%lld", n)
+```
+
+The [deferred statements](#defer) of the blocks that such a `return` leaves run as for any other.
 
 A procedure that has no return type returns nothing, so its call has no value and cannot be used as one: `x := log(1)` and `return log(1)` are errors when `log` has no return type. A call can also be a statement of its own, on a line by itself, and then the value is thrown away when there is one:
 

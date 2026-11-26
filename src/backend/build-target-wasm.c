@@ -3825,7 +3825,8 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
 /**
  * Writes the value of a `return`, which `wasm_build_code_section_body_return_end` returns after the
  * deferred statements that come in between, if any. The value must be of the return type of the
- * procedure that `definition` is, which must have one. Returns false after it recorded an error.
+ * procedure that `definition` is. A procedure that returns nothing has no return type, and its
+ * `return` has no value, so nothing is written. Returns false after it recorded an error.
  */
 static bool wasm_build_code_section_body_return(Wasm_Builder *builder, Ast_Node_Index definition,
                                                 Ast_Node_Index statement) {
@@ -3836,7 +3837,10 @@ static bool wasm_build_code_section_body_return(Wasm_Builder *builder, Ast_Node_
     Str name = builder->nodes[definition].payload.constant_definition.name;
     size_t return_count = ast_procedure_return_count(&builder->nodes[procedure]);
     if (return_count == 0) {
-        return wasm_fail(builder, WASM_BUILD_STATUS_RETURN_TYPE_MISSING, name);
+        if (wasm_children_count(builder, statement) > 0) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_RETURN_TYPE_MISSING, name);
+        }
+        return true;
     }
     // Every value that the procedure returns must be given, and no more.
     if (wasm_children_count(builder, statement) != return_count) {
@@ -3871,8 +3875,8 @@ static bool wasm_build_code_section_body_return(Wasm_Builder *builder, Ast_Node_
 }
 
 /**
- * Writes the end of a `return` of `procedure`, after its value: the frame is given back and the
- * `return` instruction returns the value. A deferred statement between the value and this leaves
+ * Writes the end of a `return` of `procedure`, after its value if it has one: the frame is given
+ * back and the `return` instruction returns the value. A deferred statement between the value and this leaves
  * the stack as it found it, so the value is still on top.
  */
 static void wasm_build_code_section_body_return_end(Wasm_Builder *builder,
