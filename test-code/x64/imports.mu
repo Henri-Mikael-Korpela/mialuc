@@ -74,6 +74,24 @@ main :: proc() Int ->
     nul_count, nul_error := mu.file_read_all("NUL", wide, data[:])
     wrong += check("the whole of NUL has %lld bytes", nul_count, 0)
 
+    // The size of a file: NUL has no bytes, a file of Windows has the size that its entry says, and a
+    // file that is not open has none.
+    sized, sized_error := mu.file_open("C:/Windows/explorer.exe", .READ, wide)
+    wrong += check("explorer.exe is opened: %lld", flag(sized_error == mu.File_Error.NONE), 1)
+    sized_bytes, is_sized := mu.file_get_size_in_bytes(%sized)
+    wrong += check("its size is known: %lld", flag(is_sized), 1)
+    sized_entry, _ := mu.find_entry_first("C:/Windows", "explorer.exe")
+    wrong += check("and is the size of its entry: %lld", flag(cast(Int)sized_bytes == sized_entry.size_bytes), 1)
+    wrong += check("explorer.exe is closed: %lld", flag(mu.file_close(sized) == mu.File_Error.NONE), 1)
+    empty, _ := mu.file_open("NUL", .READ, wide)
+    empty_bytes, _ := mu.file_get_size_in_bytes(%empty)
+    wrong += check("NUL has a size of %lld", cast(Int)empty_bytes, 0)
+    wrong += check("NUL is closed after its size: %lld", flag(mu.file_close(empty) == mu.File_Error.NONE), 1)
+    unopened, _ := mu.file_open("no-such-directory/none.txt", .READ, wide)
+    unopened_bytes, is_unopened_sized := mu.file_get_size_in_bytes(%unopened)
+    wrong += check("a file that is not open has no size: %lld", flag(is_unopened_sized), 0)
+    wrong += check("which is given as %lld", cast(Int)unopened_bytes, 0)
+
     // The entry of a directory by its name: a directory of Windows is a directory, a file in it is not
     // one and has bytes, a name that is not there is NOT_FOUND, and a pattern is not a name.
     directory_entry, directory_error := mu.find_entry_first("C:/Windows", "System32")

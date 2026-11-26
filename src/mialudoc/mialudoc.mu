@@ -55,7 +55,6 @@
 ///     `FindFirstFileA` and the procedures with it are declared here, and the name of a file is read
 ///     from the bytes of `WIN32_FIND_DATAA`. `mu.find_entry_first` finds one entry by its name, and
 ///     does not take a pattern.
-///   - MISSING: the size of a file in `mu:filesystem`, so `GetFileSizeEx` is declared here.
 ///   - MISSING: a way to see the bytes of a `Str`, see "Converting a string to bytes" in the
 ///     specification. Text is put in a buffer one character at a time with `put_text` and `emit_text`,
 ///     which make the UTF-8 of each character with a cast of the `Rune`, and a path is made of bytes
@@ -106,11 +105,10 @@ foreign libc ->
     puts   :: proc(content: C_Str) I32 -> ...
 
 foreign kernel32 #(default_calling_convention("system")) ->
-    // MISSING: `mu:filesystem` has no `file_size` and no way to list a directory, see above.
+    // MISSING: `mu:filesystem` has no way to list a directory, see above.
     FindClose      :: proc(handle: Int) I32 -> ...
     FindFirstFileA :: proc(pattern: C_Str, data: ^Byte) Int -> ...
     FindNextFileA  :: proc(handle: Int, data: ^Byte) I32 -> ...
-    GetFileSizeEx  :: proc(file: Int, size: ^I64) I32 -> ...
 
 DEFAULT_PORT :: 8080
 DEFAULT_DIRECTORY :: "."
@@ -512,8 +510,8 @@ send_file :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, path: []Byte, c
         return send_error(client, STATUS_NOT_FOUND, "Not Found", with_body)
     defer mu.file_close(file)
 
-    size : I64 = 0
-    if GetFileSizeEx(file.handle, %size) == 0 ->
+    size, is_sized := mu.file_get_size_in_bytes(%file)
+    if not is_sized ->
         return send_error(client, STATUS_NOT_FOUND, "Not Found", with_body)
     if not send_head(client, STATUS_OK, "OK", content_type, cast(Int)size) ->
         return STATUS_OK
@@ -2406,9 +2404,7 @@ work_file_size :: proc(directory: []Byte, name: Str) Int ->
     if open_error not= .NONE ->
         return 0
     defer mu.file_close(file)
-    size : I64 = 0
-    if GetFileSizeEx(file.handle, %size) == 0 ->
-        return 0
+    size, _ := mu.file_get_size_in_bytes(%file)
     return cast(Int)size
 
 /// Puts in `message` what the compiler said when it did not do what was asked, which is what it printed

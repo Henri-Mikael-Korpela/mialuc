@@ -14,6 +14,7 @@ foreign kernel32 #(default_calling_convention("system")) ->
     CloseHandle         :: proc(handle: Int) I32 -> ...
     FindClose           :: proc(handle: Int) I32 -> ...
     FindFirstFileW      :: proc(file_name: ^Byte, data: ^Byte) Int -> ...
+    GetFileSizeEx       :: proc(file: Int, size: ^I64) I32 -> ...
     CreateFileW         :: proc(file_name: ^Byte, desired_access: U32, share_mode: U32, security_attributes: ^Byte, creation_disposition: U32, flags_and_attributes: U32, template_file: Int) Int -> ...
     GetLastError        :: proc() U32 -> ...
     GetStdHandle        :: proc(standard_handle: I32) Int -> ...
@@ -192,6 +193,20 @@ file_standard_input :: proc() File ->
     if handle == 0 ->
         return File { handle = INVALID_HANDLE_VALUE }
     return File { handle = handle }
+
+/// Gives the size of `file` in bytes, and whether the system could say it: the second value is
+/// `false`, and the size is 0, for a file that is not open, and when the system does not answer. The
+/// size is meant for a file of a disk: what the system gives for a pipe or a device is not the
+/// length of what can be read from it. Where the next read or write goes on from is not changed.
+file_get_size_in_bytes :: proc(file: ^File) (I64, Bool) ->
+    // The handle that is not open is the number that stands for the process itself, so the system is
+    // not asked about it.
+    if file^.handle == INVALID_HANDLE_VALUE ->
+        return 0, false
+    size : I64 = 0
+    if GetFileSizeEx(file^.handle, %size) == 0 ->
+        return 0, false
+    return size, true
 
 /// Reads from `file` into `buffer`, which the caller owns, as many bytes as the system gives at
 /// once, which is at most as many as the buffer has, and gives how many with `File_Error.NONE`.

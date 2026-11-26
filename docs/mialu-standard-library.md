@@ -145,6 +145,7 @@ Access to the filesystem of the system, for Windows only for now. A `File` is th
 |---|---|
 | `file_open(path: Str, mode: File_Open_Mode, wide_path: []Byte) (File, File_Error)` | Opens the file at `path`, a path in UTF-8, in the mode. A file that is not open comes back with the error. Close the file with `file_close`. |
 | `file_close(file: File) File_Error` | Closes the file. `FILE_INVALID` is the answer for a file that is not open. |
+| `file_get_size_in_bytes(file: ^File) (I64, Bool)` | Gives the size of the open file in bytes, and whether the system could say it. The second value is `false`, and the size is 0, for a file that is not open, and when the system does not answer. The size is meant for a file of a disk: what the system gives for a pipe or a device is not the length of what can be read from it. |
 | `file_standard_input() File` | The file that the program reads its input from: the console, or what the input was redirected from. It is not opened by the program and is not closed by it. |
 | `file_read(file: File, buffer: []Byte) (Int, File_Error)` | Reads as many bytes as the system gives at once, at most as many as the buffer has, and gives how many. Zero bytes is the end of the file. A console gives a line at a time. |
 | `file_read_all(path: Str, wide_path: []Byte, buffer: []Byte) (Int, File_Error)` | Opens the file, reads it until its end or until the buffer is full, closes it, and gives how many bytes it has. What is left of a file that is larger than the buffer is not read. |
