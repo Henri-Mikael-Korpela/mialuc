@@ -99,8 +99,12 @@ assign_elements :: proc() Int ->
 /// Elements that are bytes take a byte each.
 bytes_in_dynamic_array :: proc() Int ->
     b := [dynamic]Byte
-    append(%b, int_to_byte(65), int_to_byte(66))
-    append(%b, int_to_byte(67))
+    first, is_first := try_int_to_byte(65)
+    second, is_second := try_int_to_byte(66)
+    if not is_first or not is_second ->
+        return -1
+    append(%b, first, second)
+    append(%b, 67)
     return cast(Int)b[0] + cast(Int)b[1] + cast(Int)b[2] + length_of(b)
 
 /// Elements that are strings, appended two at a time and then one.

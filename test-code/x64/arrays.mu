@@ -97,7 +97,9 @@ main :: proc() Int ->
 
     bytes := [const]Byte { 10, 100, 200, 255 }
     wrong += check("sum_of_bytes is %lld", sum_of_bytes(bytes), 555)
-    bytes[0] = int_to_byte(cast(Int)bytes[3] - 5)
+    lowered, is_lowered := try_int_to_byte(cast(Int)bytes[3] - 5)
+    if is_lowered ->
+        bytes[0] = lowered
     wrong += check("bytes[0] is %lld", cast(Int)bytes[0], 250)
 
     // An array of bytes is a buffer for the C library: `%bytes[0]` is the address of the first.

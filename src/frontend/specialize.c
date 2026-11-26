@@ -179,6 +179,8 @@ static bool             specialize_copy_tree           (Specializer *specializer
 static Ast_Node_Index   specialize_definition_end      (Specializer const *specializer,
                                                         Ast_Node_Index definition);
 static Ast_Node_Index   specialize_definition_find     (Specializer const *specializer, Str name);
+static bool             specialize_built_in_result_text(Str name, size_t result_index,
+                                                       Specialize_Type_Text *text);
 static bool             specialize_definition_type     (Specializer const *specializer,
                                                         Ast_Node_Index target, size_t depth,
                                                         Specialize_Type_Text *text);
@@ -1787,8 +1789,6 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
             char const *type = NULL;
             if (str_equals(name, STR("length_of"))) {
                 type = "Int";
-            } else if (str_equals(name, STR("int_to_byte"))) {
-                type = "Byte";
             } else if (str_equals(name, STR("int_to_i32"))) {
                 type = "I32";
             } else if (str_equals(name, STR("str_to_c_str"))) {
@@ -1818,6 +1818,30 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         break;
     }
     return false;
+}
+
+/**
+ * Writes the type of the value at `result_index` of a call of the built-in procedure `name` that
+ * gives two values, which are what it made and a `Bool` that says whether it could, to `text`.
+ * Returns false when `name` is not such a procedure, or it has no value at `result_index`, or the
+ * text does not fit.
+ */
+static bool specialize_built_in_result_text(Str name, size_t result_index,
+                                            Specialize_Type_Text *text) {
+    // The first of the two values, the second of which says whether the first was made.
+    Str first = STR_EMPTY;
+    if (str_equals(name, STR("try_int_to_byte"))) {
+        first = STR("Byte");
+    } else if (str_equals(name, STR("try_str_to_int"))) {
+        first = STR("Int");
+    } else if (str_equals(name, STR("utf8_decode"))) {
+        first = STR("Str");
+    }
+    if (first.length == 0 || result_index > 1) {
+        return false;
+    }
+    specialize_text_append(text, result_index == 0 ? first : STR("Bool"));
+    return not text->is_overflowed;
 }
 
 /**
@@ -1891,6 +1915,11 @@ static bool specialize_definition_type(Specializer const *specializer, Ast_Node_
             }
             Ast_Node_Index call = nodes[ast_variable_leader(nodes, target)].first_child;
             Semantic_Binding binding = specializer->bindings[call];
+            if (nodes[call].node_type == AST_NODE_TYPE_CALL &&
+                binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+                return specialize_built_in_result_text(nodes[call].payload.call.name,
+                                                       node->result_index, text);
+            }
             if (nodes[call].node_type != AST_NODE_TYPE_CALL ||
                 binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
                 ast_definition_is_polymorphic(nodes, binding.target)) {
@@ -1923,6 +1952,10 @@ static bool specialize_definition_type(Specializer const *specializer, Ast_Node_
         // The first of several names of the values of a call has the first type.
         if (node->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION && node->result_count > 1) {
             Semantic_Binding binding = specializer->bindings[value];
+            if (nodes[value].node_type == AST_NODE_TYPE_CALL &&
+                binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+                return specialize_built_in_result_text(nodes[value].payload.call.name, 0, text);
+            }
             if (nodes[value].node_type != AST_NODE_TYPE_CALL ||
                 binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
                 ast_definition_is_polymorphic(nodes, binding.target)) {

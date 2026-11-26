@@ -720,6 +720,13 @@ static size_t       x64_fixed_names_size_bytes   (X64_Builder const *builder);
 static bool         x64_make_write               (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame,
                                                   bool is_result_used);
+static bool         x64_call_gives_built_in_pair (X64_Builder const *builder,
+                                                  Ast_Node_Index expression);
+static bool         x64_call_is_try_int_to_byte  (X64_Builder const *builder,
+                                                  Ast_Node_Index expression);
+static void         x64_try_int_to_byte_write    (X64_Builder *builder,
+                                                  X64_Expression_Frame const *frame,
+                                                  int32_t place);
 static bool         x64_call_is_try_str_to_int   (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static bool         x64_call_is_utf8_decode      (X64_Builder const *builder,
@@ -3639,19 +3646,18 @@ static bool x64_results_definition_write(X64_Builder *builder, Ast_Node_Index le
     Ast_Node_Index call = builder->nodes[leader].last_child;
     size_t result_count = builder->nodes[leader].result_count;
 
-    // The call must be of a procedure that returns as many values as there are names, or of the
-    // built-in procedure `try_str_to_int`, which returns two.
+    // The call must be of a procedure that returns as many values as there are names, or of a
+    // built-in procedure that returns two, such as `try_str_to_int`.
     Ast_Node_Index procedure = AST_NODE_INDEX_NONE;
-    bool is_try_str_to_int = x64_call_is_try_str_to_int(builder, call) ||
-                             x64_call_is_utf8_decode(builder, call);
+    bool is_built_in_pair = x64_call_gives_built_in_pair(builder, call);
     if (builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
         not x64_call_is_built_in(builder, call)) {
         procedure = x64_call_procedure(builder, call);
     }
-    if (is_try_str_to_int ? result_count != 2
-                          : (procedure == AST_NODE_INDEX_NONE ||
-                             ast_procedure_return_count(&builder->nodes[procedure]) !=
-                                 result_count)) {
+    if (is_built_in_pair ? result_count != 2
+                         : (procedure == AST_NODE_INDEX_NONE ||
+                            ast_procedure_return_count(&builder->nodes[procedure]) !=
+                                result_count)) {
         return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH, name);
     }
     if (not x64_expression_write(builder, call, x64_type_make(X64_TYPE_KIND_NONE),
@@ -4397,7 +4403,7 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     case AST_NODE_TYPE_CALL: {
         if (x64_call_is_built_in(builder, parent->node)) {
             // The number of elements that `make` makes is an `Int`.
-            if (str_equals(node->payload.call.name, STR("int_to_byte")) ||
+            if (str_equals(node->payload.call.name, STR("try_int_to_byte")) ||
                 str_equals(node->payload.call.name, STR("int_to_i32")) ||
                 str_equals(node->payload.call.name, STR("make"))) {
                 return x64_type_make(X64_TYPE_KIND_INT);
@@ -4475,9 +4481,6 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
         return true;
     }
     case AST_NODE_TYPE_CALL:
-        if (x64_call_is_str_to_c_str(builder, node)) {
-            return x64_str_to_c_str_write(builder, node);
-        }
         if (x64_call_is_make(builder, node)) {
             return x64_make_write(builder, frame, is_result_used);
         }
@@ -4485,7 +4488,15 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
             return x64_destroy_write(builder, frame, is_result_used);
         }
         if (x64_call_is_built_in(builder, node)) {
-            return x64_built_in_write(builder, frame);
+            bool is_written = x64_call_is_str_to_c_str(builder, node)
+                                  ? x64_str_to_c_str_write(builder, node)
+                                  : x64_built_in_write(builder, frame);
+            // These leave their values on the stack, which a call whose values are dropped takes
+            // off again.
+            if (is_written && not is_result_used) {
+                x64_stack_pop(builder, builder->stack_words - frame->stack_start);
+            }
+            return is_written;
         }
         return x64_call_write(builder, frame, is_result_used);
     case AST_NODE_TYPE_CAST:
@@ -5239,10 +5250,10 @@ static bool x64_cast_write(X64_Builder *builder, X64_Expression_Frame const *fra
 }
 
 /**
- * Writes a call of the built-in procedure `length_of` or `int_to_byte` of `frame`, whose argument
- * is on the stack of values. `length_of` is the length of an array, which is part of its type, or
- * the second word of an array slice or of a dynamic array. `int_to_byte` traps unless the number is at most 255, as an
- * unsigned number, which a negative one is not. Returns false after it recorded an error.
+ * Writes a call of a built-in procedure that takes one argument, such as `length_of` of `frame`,
+ * whose argument is on the stack of values. `length_of` is the length of an array, which is part of
+ * its type, or the second word of an array slice or of a dynamic array. Returns false after it
+ * recorded an error.
  */
 static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const *frame) {
     Ast_Node_Index call = frame->node;
@@ -5281,6 +5292,13 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
         x64_utf8_decode_bytes_write(builder, frame, type, place);
         return true;
     }
+    if (str_equals(name, STR("try_int_to_byte"))) {
+        if (not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_INT), argument)) {
+            return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+        }
+        x64_try_int_to_byte_write(builder, frame, place);
+        return true;
+    }
     if (str_equals(name, STR("try_str_to_int"))) {
         if (not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_STR), argument)) {
             return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
@@ -5297,14 +5315,6 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
         } else {
             x64_sequence_length_load(builder, type, X64_REGISTER_RAX, place);
         }
-    } else if (str_equals(name, STR("int_to_byte"))) {
-        if (not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_INT), argument)) {
-            return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
-        }
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
-        x64_write_load_integer(builder, X64_REGISTER_RCX, X64_BYTE_MAX);
-        x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
-        x64_write_trap_unless(builder, X64_CONDITION_BELOW_EQUAL);
     } else {
         return x64_fail_unsupported(builder);
     }
@@ -5313,6 +5323,36 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
     int32_t target = x64_stack_push(builder, 1);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
     return true;
+}
+
+/**
+ * Writes the built-in procedure `try_int_to_byte`, whose argument, an `Int`, is on the stack of
+ * values at `place`. It gives two values on the stack in place of it: the `Byte` that has the
+ * number and a `Bool` that says whether there is one, which there is for a number that is at most
+ * 255 as an unsigned number, which a negative one is not. Both values are 0 when there is none.
+ */
+static void x64_try_int_to_byte_write(X64_Builder *builder, X64_Expression_Frame const *frame,
+                                      int32_t place) {
+    uint32_t fits_jumps = X64_JUMP_NONE;
+    uint32_t done_jumps = X64_JUMP_NONE;
+
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
+    x64_write_load_integer(builder, X64_REGISTER_RCX, X64_BYTE_MAX);
+    x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
+    x64_jump_write(builder, X64_CONDITION_BELOW_EQUAL, &fits_jumps);
+    x64_write_load_integer(builder, X64_REGISTER_RAX, 0);
+    x64_write_load_integer(builder, X64_REGISTER_RCX, 0);
+    x64_jump_write(builder, X64_CONDITION_ALWAYS, &done_jumps);
+    x64_jumps_resolve(builder, fits_jumps);
+    x64_write_load_integer(builder, X64_REGISTER_RCX, 1);
+    x64_jumps_resolve(builder, done_jumps);
+
+    x64_stack_pop(builder, builder->stack_words - frame->stack_start);
+    // The first value is the one at the higher address, as in `x64_try_str_to_int_write`.
+    int32_t target = x64_stack_push(builder, 2);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                     target + X64_WORD_SIZE_BYTES);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RBP, target);
 }
 
 /**
@@ -6944,6 +6984,25 @@ static bool x64_call_is_built_in(X64_Builder const *builder, Ast_Node_Index expr
 }
 
 /**
+ * Returns whether `expression` is a call of a built-in procedure that gives two values, which are
+ * what it made and whether it could: `try_int_to_byte`, `try_str_to_int` or `utf8_decode`.
+ */
+static bool x64_call_gives_built_in_pair(X64_Builder const *builder, Ast_Node_Index expression) {
+    return x64_call_is_try_int_to_byte(builder, expression) ||
+           x64_call_is_try_str_to_int(builder, expression) ||
+           x64_call_is_utf8_decode(builder, expression);
+}
+
+/**
+ * Returns whether `expression` is a call of the built-in procedure `try_int_to_byte`.
+ */
+static bool x64_call_is_try_int_to_byte(X64_Builder const *builder, Ast_Node_Index expression) {
+    return builder->nodes[expression].node_type == AST_NODE_TYPE_CALL &&
+           x64_call_is_built_in(builder, expression) &&
+           str_equals(builder->nodes[expression].payload.call.name, STR("try_int_to_byte"));
+}
+
+/**
  * Returns whether `expression` is a call of the built-in procedure `try_str_to_int`.
  */
 static bool x64_call_is_try_str_to_int(X64_Builder const *builder, Ast_Node_Index expression) {
@@ -7308,16 +7367,13 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
             if (str_equals(name, STR("str_to_c_str"))) {
                 return x64_type_make(X64_TYPE_KIND_C_STR);
             }
-            if (str_equals(name, STR("int_to_byte"))) {
-                return x64_type_make(X64_TYPE_KIND_BYTE);
-            }
             if (str_equals(name, STR("int_to_i32"))) {
                 return x64_type_make(X64_TYPE_KIND_I32);
             }
-            if (str_equals(name, STR("try_str_to_int")) ||
-                str_equals(name, STR("utf8_decode"))) {
-                // Two values that no procedure returns, so there is no procedure to say so: an
-                // `Int` and a `Bool`, which are 2 words, or a `Str` and a `Bool`, which are 3.
+            if (x64_call_gives_built_in_pair(builder, expression)) {
+                // Two values that no procedure returns, so there is no procedure to say so: a
+                // `Byte` or an `Int` and a `Bool`, which are 2 words, or a `Str` and a `Bool`,
+                // which are 3.
                 X64_Type tuple = x64_type_make(X64_TYPE_KIND_TUPLE);
                 tuple.definition = AST_NODE_INDEX_NONE;
                 tuple.length = str_equals(name, STR("utf8_decode")) ? 3 : 2;
@@ -7475,9 +7531,12 @@ static X64_Type x64_result_variable_type(X64_Builder const *builder, Ast_Node_In
     }
     Ast_Node_Index call = builder->nodes[leader].last_child;
     size_t index = builder->nodes[variable].result_index;
-    if (x64_call_is_try_str_to_int(builder, call) || x64_call_is_utf8_decode(builder, call)) {
-        // The number or the string, and whether it was made.
+    if (x64_call_gives_built_in_pair(builder, call)) {
+        // The byte, the number or the string, and whether it was made.
         if (index == 0) {
+            if (x64_call_is_try_int_to_byte(builder, call)) {
+                return x64_type_make(X64_TYPE_KIND_BYTE);
+            }
             return x64_call_is_utf8_decode(builder, call) ? x64_type_make(X64_TYPE_KIND_STR)
                                                           : x64_type_make(X64_TYPE_KIND_INT);
         }
@@ -8307,8 +8366,8 @@ static size_t x64_type_word_count(X64_Builder const *builder, X64_Type type) {
         return word_count;
     }
     case X64_TYPE_KIND_TUPLE: {
-        // The words of the values that a procedure returns, one after the other. The values of
-        // `try_str_to_int` and `utf8_decode`, which have no procedure, say how many in `length`.
+        // The words of the values that a procedure returns, one after the other. The values of the
+        // built-in procedures that give two, which have no procedure, say how many in `length`.
         if (type.definition == AST_NODE_INDEX_NONE) {
             assert(type.length == 2 || type.length == 3);
             return (size_t)type.length;

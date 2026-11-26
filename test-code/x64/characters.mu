@@ -125,7 +125,8 @@ main :: proc() Int ->
 
     failures += check(str_to_c_str("code point of A"), cast(Int)'A' == 65)
     failures += check(str_to_c_str("code point of a rocket"), cast(Int)rocket == 128640)
-    failures += check(str_to_c_str("a Byte is a Rune"), cast(Rune)int_to_byte(200) == '\u00C8')
+    high, is_high := try_int_to_byte(200)
+    failures += check(str_to_c_str("a Byte is a Rune"), is_high and cast(Rune)high == '\u00C8')
     failures += check(str_to_c_str("encoding of A"), encoded('A') == 0x41000000)
     failures += check(str_to_c_str("encoding of e with an acute accent"), encoded('é') == 0xC3A90000)
     failures += check(str_to_c_str("encoding of a kanji"), encoded(kanji) == 0xE88A8B00)

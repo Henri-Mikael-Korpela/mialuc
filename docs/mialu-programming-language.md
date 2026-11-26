@@ -62,10 +62,10 @@
 - [Built-in procedures](#built-in-procedures)
   - [append](#append)
   - [length_of](#length_of)
-  - [int_to_byte](#int_to_byte)
   - [int_to_i32](#int_to_i32)
   - [int_to_str](#int_to_str)
   - [str_to_c_str](#str_to_c_str)
+  - [try_int_to_byte](#try_int_to_byte)
   - [try_str_to_int](#try_str_to_int)
   - [utf8_decode](#utf8_decode)
   - [make](#make)
@@ -460,7 +460,7 @@ A `Byte`, a `Bool` and a `Rune` are made a `U32` with a [cast](#casts), because 
 
 A `Byte` is an unsigned 8-bit integer: it holds the numbers from 0 to 255. It can be used to represent individual bytes of memory. The default value for `Byte` is `0`.
 
-A `Byte` is made an `Int` with a [cast](#casts), `cast(Int)b`, which never loses anything, and the built-in procedure [`int_to_byte`](#int_to_byte) makes a `Byte` of an `Int`.
+A `Byte` is made an `Int` with a [cast](#casts), `cast(Int)b`, which never loses anything, and the built-in procedure [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` that is from 0 to 255.
 
 An untyped integer from 0 to 255, which is a literal, a constant without a type or a constant expression of them, is a `Byte` where a `Byte` is wanted, so `b : Byte = 200`, `b >= 65` and `[3]Byte { 1, 2, 3 }` need no conversion, and `b : Byte = 300` is an error, see [Untyped constants](#untyped-constants). An `Int` is never a `Byte`, whatever its value, because its value is known only when the program runs.
 
@@ -866,7 +866,7 @@ encode :: proc(character: Rune) Int ->
 
 `encode('🚀')` returns 4, `encode('é')` returns 2 and `encode('A')` returns 1. A rune is made of a `Byte` with `cast(Rune)`, and a `Rune` is made an `Int` with `cast(Int)`, which are the casts of a character to and from its number, and nothing makes a rune of an `Int` or of bytes, because those are not always characters.
 
-The other direction, to a type that holds fewer values, is not a cast, because a value may not fit: [`int_to_byte`](#int_to_byte) makes a `Byte` of an `Int` and stops the program when the number is not from 0 to 255, see [Bytes](#bytes). A `Bool` is never made out of an `Int`, which is written as a comparison, `n not= 0`, see [Booleans](#booleans).
+The other direction, to a type that holds fewer values, is not a cast, because a value may not fit: [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` and says whether it could, which it cannot when the number is not from 0 to 255, see [Bytes](#bytes). A `Bool` is never made out of an `Int`, which is written as a comparison, `n not= 0`, see [Booleans](#booleans).
 
 A cast binds like `%`: it is written before an operand, which can have subscripts, fields and carets after it, and it binds tighter than every operator, so `cast(Int)a + b` is `(cast(Int)a) + b` and `cast(Int)a[2]` is the cast of the element. A cast cannot follow a cast, which would do nothing, and a cast is not a constant, so `LIMIT :: cast(Int)SMALL` is an error, with one exception: the cast of a rune that is known when the program is compiled to an integer type is a [constant](#constants). The type is a name, and the word `cast` is a [keyword](#reserved-words).
 
@@ -945,7 +945,7 @@ NAME : Str : "Mialu"
 
 The type of a constant is `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
 
-That is how a literal is written once and used with every type that can hold it: no type is chosen for it until it is used, so it needs no conversion, which a [cast](#casts) and `int_to_byte` are for values that are known only when the program runs.
+That is how a literal is written once and used with every type that can hold it: no type is chosen for it until it is used, so it needs no conversion, which a [cast](#casts) and `try_int_to_byte` are for values that are known only when the program runs.
 
 > **Lessons learnt from C** In C, every literal has a type, `int` by default, so `200` is an `int` that is converted to a `char` when it is given to one, whether it fits or not: `unsigned char b = 300;` compiles and gives 44. A `#define` has no type and no scope, and it is checked nowhere but where it is pasted in, while a `const int` is a variable, which cannot be used everywhere that C wants a constant. In Mialu a constant has a name with a scope and a value that the compiler works out exactly, and it has no type until it is used, where it becomes a value of the type that is wanted only when it fits, which is checked when the program is compiled.
 
@@ -2337,10 +2337,10 @@ A built-in procedure is a procedure that the language has, and that is called li
 |-----------|-------|-------|
 | [`append`](#append) | the address of a dynamic array, and one or more values | nothing: the values are at the end of the dynamic array |
 | [`length_of`](#length_of) | an array, a dynamic array, an array slice or a `Str` | the number of its elements or characters, an `Int` |
-| [`int_to_byte`](#int_to_byte) | an `Int` | a `Byte` of it, and stops the program when it is not from 0 to 255 |
 | [`int_to_i32`](#int_to_i32) | an `Int` or an `I64` | an `I32` of it, and stops the program when it is not from -2147483648 to 2147483647 |
 | [`int_to_str`](#int_to_str) | an integer that is known when the program is compiled | its decimal text, a string that is a constant |
 | [`str_to_c_str`](#str_to_c_str) | a `Str` | a `C_Str`, a copy of it that ends with a zero |
+| [`try_int_to_byte`](#try_int_to_byte) | an `Int` | two values: the `Byte` that has its number, and whether there is one |
 | [`try_str_to_int`](#try_str_to_int) | a `Str` | two values: the `Int` that it is, and whether it is one |
 | [`utf8_decode`](#utf8_decode) | an array or an array slice of `Byte` | two values: the `Str` of the bytes, and whether they are valid UTF-8 |
 | [`make`](#make) | the type of an array slice, and an `Int` | an array slice of that many elements that are zero, in memory that outlives the procedure |
@@ -2383,20 +2383,9 @@ fill_with_length :: proc() Int ->
 
 The [members of an enum](#static-reflection) are an array, so `length_of` gives their number as well.
 
-### int_to_byte
-
-`int_to_byte` makes a `Byte` of an `Int`. An `Int` is never a `Byte` without it, whatever its value, because its value is known only when the program runs, see [Bytes](#bytes). It takes one `Int`, and gives a `Byte` that has the same number, and when the number is not from 0 to 255 there is no `Byte` that has it, so the program is stopped, as it is for an index that is outside of an array:
-
-```mialu
-to_byte :: proc(n: Int) Byte ->
-    return int_to_byte(n)
-```
-
-`to_byte(200)` is the `Byte` 200, and `to_byte(256)` and `to_byte(0 - 1)` stop the program. A number that is known when the program is compiled needs no conversion: an untyped integer from 0 to 255 is a `Byte` where one is wanted. The other direction, from a `Byte` to an `Int`, never loses anything, so it is a [cast](#casts), `cast(Int)b`.
-
 ### int_to_i32
 
-`int_to_i32` makes an `I32` of an `Int` or an `I64`, which is not a cast because they may not fit in 32 bits, see [32-bit integers](#32-bit-integers) and [64-bit integers](#64-bit-integers). It takes one `Int` or one `I64`, and gives an `I32` that has the same number, and when the number is not from -2147483648 to 2147483647 there is no `I32` that has it, so the program is stopped, as it is by `int_to_byte`:
+`int_to_i32` makes an `I32` of an `Int` or an `I64`, which is not a cast because they may not fit in 32 bits, see [32-bit integers](#32-bit-integers) and [64-bit integers](#64-bit-integers). It takes one `Int` or one `I64`, and gives an `I32` that has the same number, and when the number is not from -2147483648 to 2147483647 there is no `I32` that has it, so the program is stopped, as it is for an index that is outside of an array:
 
 ```mialu
 to_i32 :: proc(n: Int) I32 ->
@@ -2443,6 +2432,30 @@ main :: proc() Int ->
 `str_to_c_str`, and an untyped string that is a `C_Str`, copies the bytes of the string and a zero after them to temporary storage, and gives the address of the copy. Temporary storage is a stack of strings that belongs to the program: a copy is made on top of it, and all the copies that a procedure made are given back when that procedure returns. So the `C_Str` that `str_to_c_str` gives is good until the procedure that called it returns, and it must not be returned from that procedure or kept anywhere that outlives it. Temporary storage has a fixed size, and a program that makes more copies than fit in it is stopped.
 
 See [Compilation targets](#compilation-targets) for which targets have it, and what they allow as the argument.
+
+### try_int_to_byte
+
+`try_int_to_byte` makes a `Byte` of an `Int`, when there is a `Byte` that has its number. An `Int` is never a `Byte` without it, whatever its value, because its value is known only when the program runs, see [Bytes](#bytes). It takes one `Int`, or an untyped integer, and it gives two values, which is why the call is written as the definition of two names, see [Multiple return values](#multiple-return-values): the first is the `Byte` that has the same number, and the second is a `Bool` that says whether the number is from 0 to 255, which are the numbers that a `Byte` holds:
+
+```mialu
+NOT_A_DIGIT : Byte : cast(Byte)'?'
+
+digit_of :: proc(number: Int) Byte ->
+    digit, is_byte := try_int_to_byte(48 + number)
+    if number < 0 or number > 9 or not is_byte ->
+        return NOT_A_DIGIT
+    return digit
+
+fits_in_byte :: proc(number: Int) Bool ->
+    _, is_byte := try_int_to_byte(number)
+    return is_byte
+```
+
+`try_int_to_byte(200)` gives the `Byte` 200 and `true`, and `try_int_to_byte(256)` and `try_int_to_byte(0 - 1)` give 0 and `false`: a number is never cut down to its lowest 8 bits. The first value is 0 then, which is also the `Byte` of the number 0, so a program has to look at the second value to know whether there is a `Byte`. The first value can be left out with the name `_`, and so can the second, when the number is known to fit, but the program then goes on with the `Byte` 0 for a number that does not.
+
+A number that is known when the program is compiled needs no conversion: an untyped integer from 0 to 255 is a `Byte` where one is wanted. The other direction, from a `Byte` to an `Int`, never loses anything, so it is a [cast](#casts), `cast(Int)b`.
+
+> **Lessons learnt from C** In C, an `int` that is given to a `char` loses all but its lowest 8 bits, without a word from the compiler or the program, so 300 is 44. Here the conversion is a call that says whether it could be made.
 
 ### try_str_to_int
 

@@ -1,5 +1,6 @@
 // Byte: an 8-bit value from 0 to 255. An integer literal from 0 to 255 is a Byte where a Byte is
-// wanted, `cast(Int)` makes an Int of a Byte and `int_to_byte` makes a Byte of an Int. Bytes are
+// wanted, `cast(Int)` makes an Int of a Byte and `try_int_to_byte` makes a Byte of an Int that is
+// from 0 to 255. Bytes are
 // compared with the six comparison operators, but there is no arithmetic on them: it is done with
 // Int values. An array of Byte takes one byte of memory for each element.
 
@@ -10,9 +11,12 @@ byte_variable :: proc() Int ->
     b : Byte = 200
     return cast(Int)b
 
-/// The type is deduced from a call of int_to_byte.
+/// The types are those of the two values of try_int_to_byte, a Byte and a Bool. A number that is
+/// not from 0 to 255 has no Byte, and gives -1 here.
 byte_from_int :: proc(n: Int) Int ->
-    b := int_to_byte(n)
+    b, is_byte := try_int_to_byte(n)
+    if not is_byte ->
+        return -1
     return cast(Int)b
 
 /// A variable that has a type and no value is 0.
@@ -39,7 +43,10 @@ compare_bytes :: proc() Int ->
 
 /// A Byte can be a parameter and a result.
 next_byte :: proc(b: Byte) Byte ->
-    return int_to_byte(cast(Int)b + 1)
+    next, is_byte := try_int_to_byte(cast(Int)b + 1)
+    if not is_byte ->
+        return 0
+    return next
 
 /// A literal is a Byte as a result and as an argument as well.
 always_seven :: proc() Byte ->
@@ -118,7 +125,9 @@ pointer_to_byte :: proc() Int ->
 pointer_to_element :: proc() Int ->
     a := [3]Byte { 5, 6, 7 }
     p := %a[1]
-    p^ = int_to_byte(cast(Int)p^ * 10)
+    tenfold, is_byte := try_int_to_byte(cast(Int)p^ * 10)
+    if is_byte ->
+        p^ = tenfold
     return cast(Int)a[0] * 10000 + cast(Int)a[1] * 100 + cast(Int)a[2]
 
 /// A global variable can be a Byte.
@@ -128,14 +137,15 @@ raise_level :: proc() Int ->
     level = next_byte(level)
     return cast(Int)level
 
-/// Bytes are not Int values: int_to_byte stops the program for a number that is not from 0 to 255.
-too_large :: proc() Int ->
-    n := 256
-    return cast(Int)int_to_byte(n)
+/// Bytes are not Int values: try_int_to_byte says false for a number that is not from 0 to 255, and
+/// then the Byte that it gives is 0.
+has_byte :: proc(n: Int) Bool ->
+    _, is_byte := try_int_to_byte(n)
+    return is_byte
 
-negative :: proc() Int ->
-    n := -1
-    return cast(Int)int_to_byte(n)
+byte_or_zero :: proc(n: Int) Int ->
+    b, _ := try_int_to_byte(n)
+    return cast(Int)b
 
 /// `cast(Int)` also makes an Int of a Bool, which is 1 for true and 0 for false, and of an Int,
 /// which stays as it is. Only a conversion that loses nothing is a cast.

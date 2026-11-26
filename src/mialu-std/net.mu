@@ -40,7 +40,9 @@ SOCKADDR_IN_ADDRESS :: 4
 /// The bytes of an IPv4 address, such as the 4 of 127.0.0.1.
 IPV4_ADDRESS_BYTES :: 4
 
-AF_INET : I32 : 2
+/// The family of IPv4, which is untyped, as it is both the `int` that `socket` takes and a byte of
+/// `sockaddr_in`.
+AF_INET :: 2
 SOCK_STREAM : I32 : 1
 IPPROTO_TCP : I32 : 6
 SOL_SOCKET : I32 : 0xFFFF
@@ -81,6 +83,8 @@ Net_Error :: enum Int ->
     CONNECTION_RESET
     /// The socket given is not an open one, or is one that was closed.
     SOCKET_INVALID
+    /// The time that was given to wait is negative.
+    TIMEOUT_INVALID
     /// Anything else that the system says.
     OTHER
 
@@ -108,6 +112,11 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
     closed := Socket { handle = INVALID_SOCKET_VALUE }
     if length_of(host) not= IPV4_ADDRESS_BYTES or port < 1 or port > 65535 ->
         return closed, .ADDRESS_INVALID
+    // The port is two bytes of the address, the high one first.
+    port_high, is_port_high := try_int_to_byte(port / 256)
+    port_low, is_port_low := try_int_to_byte(port - port / 256 * 256)
+    if not is_port_high or not is_port_low ->
+        return closed, .ADDRESS_INVALID
 
     data := [WSADATA_BYTES]Byte { .. = 0 }
     if WSAStartup(WINSOCK_VERSION, %data[0]) not= 0 ->
@@ -117,12 +126,12 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
     if handle == INVALID_SOCKET_VALUE ->
         return closed, net_error_from(WSAGetLastError())
 
-    // MISSING: a struct of the layout of `sockaddr_in`, and `htons`, so the family and the port,
-    // which has the high byte first, are put in the bytes by hand.
+    // MISSING: a struct of the layout of `sockaddr_in`, and `htons`, so the family and the port
+    // are put in the bytes by hand.
     address := [SOCKADDR_IN_BYTES]Byte { .. = 0 }
-    address[0] = int_to_byte(cast(Int)AF_INET)
-    address[SOCKADDR_IN_PORT] = int_to_byte(port / 256)
-    address[SOCKADDR_IN_PORT + 1] = int_to_byte(port - port / 256 * 256)
+    address[0] = AF_INET
+    address[SOCKADDR_IN_PORT] = port_high
+    address[SOCKADDR_IN_PORT + 1] = port_low
     for index in 0..<IPV4_ADDRESS_BYTES ->
         address[SOCKADDR_IN_ADDRESS + index] = host[index]
     if bind(handle, %address[0], int_to_i32(SOCKADDR_IN_BYTES)) not= 0 ->
@@ -150,17 +159,22 @@ net_accept :: proc(listener: Socket) (Socket, Net_Error) ->
 /// Sets how long a receive of `connection` waits for the other end to send, in milliseconds, so
 /// that a client that does not send does not hold the program. A receive that waited that long
 /// without a byte is `Net_Error.TIMED_OUT`. Zero is to wait without end, which is what a socket does
-/// when it is made.
+/// when it is made, and a negative time is `Net_Error.TIMEOUT_INVALID`.
 net_set_receive_timeout :: proc(connection: Socket, milliseconds: Int) Net_Error ->
     if connection.handle == INVALID_SOCKET_VALUE ->
         return .SOCKET_INVALID
+    if milliseconds < 0 ->
+        return .TIMEOUT_INVALID
     // The timeout is a `DWORD` of 4 bytes, the lowest first. MISSING: the sizes of integers in
     // memory, so that a pointer to an `I32` or a `U32` is a pointer to an `int`.
     timeout := [4]Byte { .. = 0 }
     rest := milliseconds
     for index in 0..<4 ->
         quotient := rest / 256
-        timeout[index] = int_to_byte(rest - quotient * 256)
+        low, is_low := try_int_to_byte(rest - quotient * 256)
+        if not is_low ->
+            return .TIMEOUT_INVALID
+        timeout[index] = low
         rest = quotient
     if setsockopt(connection.handle, SOL_SOCKET, SO_RCVTIMEO, %timeout[0], 4) not= 0 ->
         return net_error_from(WSAGetLastError())

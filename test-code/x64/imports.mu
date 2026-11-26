@@ -120,6 +120,11 @@ main :: proc() Int ->
     wrong += check("port 0 is ADDRESS_INVALID: %lld", flag(zero_error == mu.Net_Error.ADDRESS_INVALID), 1)
     listener, listen_error := mu.net_listen(local[:], 52731, 4)
     wrong += check("a port is listened on: %lld", flag(listen_error == mu.Net_Error.NONE), 1)
+    negative_error := mu.net_set_receive_timeout(listener, -1)
+    wrong += check("a negative time is TIMEOUT_INVALID: %lld", flag(negative_error == mu.Net_Error.TIMEOUT_INVALID), 1)
+    // A negative time whose lowest 4 bytes are zero, which are the bytes that are given to the system.
+    large_error := mu.net_set_receive_timeout(listener, -4294967296)
+    wrong += check("also a large one: %lld", flag(large_error == mu.Net_Error.TIMEOUT_INVALID), 1)
     taken, taken_error := mu.net_listen(local[:], 52731, 4)
     wrong += check("a port that is taken is ADDRESS_IN_USE: %lld", flag(taken_error == mu.Net_Error.ADDRESS_IN_USE), 1)
     wrong += check("the listener is closed: %lld", flag(mu.net_close(listener) == mu.Net_Error.NONE), 1)

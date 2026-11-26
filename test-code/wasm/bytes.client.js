@@ -2,7 +2,8 @@
 // returned as a JavaScript number, and not as a BigInt, which an Int is. An array of Byte takes one
 // byte of memory for each element, so a Uint8Array of the memory of the module is the array itself.
 console.log("Byte variable with a literal, 200:", byte_variable());
-console.log("Byte made of an Int, 0 255:", byte_from_int(0n), byte_from_int(255n));
+console.log("Byte made of an Int, 0 255, and -1 for 256 and -1:", byte_from_int(0n),
+    byte_from_int(255n), byte_from_int(256n), byte_from_int(-1n));
 console.log("Default byte, 0:", default_byte());
 console.log("Comparisons, 1 + 10 + 100 for 200 not= 200 and 100 >= 200 being false:", compare_bytes());
 console.log("Next byte of 41 and 254, a number for a Byte:", next_byte(41), next_byte(254));
@@ -26,11 +27,8 @@ console.log("Global Byte, 4 then 5:", raise_level(), raise_level());
 
 console.log("Cast of Bool and Int, 142:", cast_bool_and_int());
 
-function trapped(call) {
-    try {
-        return call();
-    } catch (error) {
-        return `${error.name}: ${error.message}`;
-    }
-}
-console.log("int_to_byte of 256 and of -1 trap:", trapped(() => too_large()), trapped(() => negative()));
+// An Int that is not from 0 to 255 has no Byte, and the Byte that is given for it is 0.
+console.log("255 and 0 have a Byte, 256 and -1 have none:", Boolean(has_byte(255n)),
+    Boolean(has_byte(0n)), Boolean(has_byte(256n)), Boolean(has_byte(-1n)));
+console.log("The Byte of 200, of 456 and of -56, 200 0 0:", byte_or_zero(200n), byte_or_zero(456n),
+    byte_or_zero(-56n));

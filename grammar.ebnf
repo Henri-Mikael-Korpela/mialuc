@@ -91,8 +91,10 @@
        `s[low:high]`, which is a `Str` of the characters from `low` up to `high`, where either bound
        can be left out, as for an array slice, `s[:high]`, `s[low:]` and `s[:]`. A for statement can go through a `Str` too, `for c in s`, whose iterator is
        the `Rune` of each character.
-     - `int_to_byte` is a built-in procedure like `length_of`. It takes an `Int` and gives a
-       `Byte`. `int_to_i32` takes an `Int` and gives an `I32`.
+     - `try_int_to_byte` is a built-in procedure like `length_of`. It takes an `Int` and gives two
+       values, a `Byte` and a `Bool`, so it is a call that is only accepted as the value of the
+       definition of two names, `byte, is_ok := try_int_to_byte(number)`.
+     - `int_to_i32` is a built-in procedure like `length_of`. It takes an `Int` and gives an `I32`.
      - `I32` and `I64` are types like `Int`, signed integers of 32 and of 64 bits. The arithmetic
        and the comparison of two `I32` values, or of an `I32` and an untyped integer that fits in 32
        bits, give an `I32` and a `Bool`, and the same goes for `I64`, and an `Int` is neither of

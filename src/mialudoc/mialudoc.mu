@@ -165,6 +165,8 @@ SPACE             : Byte : cast(Byte)' '
 HASH              : Byte : cast(Byte)'#'
 DOT               : Byte : cast(Byte)'.'
 QUESTION          : Byte : cast(Byte)'?'
+PLUS              : Byte : cast(Byte)'+'
+SLASH             : Byte : cast(Byte)'/'
 CARRIAGE_RETURN   : Byte : cast(Byte)'\r'
 LINE_FEED         : Byte : cast(Byte)'\n'
 ZERO              :: cast(Int)'0'
@@ -194,6 +196,14 @@ put_byte :: proc(buffer: []Byte, at: Int, value: Byte) Int ->
         return at
     buffer[at] = value
     return at + 1
+
+/// The byte that has the number, or `fallback` when no byte has it, which is for a number that is
+/// not from 0 to 255.
+byte_or :: proc(number: Int, fallback: Byte) Byte ->
+    value, is_byte := try_int_to_byte(number)
+    if not is_byte ->
+        return fallback
+    return value
 
 /// Puts the UTF-8 of `text` in `buffer` at `at`, and gives where the next byte goes.
 /// MISSING: reading the bytes of a `Str`, which would make this a copy.
@@ -231,7 +241,10 @@ put_int :: proc(buffer: []Byte, at: Int, number: Int) Int ->
     for ->
         // MISSING: the remainder operator.
         quotient := rest / 10
-        digits[count] = int_to_byte(rest - quotient * 10 + 48)
+        digit, is_digit := try_int_to_byte(rest - quotient * 10 + 48)
+        if not is_digit ->
+            return at
+        digits[count] = digit
         count += 1
         rest = quotient
         if rest == 0 ->
@@ -438,9 +451,9 @@ emit_slug :: proc(out: ^Output, bytes: []Byte) ->
     for value in bytes ->
         match value ->
             case 'A'..<='Z' ->
-                emit_byte(out, int_to_byte(cast(Int)value + LETTER_CASE_OFFSET))
+                emit_byte(out, lower_case(value))
             case ' ' ->
-                emit_byte(out, int_to_byte(45))
+                emit_byte(out, '-')
             case '0'..<='9' ->
             case 'a'..<='z' ->
             case '-' ->
@@ -822,17 +835,19 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) Int ->
         level := 0
         for level < length_of(text) and text[level] == HASH ->
             level += 1
-        if level <= 6 and level < length_of(text) and text[level] == SPACE ->
+        // The digit of the name of the HTML element, `h1` to `h6`.
+        level_digit, is_level_digit := try_int_to_byte(ZERO + level)
+        if is_level_digit and level <= 6 and level < length_of(text) and text[level] == SPACE ->
             close_everything(out, state)
             heading := text[level + 1:]
             emit_text(out, "<h")
-            emit_byte(out, int_to_byte(48 + level))
+            emit_byte(out, level_digit)
             emit_text(out, " id=\"")
             emit_slug(out, heading)
             emit_text(out, "\">")
             render_inline(out, heading)
             emit_text(out, "</h")
-            emit_byte(out, int_to_byte(48 + level))
+            emit_byte(out, level_digit)
             emit_text(out, ">\n")
             return 0
 
@@ -1185,11 +1200,13 @@ send_page :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []By
 // JSON
 // ---------------------------------------------------------------------------------------------
 
-/// The hexadecimal digit of a number from 0 to 15.
+/// The hexadecimal digit of a number from 0 to 15, or `?` for any other number.
 hex_digit :: proc(value: Int) Byte ->
+    if value < 0 or value > 15 ->
+        return QUESTION
     if value < 10 ->
-        return int_to_byte(ZERO + value)
-    return int_to_byte(LOWER_A - 10 + value)
+        return byte_or(ZERO + value, QUESTION)
+    return byte_or(LOWER_A - 10 + value, QUESTION)
 
 /// Puts the bytes in the page as the inside of a JSON string. A carriage return is left out, as the
 /// text of a line on Windows has one before its line feed. With `strip_links` a link of Markdown,
@@ -1265,12 +1282,12 @@ emit_json_work_file :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
             value := chunk[index]
             // A carriage return waits for the byte after it, which may be in the next chunk.
             if is_carriage_return and value not= '\n' ->
-                emit_json_byte(out, int_to_byte(13))
+                emit_json_byte(out, '\r')
             is_carriage_return = value == '\r'
             if not is_carriage_return ->
                 emit_json_byte(out, value)
     if is_carriage_return ->
-        emit_json_byte(out, int_to_byte(13))
+        emit_json_byte(out, '\r')
     emit_text(out, "\"")
     return 0
 
@@ -1376,7 +1393,13 @@ emit_json_string :: proc(out: ^Output, bytes: []Byte) Int ->
 /// The lower case of a byte that is a capital letter of the ASCII range, and any other byte as it is.
 lower_case :: proc(value: Byte) Byte ->
     if cast(Int)value >= UPPER_A and cast(Int)value <= UPPER_Z ->
-        return int_to_byte(cast(Int)value + LETTER_CASE_OFFSET)
+        return byte_or(cast(Int)value + LETTER_CASE_OFFSET, value)
+    return value
+
+/// The capital of a byte that is a lower case letter of the ASCII range, and any other byte as it is.
+upper_case :: proc(value: Byte) Byte ->
+    if cast(Int)value >= LOWER_A and cast(Int)value <= LOWER_Z ->
+        return byte_or(cast(Int)value - LETTER_CASE_OFFSET, value)
     return value
 
 /// Puts the bytes in the page as a JSON string of their lower case, which are all ASCII here.
@@ -1405,25 +1428,28 @@ emit_base64 :: proc(out: ^Output, bytes: []Byte) Int ->
         if index + 1 < length_of(bytes) ->
             emit_byte(out, base64_digit(group / 64 - group / 4096 * 64))
         else ->
-            emit_byte(out, int_to_byte(61))
+            emit_byte(out, '=')
         if index + 2 < length_of(bytes) ->
             emit_byte(out, base64_digit(group - group / 64 * 64))
         else ->
-            emit_byte(out, int_to_byte(61))
+            emit_byte(out, '=')
         index += 3
     return 0
 
 /// The character of a number from 0 to 63 in base64: `A` to `Z`, `a` to `z`, `0` to `9`, `+` and `/`.
+/// Any other number is `?`, which is not a character of base64, so that what reads it fails.
 base64_digit :: proc(value: Int) Byte ->
+    if value < 0 or value > 63 ->
+        return QUESTION
     if value < 26 ->
-        return int_to_byte(UPPER_A + value)
+        return byte_or(UPPER_A + value, QUESTION)
     if value < 52 ->
-        return int_to_byte(LOWER_A + value - 26)
+        return byte_or(LOWER_A + value - 26, QUESTION)
     if value < 62 ->
-        return int_to_byte(ZERO + value - 52)
+        return byte_or(ZERO + value - 52, QUESTION)
     if value == 62 ->
-        return int_to_byte(cast(Int)'+')
-    return int_to_byte(cast(Int)'/')
+        return PLUS
+    return SLASH
 
 // ---------------------------------------------------------------------------------------------
 // The internals of the compiler: /api/internals
@@ -1780,10 +1806,7 @@ emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
             else ->
                 emit_text(out, "\"TOKEN_KIND_KEYWORD_")
                 for value in word ->
-                    if cast(Int)value >= LOWER_A and cast(Int)value <= LOWER_Z ->
-                        emit_byte(out, int_to_byte(cast(Int)value - LETTER_CASE_OFFSET))
-                    else ->
-                        emit_byte(out, value)
+                    emit_byte(out, upper_case(value))
                 emit_text(out, "\"")
             emit_text(out, "}")
             start = end
@@ -2294,15 +2317,20 @@ work_path :: proc(path: []Byte, directory: []Byte, name: Str) Int ->
     at = put_text(path, at, "/")
     return put_text(path, at, name)
 
-/// Puts the number in `buffer` at `at` as 8 bytes, the lowest first, as a `HANDLE` is in a structure.
+/// Puts the number in `buffer` at `at` as 8 bytes, the lowest first, as a `HANDLE` is in a structure,
+/// and says whether it could, which it cannot for a negative number, such as the handle of a file
+/// that could not be opened.
 /// MISSING: a struct with the layout of a structure of Windows.
-put_u64 :: proc(buffer: []Byte, at: Int, value: Int) Int ->
+put_u64 :: proc(buffer: []Byte, at: Int, value: Int) Bool ->
     rest := value
     for index in 0..<8 ->
         quotient := rest / 256
-        buffer[at + index] = int_to_byte(rest - quotient * 256)
+        low, is_low := try_int_to_byte(rest - quotient * 256)
+        if not is_low ->
+            return false
+        buffer[at + index] = low
         rest = quotient
-    return 0
+    return true
 
 /// Reads 8 bytes of `buffer` at `at`, the lowest first, as a number.
 get_u64 :: proc(buffer: []Byte, at: Int) Int ->
@@ -2352,14 +2380,17 @@ run_compiler :: proc(directory: []Byte, arguments: Str, output_name: Str, errors
     startup := [104]Byte { .. = 0 }
     startup[0] = 104
     startup[61] = 1
-    put_u64(startup[:], 80, input)
-    put_u64(startup[:], 88, output)
-    put_u64(startup[:], 96, errors)
+    is_input_put := put_u64(startup[:], 80, input)
+    is_output_put := put_u64(startup[:], 88, output)
+    is_errors_put := put_u64(startup[:], 96, errors)
     // `PROCESS_INFORMATION` is the handle of the process and the one of its thread, and two ids.
     info := [24]Byte { .. = 0 }
 
     result := RUN_FAILED
-    created := CreateProcessA(nil, %command[0], nil, nil, 1, CREATE_NO_WINDOW, nil, %work[0], %startup[0], %info[0])
+    created : I32 = 0
+    // The compiler is not started when a file for its input or output could not be opened.
+    if is_input_put and is_output_put and is_errors_put ->
+        created = CreateProcessA(nil, %command[0], nil, nil, 1, CREATE_NO_WINDOW, nil, %work[0], %startup[0], %info[0])
     if created not= 0 ->
         process := get_u64(info[:], 0)
         thread := get_u64(info[:], 8)
@@ -2410,6 +2441,8 @@ compiler_message :: proc(directory: []Byte, status: Int, errors_name: Str, outpu
         return 0
     if status == RUN_TIMED_OUT ->
         return put_text(message, 0, "The compiler did not finish in 10 s.")
+    if status == RUN_FAILED ->
+        return put_text(message, 0, "The compiler could not be started.")
     length := read_work_file(directory, errors_name, message)
     if length > 0 ->
         length = trim_lines(message[0:length])
@@ -2784,9 +2817,10 @@ read_host :: proc(text: []Byte, host: []Byte) Bool ->
         if index < 3 and end == length_of(text) ->
             return false
         number, is_number := try_str_to_int(utf8_decode_or_empty(text[start:end]))
-        if not is_number or number < 0 or number > 255 ->
+        value, is_byte := try_int_to_byte(number)
+        if not is_number or not is_byte ->
             return false
-        host[index] = int_to_byte(number)
+        host[index] = value
         start = end + 1
     return true
 

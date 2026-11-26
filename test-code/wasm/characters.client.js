@@ -43,12 +43,7 @@ console.log("The character with the code point 0, 1:", zero_characters());
 console.log("Code points of A, é, 芋 and 🚀, 65n 233n 33419n 128640n:",
     code_point(65), code_point(233), code_point(33419), code_point(128640));
 console.log("Byte to rune, 200 is È (U+C8):", show(byte_to_rune(200n)));
-try {
-    byte_to_rune(300n);
-    console.log("A number that is not a Byte should have trapped");
-} catch (error) {
-    console.log("A number that is not a Byte traps, true:", error instanceof WebAssembly.RuntimeError);
-}
+console.log("A number that is not a Byte gives ? (U+3F):", show(byte_to_rune(300n)));
 
 // The four bytes of the UTF-8 encoding, the first one highest: A is 41 00 00 00.
 const hex = number => number.toString(16).toUpperCase().padStart(8, "0");

@@ -182,7 +182,7 @@ TCP sockets over IPv4, for Windows only for now. A `Socket` is the handle that t
 | Type | What it is |
 |---|---|
 | `Socket` | An open socket: the handle of the system, in its field `handle`. A socket that is not open has the handle `INVALID_SOCKET_VALUE`, -1. A copy of it is the same socket, so a socket is closed once. |
-| `Net_Error` | Why a procedure did not do what it was asked: `NONE` when it did, and `ADDRESS_INVALID`, `ADDRESS_IN_USE`, `ACCESS_DENIED`, `START_FAILED`, `TIMED_OUT`, `CONNECTION_RESET`, `SOCKET_INVALID` and `OTHER`. |
+| `Net_Error` | Why a procedure did not do what it was asked: `NONE` when it did, and `ADDRESS_INVALID`, `ADDRESS_IN_USE`, `ACCESS_DENIED`, `START_FAILED`, `TIMED_OUT`, `CONNECTION_RESET`, `SOCKET_INVALID`, `TIMEOUT_INVALID` and `OTHER`. |
 
 ### Procedures
 
@@ -190,7 +190,7 @@ TCP sockets over IPv4, for Windows only for now. A `Socket` is the handle that t
 |---|---|
 | `net_listen(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error)` | Makes the socket that listens on the port of the address, which is its 4 bytes, such as 127.0.0.1. At most `backlog` connections wait to be accepted. The address must be 4 bytes and the port from 1 to 65535, or it is `ADDRESS_INVALID`. Winsock is started by the first call. |
 | `net_accept(listener: Socket) (Socket, Net_Error)` | Waits for a client to connect, and gives the socket that is connected to it. |
-| `net_set_receive_timeout(connection: Socket, milliseconds: Int) Net_Error` | Sets how long a receive waits for the other end to send. After that long without a byte it is `TIMED_OUT`. Zero waits without end. |
+| `net_set_receive_timeout(connection: Socket, milliseconds: Int) Net_Error` | Sets how long a receive waits for the other end to send. After that long without a byte it is `TIMED_OUT`. Zero waits without end, and a negative time is `TIMEOUT_INVALID`. |
 | `net_receive(connection: Socket, buffer: []Byte) (Int, Net_Error)` | Receives as many bytes as the system gives at once, at most as many as the buffer has, and gives how many. Zero bytes is that the other end closed the connection. |
 | `net_send(connection: Socket, buffer: []Byte) (Int, Net_Error)` | Sends as many bytes as the system takes at once, and gives how many. |
 | `net_send_all(connection: Socket, buffer: []Byte) Net_Error` | Sends the whole of the buffer, in as many parts as the system takes it in. |

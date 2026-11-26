@@ -1,0 +1,8 @@
+error[E0529]: the number of names of 'value' is not the number of values that the call gives
+ --> test-code/errors/wasm/E0529-try-int-to-byte-one-name.mu:5:5
+  |
+3 | main :: proc() Int ->
+4 |     number := 65
+5 |     value := try_int_to_byte(number)
+  |     ^^^^^
+6 |     return 0

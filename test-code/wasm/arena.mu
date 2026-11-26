@@ -54,5 +54,8 @@ array_memory :: proc() Int ->
         piece, is_given := mu.arena_allocate(%arena, 8)
         if not is_given ->
             return -1
-        piece[0] = int_to_byte(i + 1)
+        number, is_byte := try_int_to_byte(i + 1)
+        if not is_byte ->
+            return -1
+        piece[0] = number
     return cast(Int)buffer[0] + cast(Int)buffer[8] * 10 + cast(Int)buffer[24] * 100

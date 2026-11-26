@@ -928,6 +928,13 @@ static void            wasm_type_info_region_write            (Wasm_Builder *bui
                                                                 Ast_Node_Index info);
 static Ast_Node_Index  wasm_parent_find                       (Wasm_Builder const *builder,
                                                                 Ast_Node_Index child);
+static bool            wasm_call_gives_built_in_pair          (Wasm_Builder const *builder,
+                                                               Ast_Node_Index call);
+static bool            wasm_call_is_try_int_to_byte           (Wasm_Builder const *builder,
+                                                               Ast_Node_Index call);
+static void            wasm_build_code_section_body_try_int_to_byte
+                                                              (Wasm_Builder *builder,
+                                                               Ast_Node_Index procedure);
 static bool            wasm_call_is_try_str_to_int            (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static bool            wasm_call_is_utf8_decode               (Wasm_Builder const *builder,
@@ -3684,7 +3691,8 @@ static bool wasm_build_code_section_body_call_statement(Wasm_Builder *builder,
     Wasm_Type value_type = wasm_expression_type(builder, call);
     if (value_type.kind != WASM_VALUE_TYPE_NONE) {
         slot_count = wasm_type_slot_count(builder, value_type);
-    } else if (wasm_call_is_try_str_to_int(builder, call)) {
+    } else if (wasm_call_is_try_int_to_byte(builder, call) ||
+               wasm_call_is_try_str_to_int(builder, call)) {
         slot_count = 2;
     } else if (wasm_call_is_utf8_decode(builder, call)) {
         // The address and the length of the string, and the `Bool`.
@@ -3746,7 +3754,7 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
 
     // A built-in procedure takes one argument, which was written already. `length_of` takes an
     // array or an array slice, and an array was made into a slice of all its elements, so the
-    // length is on the stack either way. `int_to_byte` takes an `Int`.
+    // length is on the stack either way. `try_int_to_byte` takes an `Int`.
     if (wasm_call_is_built_in(builder, call)) {
         if (wasm_children_count(builder, call) != 1) {
             return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
@@ -3758,7 +3766,7 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
         bool is_argument_valid = wasm_type_is_sequence(argument_type) ||
                                  (argument_type.kind == WASM_VALUE_TYPE_STR &&
                                   str_equals(name, STR("length_of")));
-        if (str_equals(name, STR("int_to_byte")) || str_equals(name, STR("int_to_i32"))) {
+        if (str_equals(name, STR("try_int_to_byte")) || str_equals(name, STR("int_to_i32"))) {
             is_argument_valid = argument_type.kind == WASM_VALUE_TYPE_INT ||
                                 (argument_type.kind == WASM_VALUE_TYPE_I64 &&
                                  str_equals(name, STR("int_to_i32")));
@@ -4332,20 +4340,19 @@ static bool wasm_build_code_section_body_results(Wasm_Builder *builder, Ast_Node
     Str name = builder->nodes[leader].payload.variable_definition.name;
     size_t result_count = builder->nodes[leader].result_count;
 
-    // The call must be of a procedure that returns as many values as there are names, or of the
-    // built-in procedure `try_str_to_int`, which returns two.
+    // The call must be of a procedure that returns as many values as there are names, or of a
+    // built-in procedure that returns two, such as `try_str_to_int`.
     Ast_Node_Index callee = AST_NODE_INDEX_NONE;
-    bool is_try_str_to_int = builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
-                             (wasm_call_is_try_str_to_int(builder, call) ||
-                              wasm_call_is_utf8_decode(builder, call));
+    bool is_built_in_pair = builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
+                            wasm_call_gives_built_in_pair(builder, call);
     if (builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
         not wasm_call_is_built_in(builder, call)) {
         callee = wasm_call_signature(builder, call);
     }
-    if (is_try_str_to_int ? result_count != 2
-                          : (callee == AST_NODE_INDEX_NONE ||
-                             ast_procedure_return_count(&builder->nodes[callee]) !=
-                                 result_count)) {
+    if (is_built_in_pair ? result_count != 2
+                         : (callee == AST_NODE_INDEX_NONE ||
+                            ast_procedure_return_count(&builder->nodes[callee]) !=
+                                result_count)) {
         return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH, name);
     }
     if (not wasm_build_code_section_body_expression(builder, definition, call, false)) {
@@ -4438,8 +4445,7 @@ static bool wasm_variables_check(Wasm_Builder *builder, Ast_Node_Index definitio
                 // A call that returns several values needs a name for each of them.
                 if (statement_node->result_count == 0 &&
                     builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
-                    (wasm_call_is_try_str_to_int(builder, value) ||
-                     wasm_call_is_utf8_decode(builder, value))) {
+                    wasm_call_gives_built_in_pair(builder, value)) {
                     return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
                                      statement_node->payload.variable_definition.name);
                 }
@@ -4796,23 +4802,19 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_OR:
         return wasm_type_make(WASM_VALUE_TYPE_BOOL);
     case AST_NODE_TYPE_CALL: {
-        // A built-in procedure returns an `Int`, the length of an array, except `int_to_byte`,
-        // which returns a `Byte`, and `str_to_c_str`, which returns a `C_Str`.
+        // A built-in procedure returns an `Int`, the length of an array, except `int_to_i32`,
+        // which returns an `I32`, and `str_to_c_str`, which returns a `C_Str`.
         if (wasm_call_is_built_in(builder, expression)) {
-            if (str_equals(builder->nodes[expression].payload.call.name, STR("int_to_byte"))) {
-                return wasm_type_make(WASM_VALUE_TYPE_BYTE);
-            }
             if (str_equals(builder->nodes[expression].payload.call.name, STR("int_to_i32"))) {
                 return wasm_type_make(WASM_VALUE_TYPE_I32);
             }
             if (str_equals(builder->nodes[expression].payload.call.name, STR("str_to_c_str"))) {
                 return wasm_type_make(WASM_VALUE_TYPE_C_STR);
             }
-            // `try_str_to_int` gives two values, so it is not a value of one type, as a procedure
-            // that returns two is not, and the definition of two names reads its types, see
-            // `wasm_call_result_type`.
-            if (wasm_call_is_try_str_to_int(builder, expression) ||
-                wasm_call_is_utf8_decode(builder, expression)) {
+            // `try_str_to_int` and its like give two values, so one is not a value of one type, as
+            // a procedure that returns two is not, and the definition of two names reads its types,
+            // see `wasm_call_result_type`.
+            if (wasm_call_gives_built_in_pair(builder, expression)) {
                 return wasm_type_make(WASM_VALUE_TYPE_NONE);
             }
             // `make` gives an array slice of the type that it is given, which must be one, and
@@ -6245,18 +6247,8 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
             break;
         }
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE &&
-            str_equals(node->payload.call.name, STR("int_to_byte"))) {
-            // A number above 255 is too large for a byte, and a negative one is above it as
-            // an unsigned number, so one comparison finds both. The program stops for them.
-            size_t number = wasm_scratch_local_index(builder, procedure,
-                                                     WASM_SCRATCH_TEMPORARY_64);
-            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_TEE, number);
-            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_CONST);
-            wasm_write_signed(&builder->writer, WASM_BYTE_MAX);
-            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_GT_U);
-            wasm_structured_trap(builder);
-            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, number);
-            wasm_write_byte(&builder->writer, WASM_OPCODE_I32_WRAP_I64);
+            str_equals(node->payload.call.name, STR("try_int_to_byte"))) {
+            wasm_build_code_section_body_try_int_to_byte(builder, procedure);
             break;
         }
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE) {
@@ -9919,6 +9911,14 @@ static Wasm_Type wasm_call_result_type(Wasm_Builder const *builder, Ast_Node_Ind
         }
         return wasm_type_make(index == 1 ? WASM_VALUE_TYPE_BOOL : WASM_VALUE_TYPE_NONE);
     }
+    // The byte that `try_int_to_byte` makes of a number, and whether there is one.
+    if (builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
+        wasm_call_is_try_int_to_byte(builder, call)) {
+        if (index == 0) {
+            return wasm_type_make(WASM_VALUE_TYPE_BYTE);
+        }
+        return wasm_type_make(index == 1 ? WASM_VALUE_TYPE_BOOL : WASM_VALUE_TYPE_NONE);
+    }
     // The number that `try_str_to_int` makes of a string, and whether it was one.
     if (builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
         wasm_call_is_try_str_to_int(builder, call)) {
@@ -10946,6 +10946,51 @@ static void wasm_build_code_section_body_utf8_decode(Wasm_Builder *builder,
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, left);
     wasm_write_byte(writer, WASM_OPCODE_I32_MUL);
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, left);
+}
+
+/**
+ * Returns whether the call `call` is a call of a built-in procedure that gives two values, which
+ * are what it made and whether it could: `try_int_to_byte`, `try_str_to_int` or `utf8_decode`.
+ */
+static bool wasm_call_gives_built_in_pair(Wasm_Builder const *builder, Ast_Node_Index call) {
+    return wasm_call_is_try_int_to_byte(builder, call) ||
+           wasm_call_is_try_str_to_int(builder, call) || wasm_call_is_utf8_decode(builder, call);
+}
+
+/**
+ * Returns whether the call `call` is a call of the built-in procedure `try_int_to_byte`.
+ */
+static bool wasm_call_is_try_int_to_byte(Wasm_Builder const *builder, Ast_Node_Index call) {
+    return builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
+           wasm_call_is_built_in(builder, call) &&
+           str_equals(builder->nodes[call].payload.call.name, STR("try_int_to_byte"));
+}
+
+/**
+ * Writes the instructions of the built-in procedure `try_int_to_byte`, whose argument, an `Int`, is
+ * on the stack. It leaves two values in place of it: the `Byte` that has the number and a `Bool`
+ * that says whether there is one, which there is for a number that is at most 255 as an unsigned
+ * number, which a negative one is not. Both values are 0 when there is none.
+ */
+static void wasm_build_code_section_body_try_int_to_byte(Wasm_Builder *builder,
+                                                         Ast_Node_Index procedure) {
+    Wasm_Writer *writer = &builder->writer;
+    size_t number = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_64);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, number);
+
+    // The byte is the number times whether it fits, which is 0 when it does not.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(writer, WASM_BYTE_MAX);
+    wasm_write_byte(writer, WASM_OPCODE_I64_LE_U);
+    wasm_write_byte(writer, WASM_OPCODE_I32_MUL);
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(writer, WASM_BYTE_MAX);
+    wasm_write_byte(writer, WASM_OPCODE_I64_LE_U);
 }
 
 /**

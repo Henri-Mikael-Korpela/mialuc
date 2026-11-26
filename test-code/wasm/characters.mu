@@ -162,9 +162,13 @@ zero_characters :: proc() Bool ->
 code_point :: proc(character: Rune) Int ->
     return cast(Int)character
 
-/// A Byte is cast to a Rune, which is the character of the first 256 with its number.
+/// A Byte is cast to a Rune, which is the character of the first 256 with its number. A number that
+/// no Byte has gives '?'.
 byte_to_rune :: proc(number: Int) Rune ->
-    return cast(Rune)int_to_byte(number)
+    value, is_byte := try_int_to_byte(number)
+    if not is_byte ->
+        return '?'
+    return cast(Rune)value
 
 /// A rune is cast to 4 bytes, the UTF-8 encoding of the character with zeros after it, which are
 /// returned as one Int, so that JavaScript sees all four: the first byte is the highest.

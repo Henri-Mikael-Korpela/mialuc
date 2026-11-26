@@ -963,23 +963,24 @@ static bool main_constant_type_is_untyped(Constant_Type type) {
 
 /**
  * Writes the type of the value at `result_index` that the built-in procedure `name` gives, to
- * `text`: `Int` for the first value of `try_str_to_int` and `Bool` for the second, `Str` and `Bool`
- * for `utf8_decode`, and the one type of the others, which have one value. Returns false when
+ * `text`: `Byte` for the first value of `try_int_to_byte` and `Bool` for the second, `Int` and
+ * `Bool` for `try_str_to_int`, `Str` and `Bool` for `utf8_decode`, and the one type of the others,
+ * which have one value. Returns false when
  * `name` is not a built-in procedure, or it has no value at `result_index`, or the text does not
  * fit.
  */
 static bool main_built_in_result_write(Str name, size_t result_index, char *text,
                                        size_t text_size_bytes) {
     char const *type = NULL;
-    if (str_equals(name, STR("try_str_to_int")) && result_index < 2) {
+    if (str_equals(name, STR("try_int_to_byte")) && result_index < 2) {
+        type = result_index == 0 ? "Byte" : "Bool";
+    } else if (str_equals(name, STR("try_str_to_int")) && result_index < 2) {
         type = result_index == 0 ? "Int" : "Bool";
     } else if (str_equals(name, STR("utf8_decode")) && result_index < 2) {
         type = result_index == 0 ? "Str" : "Bool";
     } else if (result_index == 0) {
         if (str_equals(name, STR("length_of"))) {
             type = "Int";
-        } else if (str_equals(name, STR("int_to_byte"))) {
-            type = "Byte";
         } else if (str_equals(name, STR("int_to_i32"))) {
             type = "I32";
         } else if (str_equals(name, STR("int_to_str"))) {
@@ -1990,8 +1991,8 @@ static char const *main_built_in_signature(Str name) {
     if (str_equals(name, STR("length_of"))) {
         return "proc(elements: [N]T | [dynamic]T | []T | Str) Int";
     }
-    if (str_equals(name, STR("int_to_byte"))) {
-        return "proc(number: Int) Byte";
+    if (str_equals(name, STR("try_int_to_byte"))) {
+        return "proc(number: Int) (Byte, Bool)";
     }
     if (str_equals(name, STR("int_to_i32"))) {
         return "proc(number: Int | I64) I32";
