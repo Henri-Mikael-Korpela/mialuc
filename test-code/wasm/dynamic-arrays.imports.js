@@ -7,5 +7,14 @@ const imports = {
         printf: (address, length, number) => {
             console.log(Str(address, length).replace("%", number.toString()));
         },
+        // A `C_Str` is the address of bytes that end with a zero.
+        log_c_str: (address) => {
+            const bytes = new Uint8Array(instance.exports.memory.buffer);
+            let end = address;
+            while (bytes[end] !== 0) {
+                end += 1;
+            }
+            console.log("C string:", new TextDecoder().decode(bytes.subarray(address, end)));
+        },
     },
 };

@@ -14,6 +14,8 @@ console.log("structs_in_dynamic_array, 541:", structs_in_dynamic_array());
 console.log("enums_in_dynamic_array, 311:", enums_in_dynamic_array());
 console.log("bools_in_dynamic_array, 2:", bools_in_dynamic_array());
 console.log("floats_in_dynamic_array, 7:", floats_in_dynamic_array());
+console.log("constants_in_dynamic_array, 11111:", constants_in_dynamic_array());
+c_strings_in_dynamic_array();
 console.log("two_dynamic_arrays, 1978:", two_dynamic_arrays());
 console.log("slices_of_dynamic_array, 4878:", slices_of_dynamic_array());
 console.log("arrays_in_calls, 500063:", arrays_in_calls());

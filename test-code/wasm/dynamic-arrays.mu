@@ -9,6 +9,10 @@ import foreign js "functions"
 
 foreign js ->
     printf :: proc(format: Str, number: Int) -> ...
+    log_c_str :: proc(text: C_Str) -> ...
+
+DASH :: 45
+HALF :: 0.5
 
 Point :: struct ->
     x: Int
@@ -144,6 +148,40 @@ floats_in_dynamic_array :: proc() Int ->
     append(%values, 3.0)
     total := values[0] + values[1] + values[2]
     return cast(Int)total
+
+/// Constants that are appended are of the type of the elements, whatever type that is: untyped
+/// numbers, a named constant, an expression of constants and a member of an enum without its enum.
+constants_in_dynamic_array :: proc() Int ->
+    bytes := [dynamic]Byte
+    append(%bytes, 105, DASH, DASH + 1)
+    small := [dynamic]I32
+    append(%small, -5, 7)
+    unsigned := [dynamic]U32
+    append(%unsigned, 4000000000)
+    singles := [dynamic]F32
+    append(%singles, 16.5, HALF)
+    colors := [dynamic]Color
+    append(%colors, .BLUE, .GREEN)
+    count := 0
+    if bytes == "i-." ->
+        count += 1
+    if small[0] == -5 and small[1] == 7 ->
+        count += 10
+    if cast(Int)unsigned[0] == 4000000000 ->
+        count += 100
+    if singles[0] == 16.5 and singles[1] == HALF ->
+        count += 1000
+    if colors[0] == Color.BLUE and colors[1] == Color.GREEN ->
+        count += 10000
+    return count
+
+/// A string literal that is appended to elements that are C strings is a C string, the address of
+/// its bytes.
+c_strings_in_dynamic_array :: proc() ->
+    names := [dynamic]C_Str
+    append(%names, "first", "second")
+    for name in names ->
+        log_c_str(name)
 
 /// Two dynamic arrays that grow one after the other in the same procedure do not disturb each other.
 two_dynamic_arrays :: proc() Int ->

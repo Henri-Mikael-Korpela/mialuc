@@ -8831,6 +8831,21 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
         }
         break;
     case AST_NODE_TYPE_CALL: {
+        // A value that `append` adds is of the type of the elements of the dynamic array, which is
+        // the variable `a` in the first argument, `%a`. A first argument that is something else is
+        // an error, see `wasm_build_code_section_body_append`.
+        if (wasm_call_is_append(builder, parent)) {
+            Ast_Node_Index pointer = parent_node->first_child;
+            if (pointer != literal &&
+                builder->nodes[pointer].node_type == AST_NODE_TYPE_ADDRESS_OF) {
+                Wasm_Type target =
+                    wasm_expression_type(builder, builder->nodes[pointer].first_child);
+                if (target.kind == WASM_VALUE_TYPE_DYNAMIC) {
+                    expected = wasm_type_element(target);
+                }
+            }
+            break;
+        }
         Ast_Node_Index callee = wasm_call_signature(builder, parent);
         size_t position = 0;
         Ast_Node_Index argument = parent_node->first_child;
