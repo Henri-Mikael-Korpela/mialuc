@@ -1,0 +1,15 @@
+sum_to_nine() is 45
+sum_to_ten() is 55
+count_pairs(4) is 6
+count_up_to(5) is 5
+sum_of_odd_numbers(10) is 25
+add_eleven(4) is 15
+break_early_with_label() is 6
+classify(11) is 10001
+classify(7) is 10011
+classify(1) is 11000
+count_triangle(3) is 6
+sum_of_multiples_of_three(10) is 18
+end_read_once() is 3
+largest_inclusive() is 3
+exit code: 0

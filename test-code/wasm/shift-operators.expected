@@ -1,0 +1,21 @@
+1 << 4, -1 << 4 and 1 << 63: 16n -16n -9223372036854775808n
+1 << 64 and 3 << 1000, 0 0: 0n 0n
+The I32 1 << 31, -1 << 1 and 1 << 32: -2147483648n -2n 0n
+The U32 1 << 31 and 1 << 32, 2147483648 0: 2147483648n 0n
+The U64 3 << 2, 3 << 64 and 3 by the largest count, 12 0 0: 12n 0n 0n
+The Byte 129 << 1, 1 << 7 and 1 << 8, 2 128 0: 2n 128n 0n
+1 shifted by an I32 and by a Byte, 32 and 1048576: 32n 1048576n
+The constant 1 << 10, 1024: 1024n
+1 << 4 - 1, 1 + 2 << 3 and 1 << 2 * 3, 15 17 12: 15n 17n 12n
+A count of -1 as an Int stops the program: true
+A count of -1 as an I32 stops the program: true
+16 >> 2, -8 >> 1 and -7 >> 1, 4 -4 -4: 4n -4n -4n
+7 >> 64, -7 >> 64 and -7 >> 1000, 0 -1 -1: 0n -1n -1n
+The I32 -16 >> 2, -16 >> 32 and 16 >> 100, -4 -1 0: -4n -1n 0n
+The U32 with every bit set >> 31 and >> 32, 1 0: 1n 0n
+The U64 with every bit set >> 60 and >> 64, 15 0: 15n 0n
+The Byte 129 >> 1 and 255 >> 8, 64 0: 64n 0n
+The constant -7 >> 1 and 1 + 32 >> 3, -4 5: -4n 5n
+1000 random numbers and their mixes are the ones of JavaScript: true
+The hash of mialu is the one of JavaScript: true 1502262065
+exit code: 0

@@ -1,0 +1,21 @@
+literal 1.42, 1420: 1420
+literal -0.5, -500: -500
+scale(3, 4), 13000: 13000
+arithmetic, 3437: 3437
+1.5 + 2.25 * 2.0, 6000: 6000
+compare(1, 2), 27: 27
+compare(2, 2), 54: 54
+compare(3, 1), 120: 120
+not a number, 2: 2
+global variable, 1750: 1750
+global variable again, 3250: 3250
+cast of an Int, 3000: 3000
+cast of an F32, -3: -3
+struct fields, 7250: 7250
+array of floats, 20000: 20000
+pointer to a float, 9000: 9000
+pointer to a procedure, 13000: 13000
+two floats returned, 7250: 7250
+sqrtf of the C library, 4000: 4000
+powf of the C library, 8000: 8000
+exit code: 0

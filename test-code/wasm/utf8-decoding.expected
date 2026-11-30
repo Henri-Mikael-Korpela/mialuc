@@ -1,0 +1,6 @@
+The bytes of aé€🚀z are a string of 5 characters: aé€🚀z 5n true
+0xFF is not valid, and the string is empty: false 0n
+Overlong, a surrogate, above U+10FFFF and cut off are not valid: false false false false
+U+10FFFF and no bytes at all are valid: true true
+A slice of the bytes, é€, and one that cuts a character: é€ false
+exit code: 0

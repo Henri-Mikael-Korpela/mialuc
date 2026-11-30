@@ -1,0 +1,35 @@
+the first two are if: 1
+the string first: 1
+not= if is 0
+the string first, not= is 1
+the first two are not of: 0
+the last differs: 0
+the case differs: 0
+the next two are: 1
+a shorter slice is not it: 0
+a longer slice is not it: 0
+a longer slice not= it: 1
+an empty slice is empty: 1
+a slice that has bytes is not empty: 0
+the line end is found: 1
+other bytes are not one: 0
+the zero is compared: 1
+the byte after a zero too: 0
+a constant is 1
+a typed constant is 1
+a joined constant is 1
+a joined literal is 1
+an array is 1
+an array, the string first: 1
+an array not= another string: 1
+an array that was changed: 1
+a compile-time array is 1
+an empty dynamic array is empty: 1
+one byte is not if: 0
+a dynamic array is 1
+a slice of it is 1
+high bytes are not letters: 0
+condition is 1
+a polymorphic procedure is 1
+the start of a string is 1
+exit code: 0

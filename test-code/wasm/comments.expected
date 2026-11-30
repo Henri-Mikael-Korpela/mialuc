@@ -1,0 +1,5 @@
+A comment after code, 42: 42n
+Slashes in a string: // not a comment
+Comments inside an array literal, 6: 6n
+A comment between branches, 1 and 2: 1n 2n
+exit code: 0

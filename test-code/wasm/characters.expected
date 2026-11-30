@@ -1,0 +1,43 @@
+Letter, A: A (U+41)
+Kanji, 芋: 芋 (U+828B)
+Greek letter, λ: λ (U+3BB)
+Emoji of four bytes in UTF-8, 🚀: 🚀 (U+1F680)
+Inferred, é: é (U+E9)
+Upper case ASCII, 65 and 90 are, 64 and 91 are not, 1 1 0 0: 1 1 0 0
+compare('a', 'b'), 1 + 2 + 8 = 11: 11n
+compare('b', 'b'), 2 + 4 + 32 = 38: 38n
+compare('🚀', 'b'), 8 + 16 + 32 = 56: 56n
+Identity of a character from JavaScript, 芋: 芋 (U+828B)
+Global variable, a then 🚀 then z: a (U+61) 🚀 (U+1F680) z (U+7A)
+Fields of a struct, 芋 and 🚀: 芋 (U+828B) 🚀 (U+1F680)
+Array of runes, one character of hello! is above l, and z is above m, 1 + 10 = 11: 11n
+Pointer to a rune, 🚀: 🚀 (U+1F680)
+Default rune, 0: 0
+New line, U+A: control (U+A)
+Control character of bell, U+7: control (U+7)
+Control character of backspace, U+8: control (U+8)
+Control character of escape, U+1B: control (U+1B)
+Control character of form feed, U+C: control (U+C)
+Control character of line feed, U+A: control (U+A)
+Control character of carriage return, U+D: control (U+D)
+Control character of tab, U+9: control (U+9)
+Control character of vertical tab, U+B: control (U+B)
+Backslash, single quote and double quote, U+5C U+27 U+22: \ (U+5C) ' (U+27) " (U+22)
+Octal, hexadecimal and unicode numbers are all A, 1: 1
+\u0123, ģ: ģ (U+123)
+\U0001F680, 🚀: 🚀 (U+1F680)
+Digits of either case, 1: 1
+The character with the code point 0, 1: 1
+Code points of A, é, 芋 and 🚀, 65n 233n 33419n 128640n: 65n 233n 33419n 128640n
+Byte to rune, 200 is È (U+C8): È (U+C8)
+A number that is not a Byte gives ? (U+3F): ? (U+3F)
+Encoding of A, 41000000: 41000000 true
+Encoding of é, C3A90000: C3A90000 true
+Encoding of 芋, E88A8B00: E88A8B00 true
+Encoding of 🚀, F09F9A80: F09F9A80 true
+Number of bytes of the encoding of A, é, 芋 and 🚀, 1n 2n 3n 4n: 1n 2n 3n 4n
+Length of the array, 4n: 4n
+Sum of the bytes of 🚀, 0xF0 + 0x9F + 0x9A + 0x80, 681n: 681n
+The first byte of A is A, and of 🚀 it is U+F0: A (U+41) ð (U+F0)
+Two arrays, (0xC3 * 256 + 0xA9) + 0x80, 50217n: 50217n
+exit code: 0

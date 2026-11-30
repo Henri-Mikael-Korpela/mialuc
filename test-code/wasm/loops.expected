@@ -1,0 +1,32 @@
+Exclusive range 0..<10 runs 10 times: 10n
+Inclusive range 0..<=10 runs 11 times: 11n
+Sum of 1..<5 and 1..<=5: 10n 15n
+Factorial of 1, 5 and 10: 1n 120n 3628800n
+Variables as bounds, for 5 (3 to 7): 25n
+Expressions as bounds, for 4 (8 to 11): 38n
+Calls as bounds, for 4 (1 to 8): 36n
+Empty ranges run 0 times, for 3 and 0: 0n 0n
+One number runs once: 1n
+Negative numbers, squares from -3 to 3: 28n
+End is read once, for 10: 10n
+Multiplication table sum, for 3: 36n
+Triangle, for 4: 10n
+Sum of even numbers up to 10: 30n
+First number with a square above 50: 8n 0n
+Variable defined in the loop block, for 5: 20n
+Loops one after another, for 3: 43n
+Call in the loop, sum of factorials up to 5: 153n
+Loop with break, count up to 5: 5n 0n
+Loop with return, first n with n * n above 50: 8n
+Steps of the Collatz sequence from 6, 7 and 27: 8n 16n 111n
+Continue skips even numbers, sum of odd numbers up to 9: 25n
+Break stops at the limit, sum of 1, 2, 3 and so on while it stays within 10 and 100: 10n 91n
+Count numbers up to 10 that are not multiples of 3: 7n
+Continue in inclusive ranges: 4n
+Break leaves the inner loop only, for 4: 10n
+Continue skips a pass of the outer loop, for 3: 6n
+Break in an else branch, for 10: 22n
+Smallest divisor of 15, 17 and 49: 3n 17n 7n
+Continue in a loop without a range, for 10: 37n
+Break after an inner loop: 103n
+exit code: 0

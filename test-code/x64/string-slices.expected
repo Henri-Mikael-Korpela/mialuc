@@ -1,0 +1,22 @@
+Hello is 1
+World is 1
+Hello length is 5
+whole is 1
+last is 1
+empty at start is 0
+empty in the middle is 0
+empty at end is 0
+empty is the empty string 1
+ä is 1
+iti is 1
+äi is 1
+äi has 2 characters
+€b is 1
+rocket is 1
+rocket code point is 128640
+slice of a slice is 1
+computed is 1
+parameter is 1
+subscript of a slice is 87
+not= is 0
+exit code: 0

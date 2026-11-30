@@ -1,0 +1,9 @@
+bytes_are_zero_and_assigned, 1616207: 1616207n
+other_elements, 63: 63n
+empty, 0: 0n
+passed_to_procedures, 290: 290n
+outlive_the_procedure, 7290: 7290n
+made_again_and_again, 49995000: 49995000n
+grows_the_memory, 300005: 300005n
+A negative count traps: unreachable
+exit code: 0

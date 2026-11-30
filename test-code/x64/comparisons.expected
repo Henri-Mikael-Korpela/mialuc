@@ -1,0 +1,15 @@
+4 > 5 is 0
+4 <= 4 is 1
+-1 < 1 is 1, because the order is signed
+is_even(10) is 1
+is_even(7) is 0
+in_range(4, 1, 10) is 1
+in_range(11, 1, 10) is 0
+can_enter(20, true, false) is 1
+can_enter(20, true, true) is 0
+a not= b is 1
+a == b is 0
+a or b and not a is 1
+a Bool without a value is 0
+after the assignment it is 1
+exit code: 0

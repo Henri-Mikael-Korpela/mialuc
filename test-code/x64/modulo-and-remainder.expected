@@ -1,0 +1,35 @@
+7 mod 3 is 1
+-7 mod 3 is -1
+7 mod -3 is 1
+-7 mod -3 is -1
+6 mod 3 is 0
+5 mod -1 is 0
+the smallest Int mod -1 is 0
+the I32 -7 mod 3 is -1
+the smallest I32 mod -1 is 0
+the I64 -9 mod 4 is -1
+the smallest I64 mod -1 is 0
+the U32 0xFFFFFFFF mod 10 is 5
+the U32 7 mod 0xFFFFFFFF is 7
+the largest U64 mod 10 is 5
+the constant -7 mod 2 is -1
+10 + 7 mod 4 is 13
+7 mod 4 * 3 is 9
+a / b * b + a mod b is a: 1
+7 rem 3 is 1
+-7 rem 3 is 2
+7 rem -3 is -2
+-7 rem -3 is -1
+-6 rem 3 is 0
+the smallest Int rem -1 is 0
+the smallest Int rem 3 is 1
+the I32 -7 rem 3 is 2
+the I32 7 rem -3 is -2
+the smallest I32 rem -1 is 0
+the I64 -9 rem 4 is 3
+the U32 0xFFFFFFFF rem 10 is 5
+the largest U64 rem 10 is 5
+the constant -7 rem 2 is 1
+the index before 0 of 5 is 4
+rem is mod rounded down: 1
+exit code: 0

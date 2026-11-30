@@ -1,0 +1,6 @@
+Four sevens add up to 28, and [5]Int { .. = 0 } has 5 elements: 28n 5n
+The elements are the array's own, 10 + 99 + 10: 119n
+Bytes, an I32, a string and a struct, 255, -5, Bob and 2: 255 -5 Bob 2n
+The value is an expression, 2 * 3 + 1 twice, and a thousand threes: 14n 3000n
+An array of no elements: 0n
+exit code: 0

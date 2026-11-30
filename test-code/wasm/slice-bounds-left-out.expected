@@ -1,0 +1,9 @@
+a[0:6], a[:6], a[0:] and a[:] all have the sum 21: 21212121n = 21 21 21 21
+a[2:], a[:2], a[6:] and a[:0] are the sum 18, the sum 3, and two empty ones: 18030000n = 18 03 00 00
+a[1:1 + 3] and a[1:][:3] both have the sum 9: 9n 9n
+a[:0 + 6] and a[0:][:6] both have the sum 21: 21n 21n
+a slice of a slice has the lengths 5 and 5, the sums 6, 7 and 5: 505060705n = 05 05 06 07 05
+b[:3] = a[3:] and b[3:] = a[:3] give the sums 15 and 6: 1506n
+bytes[1:] has the length 3, and its first byte is 2: 302n = 3 02
+a[4:] of an array of 3 traps: unreachable
+exit code: 0

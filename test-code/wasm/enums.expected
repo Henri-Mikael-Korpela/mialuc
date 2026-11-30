@@ -1,0 +1,30 @@
+A variable, a constant and a member found by the type of the result, 0, 0 and 1: 0n 0n 1n
+A constant of an enum is a function too, DEFAULT_COLOR and DEFAULT_LIGHT, 0 and 1: 0n 1n
+Members are numbered from zero, 1 + 10: 11n
+The default value is the first member: true
+RED is not BLUE, so false: false
+RED not= GREEN: true
+A literal on either side of a comparison, 1 + 10 + 100: 111n
+Two enums can have members of one name, 1 + 10 + 100: 111n
+Written type, assigned with a dot and assigned with the name, 2, 1 and 2: 2n 1n 2n
+Weekend, 1 + 100 and no 10: 101n
+The day after Sunday, MONDAY is 0: 0n
+Three days after Friday, MONDAY is 0: 0n
+A constant of another enum, 1: 1n
+Constants in comparisons and arguments: true true
+Fields left out, 5 + 10 + 100: 110n
+Assign a field, BLUE is 2: 2n
+Compare fields with members: true
+In a struct in a struct, YELLOW is 1: 1n
+In a literal without a name, GREEN is 1: 1n
+The enum field of a struct from the first example, RED: 0n 0n
+Through a pointer, BLUE and GREEN, 2 and 1: 2n 1n
+Read through a pointer: true
+The greens of RED GREEN BLUE GREEN, 2: 2n
+The greens of five and of the first two, 3 * 10 + 1: 31n
+An element is assigned, BLUE is 2: 2n
+An element is read, SUNDAY is 6: 6n
+Rotate GREEN, BLUE is 2: 2n
+Rotate RED twice, BLUE is 2: 2n
+Rotate from RED until BLUE, 2 steps: 2n
+exit code: 0

@@ -1,0 +1,37 @@
+same arrays are equal 1
+same arrays are not unequal 0
+last byte differs, equal 0
+last byte differs, unequal 1
+longer array, equal 0
+longer array, unequal 1
+shorter array, equal 0
+an array is the same as itself 1
+two arrays of nothing are equal 1
+nothing is not something 0
+first byte differs 0
+high bytes are equal 1
+high and low differ 0
+middle byte differs 0
+array and slice are equal 1
+slice and array are equal 1
+array and the slice of another are equal 1
+slice and different array 0
+slice and different array, unequal 1
+a slice of a longer array is equal 1
+whole longer array is not 0
+another place is not equal 0
+two slices are equal 1
+two slices are different 0
+an empty slice is an array of nothing 1
+two empty slices are equal 1
+parameters are equal 1
+parameters are different 1
+parameters of a slice 1
+literal is equal 1
+literal is not equal 0
+condition is 1
+a changed byte is not equal 0
+a changed byte is equal to the one 1
+20 bytes are equal 1
+20 bytes that differ at the end 0
+exit code: 0

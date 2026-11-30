@@ -1,0 +1,18 @@
+literal 1.42: 1.420000
+0.1 + 0.2 is not 0.3: 0.300000
+arithmetic(3, 4), 6.25: 6.250000
+widen(1.5), 1.5: 1.500000
+narrow(1.5) widened, 1.5: 1.500000
+1.42 through an F32, 1.42 not equal: 1.420000
+cast of an Int, 9007199254740992: 9007199254740992.000000
+compare(1), 1: 1.000000
+compare(1.5), 2: 2.000000
+compare(2), 4: 4.000000
+pair_sum, 3.75: 3.750000
+array_of_doubles, 1.6: 1.600000
+pointer_to_double, 1.5: 1.500000
+global variable, 0.3: 0.300000
+sqrt of the C library, 4: 4.000000
+pow of the C library, 8: 8.000000
+floor of the C library, -3: -3.000000
+exit code: 0

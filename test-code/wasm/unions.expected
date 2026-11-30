@@ -1,0 +1,11 @@
+The first token is an identifier, so its kind is 0, its text has 1 byte and the value of the integer is the default: 0n 1 0n
+Text of an identifier token: "x"
+Value of an integer token: 16n
+An integer literal 5, an identifier of 5 bytes and the operator, 99: 5n 5n 99n
+The three tokens made by a procedure, 7 * 100 + 5 * 10 + 99: 849n
+A field assigned in the case, 1 + 41: 42n
+A token replaced by one of another kind: 9n
+Integer literal 3 and another value, true and false: true false
+Empty braces give the first kind, IDENTIFIER, 1: 1n
+Through a pointer to a token: 12n
+exit code: 0

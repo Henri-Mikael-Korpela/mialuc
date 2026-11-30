@@ -1,0 +1,45 @@
+NUL is opened: 1
+NUL is closed: 1
+a missing file is NOT_FOUND: 1
+a file that is not open is FILE_INVALID: 1
+NUL gives 0 bytes
+and no error: 1
+NUL is closed again: 1
+a read of a closed file is FILE_INVALID, 1
+a line of NUL is 0 bytes
+and the end of the file: 1
+NUL is closed once more: 1
+the whole of a missing file is NOT_FOUND: 1
+the whole of NUL has 0 bytes
+explorer.exe is opened: 1
+its size is known: 1
+and is the size of its entry: 1
+explorer.exe is closed: 1
+NUL has a size of 0
+NUL is closed after its size: 1
+a file that is not open has no size: 0
+which is given as 0
+System32 is found: 1
+and it is a directory: 1
+explorer.exe is found: 1
+and it is not a directory: 0
+and it has bytes: 1
+a missing entry is NOT_FOUND: 1
+a * is PATH_INVALID: 1
+a ? is PATH_INVALID: 1
+a * in the directory is PATH_INVALID: 1
+an address of 3 bytes is ADDRESS_INVALID: 1
+port 0 is ADDRESS_INVALID: 1
+a port is listened on: 1
+a negative time is TIMEOUT_INVALID: 1
+also a large one: 1
+a port that is taken is ADDRESS_IN_USE: 1
+the listener is closed: 1
+a socket that is not open is SOCKET_INVALID: 1
+the program's File has 3
+the library's File has 5
+the program's CP_UTF8 is 7
+the program's clamp gives 1005
+the library's clamp gives 10
+the library's min gives 3
+exit code: 0

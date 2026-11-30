@@ -1,0 +1,13 @@
+sign(42) is 1
+sign(-5) is -1
+sign(0) is 0
+max(3, 9) is 9
+size_code(7) is 1
+size_code(100) is 3
+size_code(5000) is 4
+bonus(2) is 30
+bonus(3) is 10
+classify(5000000) is 3
+classify(8) is 1
+failures: 0
+exit code: 0

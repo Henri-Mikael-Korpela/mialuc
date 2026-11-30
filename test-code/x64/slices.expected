@@ -1,0 +1,11 @@
+the first 3 is at 1
+the first 7 is at 0
+the first 1 is at 4
+an Int that is not there is at -1
+the part after the first 3 has its 3 at 1
+no elements have no index: -1
+the first 200 is at 0
+the first 0 is at 3
+a Byte that is not there is at -1
+the first true is at 2
+exit code: 0

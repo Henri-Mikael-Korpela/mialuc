@@ -1,0 +1,7 @@
+clamped(50), clamped(-5) and clamped(7) are 10, 0 and 7: 10n 0n 7n
+largest(3, 9) is 9, and the library's smallest(3, 9) is 3: 9n 3n
+The program's own min(3, 9) is 309: 309n
+The exports are the program's, and not the library's: function undefined
+The library's find_first_index_of finds the first 3 at 1, and no 5 at -1: 1n -1n
+The library's try_bytes_to_str_ascii gives 4 characters for wasm, and -1 for a byte of 195: 4n -1n
+exit code: 0

@@ -1,0 +1,29 @@
+Value: 2
+Value: 4
+Value: 8
+Value: 2
+Value: 4
+Value: 8
+Length: 3
+Value: 2
+Value: 4
+Value: 8
+Value: 4
+Value: 8
+empty_dynamic_array() is 0
+grow_many_times() is 500500
+assign_elements() is 49
+bytes_in_dynamic_array() is 201
+strings_in_dynamic_array() is 259
+structs_in_dynamic_array() is 541
+enums_in_dynamic_array() is 311
+bools_in_dynamic_array() is 2
+floats_in_dynamic_array() is 7
+constants_in_dynamic_array() is 11111
+two_dynamic_arrays() is 1978
+slices_of_dynamic_array() is 4878
+arrays_in_calls() is 500063
+value_from_expressions() is 371
+compare_int_sequences() is 101011101
+compare_other_sequences() is 10110101
+exit code: 0

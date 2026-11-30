@@ -1,0 +1,7 @@
+10 is the new line, 13 is not, and 9 is a tab: true false true
+65 is 'A', whichever comes first: true false
+The line ends of Hi, a carriage return, a line feed, !, a line feed, are 3: 3n
+127 is the delete, and 0 is the null: true true false
+A rune is a Byte parameter, 46 is the dot and 47 is not: true false
+The first dot of a, the dot, b and the dot is at 1: 1n
+exit code: 0

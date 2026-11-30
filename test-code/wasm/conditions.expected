@@ -1,0 +1,8 @@
+If: 2n
+If and else: 2n
+If, else if and else: 3n
+Nested if: 3n
+Sign of 5, -5 and 0: 1n -1n 0n
+Compare 3 with 3, 20 with 5, 5 with 20 and 6 with 5: 0n 2n -2n 1n
+Variables in blocks, for 7, 5 and 2: 1110n 110n 5n
+exit code: 0

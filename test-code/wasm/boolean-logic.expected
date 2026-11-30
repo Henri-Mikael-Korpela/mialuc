@@ -1,0 +1,31 @@
+Constants: true false
+Is positive, for 5, 0 and -5: true false false
+Is even, for 4, 7 and -6: true false true
+In range 1 to 10, for 5, 0 and 11: true false false
+Negate true and false: false true
+Both, for the four combinations: false false false true
+Either, for the four combinations: false true true true
+Exclusive or, for the four combinations: false true true false
+Describe true and false: 1n 0n
+Same sign, for 3 and 4, 3 and -4, -3 and -4: true false true
+Grade, for 95, 70 and 20: 3n 2n 1n
+Leap year, for 2024, 1900, 2000 and 2023: true false true false
+Not, for true and false: false true
+And, for the four combinations: false false false true
+Or, for the four combinations: false true true true
+Not not, for true and false: true false
+Exclusive or with keywords, for the four combinations: false true true false
+In range 1 to 10 with and, for 5, 0 and 11: true false false
+Out of range 1 to 10 with or, for 5, 0 and 11: false true true
+Not a == b, for 3 and 3, 3 and 4: false true
+a or b and c, for true false false, false true false and false true true: true false true
+Leap year with keywords, for 2024, 1900, 2000 and 2023: true false true false
+Fizz or buzz, for 3, 5, 15 and 7: true true true false
+Fizz only, for 3, 5, 15 and 7: true false false false
+Can enter, for (20, ticket), (10, ticket), (20, no ticket), (20, ticket, banned): 1n 2n 0n 0n
+(a or b) and c, for true false false, true false true and false true true: false true true
+Not (a and b), for the four combinations: true true true false
+(not a) == b, for the four combinations: false true true false
+(a < b) == (b > 0), for 1 and 2, 3 and 2, -3 and -2: true false false
+Leap year with groups, for 2024, 1900, 2000 and 2023: true false true false
+exit code: 0

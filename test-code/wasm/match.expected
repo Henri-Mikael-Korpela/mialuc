@@ -1,0 +1,16 @@
+An Int, a Str and ranges: Match / Executing print / Between 6 and 10
+Every member of Color: red green blue
+A partial match, BLUE has no case: red unsupported
+Cases without a block share the next block, so only ALPHA is true: false false false true
+Members written with their enum, 1, 2 and 3: 1n 2n 3n
+Classified: -1 is minus one, 0 is zero, 1 is small, 9 is small, 10 is medium, 99 is medium, 100 is limit, 101 is large, 200 is large, 201 is other, -5 is other
+Days 6, 7 and 25 are free, 5 is not: true true true false
+Commands, 1 + 20 + 200 + 3000 + 0 - 100000: -96779n
+Bytes: zero 0, digit 1, letters 2, 255 is 3, space 4, so 432210: 432210n
+No case runs for 3, so the result stays 1, and 1 and 2 give 10 and 20: 1n 10n 20n
+The subject is computed once, so the call count is 1 and the result 100: 100n
+Multiples of 3 up to 9, as continue skips the rest of the other passes, 18: 18n
+Nested matches, 10, 11, 20 and 20: 10n 11n 20n 20n
+A defer in a case runs at its end, 214, and the default case 34: 214n 34n
+A deferred match runs last, 92 for GREEN: 92n
+exit code: 0

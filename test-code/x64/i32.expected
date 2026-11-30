@@ -1,0 +1,36 @@
+40 + 2 is 42
+LIMIT is 2147483647
+SMALLEST is -2147483648
+STEP is 1000
+global is 7
+LIMIT + 1 is -2147483648
+SMALLEST - 1 is 2147483647
+65536 * 65536 is 0
+46341 * 46341 wraps to -2147479015
+7 / 2 is 3
+-7 / 2 is -3
+-7 + 7 is 0
+-7 < 7 is 1
+-7 > 7 is 0
+-7 == -7 is 1
+7 not= 8 is 1
+LIMIT >= 1 is 1
+SMALLEST <= 1 is 1
+compound is 8
+field is 30
+element is 16
+sum is 28
+through a pointer is 9
+cast to Int is -2147483648
+cast of a Byte is 200
+cast of a Rune is 65
+int_to_i32 is 123456
+int_to_i32 of a negative is -5
+int_to_i32 of the largest is 2147483647
+int_to_i32 of the smallest is -2147483648
+float of an I32 is 35
+abs of -5 is 5
+abs of a variable is 7
+atoi of -12 is -12
+atoi sign is 8
+exit code: 0

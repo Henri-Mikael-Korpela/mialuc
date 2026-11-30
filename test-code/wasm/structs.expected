@@ -1,0 +1,34 @@
+Name of a struct object: Bob
+Assigned field: 31n
+Late initialization, with a default and then a value: Bob
+Defaults, an Int and a Str: 0n ""
+The age is given as 0, so the age is: 0n
+The order of the fields does not matter: 5n
+Without a trailing comma: 7n
+Initializers are expressions, for 3: 7n
+Name from a procedure: Ann
+Returned struct object: 24n Sam
+Struct object as parameters, Person { age = 41 }: 42n
+Returned from a procedure with a changed copy: [2n, 0, 0]
+Fields can be assigned with operators (10 + 5, * 2, - 4, / 2): 13n
+A copy has its own fields, 1 and 99: 199n
+Assigning a whole struct object: 23n
+Passing to a procedure: 52n
+The procedure changes its own copy, 6 and 5: 65n
+Name of the object a procedure returns: Kim
+Struct in a struct, 3 * 3 + 4 * 4: 25n
+Nested struct with defaults: 0n
+Nested fields assigned: 3440n
+Name of a struct in a struct: Downtown
+Bool, Int, Str and struct fields: 8n
+In a loop and in branches: 20n 3n 30n
+Age of the first of three: 30n
+Sum of all ages and of the last two ages: 1015n
+Fields of elements assigned: 3130n
+Elements assigned and swapped: 2001n
+Names of elements: Ann Ben
+Go through struct objects, skipping one: 32n
+Copy a range of struct objects: 3123n
+Struct in a struct in an array: 88n
+Field of element 0 and of element 1 of one: 1n RuntimeError: unreachable
+exit code: 0

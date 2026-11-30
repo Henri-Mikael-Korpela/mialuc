@@ -25,9 +25,12 @@ Windows 10 x64 has been used as the primary operating system. It is required for
 The following are optional:
 
 - [Python](https://www.python.org/downloads/) 3
-    - For running `scripts/verify_grammar.py`, `scripts/verify_errors.py`, and `scripts/update_language_spec_table_of_contents.py`. See [Tooling](tooling.md).
+    - For running the [tests](tooling.md#tests), `scripts/verify.py` and the scripts that it runs, and `scripts/update_language_spec_table_of_contents.py`. See [Tooling](tooling.md).
     - No dependencies, the standard library is enough.
     - Tested with Python 3.11.9.
+- [Node.js](https://nodejs.org/) 18 or newer, on the `PATH`.
+    - For running the WebAssembly programs of the [tests](tooling.md#tests), and the test of the language server.
+    - Tested with Node.js 24.22.1.
 - [VS Code](https://code.visualstudio.com/)
     - For Mialu programming language editor support, which includes syntax highlighting. See the [README of the extension](../editors/vscode/README.md).
 - gdb 14 or newer with Python, which [MinGW-w64](https://github.com/niXman/mingw-builds-binaries/releases) has.

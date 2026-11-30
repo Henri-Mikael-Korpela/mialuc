@@ -1,0 +1,36 @@
+A pointer with a deduced and a written type, 42 and 42: 42n 42n
+A procedure without parameters, 42 + 1: 43n
+A procedure with two parameters, 50 - 8: 42n
+Point elsewhere, 10 * 100 + 15: 1015n
+Choose by a condition, 7 * 2 and 7 * 3: 14n 21n
+Choose in each pass of a loop, 1 * 2 + 2 * 3 + 3 * 2: 14n
+Procedures with one signature are one type, 6 * 7: 42n
+Pass a procedure, (10 * 2) * 100 + 10 * 3: 2030n
+Pass a pointer on, 3 * (3 * 2): 18n
+Two parameters, (20 + 22) * 100 + 6 * 7: 4242n
+Bool and a call in a condition, 1 * 10 + 0: 10n
+A Str as parameter and result: Hello
+No result, a call statement, 10 + 1 + 1 - 1: 11n
+Calls inside calls, 2 * (3 * 2) + 2 * 3: 18n
+Arguments that are calls, 2 + (4 + 6): 12n
+A callback for each element of a slice, (2 + 4 + 6) * 100 + (3 + 6 + 9): 1218n
+Recursion that passes the pointer on, 3 * (4 + 3 + 2 + 1): 30n
+A variable made from a parameter, 8 + 10: 18n
+nil, not nil and assigned, 1 + 10 + 100: 111n
+A pointer without a value is nil: true
+Same procedure and another one, 1 + 10: 11n
+Call nil: RuntimeError: null function or function signature mismatch
+Call a pointer without a value: RuntimeError: null function or function signature mismatch
+Pass nil on and call it: RuntimeError: null function or function signature mismatch
+Call each of add, subtract and multiply on 6 and 3, 9 + 3 + 18: 30n
+An element chosen by an index, 6 * 7: 42n
+Assign to an element, 6 * 7: 42n
+A slice of procedures, 35 * 100 + 25: 3525n
+A field that is a procedure, 40 + 2: 42n
+Assign a field, 6 * 7: 42n
+A field that is left out: true
+A struct as an argument, 8 - 2: 6n
+A pointer to a pointer to a procedure, 10 * 100 + 15: 1015n
+Replace the procedure of the caller, 5 * 3: 15n
+Follow a pointer to a pointer, 8 * 2: 16n
+exit code: 0

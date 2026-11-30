@@ -1,0 +1,7 @@
+C string: Hello, world!
+C string: Goodbye!
+C string: Hi!
+C string: Hi!
+C string: Hello without str_to_c_str!
+C string: Goodbye!
+exit code: 0

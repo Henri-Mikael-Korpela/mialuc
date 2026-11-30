@@ -1,0 +1,6 @@
+[SIZE]Int, listed: the length 4 and the sum 10: 410n = 4 10
+[SIZE * 2]Int, filled: the length 8 and the sum 40: 840n = 8 40
+[SIZE + OFFSET]Byte has the length 7: 7n
+[SMALL]Int, [LAST]Int and [SIZE - SIZE]Int have the lengths 2, 3 and 0: 230n = 2 3 0
+The last element is 100, and the sum of the slice that starts there is 120: 100120n = 100 120
+exit code: 0

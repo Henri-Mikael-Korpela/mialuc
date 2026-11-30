@@ -1,0 +1,31 @@
+literal == literal is 1
+literal not= literal is 1
+constant == literal is 1
+variable == same is 1
+variable == other is 0
+variable not= other is 1
+variable not= same is 0
+variable == literal is 1
+literal == variable is 1
+variable not= literal is 0
+prefix is 0
+longer is 0
+first byte is 0
+last byte is 0
+different case is 0
+nothing == empty is 1
+nothing == word is 0
+word not= nothing is 1
+typed constant is 1
+parameter is 1
+parameter other is 0
+result is 1
+field is 1
+field other is 0
+element is 1
+elements are 0
+condition is 1
+or is 1
+names that are not Alice are 2
+joined is 1
+exit code: 0

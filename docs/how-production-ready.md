@@ -22,7 +22,6 @@ The impact says how much the gap matters for production readiness: **Critical** 
 - **A heap by hand only.** `make([]T, count)` allocates the elements of an array slice that outlives its procedure, and `destroy` gives them back, with `malloc` and `free` on x64-win32 and a heap of the module on WebAssembly. An array slice can be returned and kept in a field of a struct, and `mu:allocator` has an arena that gives out pieces of such memory and gives them back at once. But `[dynamic]Int` still grows in the temporary storage, which a procedure gives back when it returns, and an array cannot be a parameter, a result, a field of a struct or a global variable. There is no way to grow what `make` made, and nothing checks that memory is not used after it is destroyed. Without data that grows and lives on (lists, maps, strings built at run time, a cache) a service cannot be written.
 - **Generics without constraints or a library.** Procedures and structs take type parameters (`$T`), which are deduced from the arguments of a call and specialized for each list of types before the targets see the program. But nothing says what a type parameter must be able to do, so a wrong type is found inside the specialization, and the standard library has no containers written with them yet.
 - **No networking and no concurrency.** `mialudoc` declares Winsock by hand and answers one connection at a time, because there are no threads, no async and no way to wait on many sockets. A web server that answers many clients is the first thing that a web language is asked for.
-- **No tests that run in CI.** Releases check the grammar and that every example compiles, and only on a version tag. Nothing runs a program and compares its output, and nothing runs `scripts/verify_errors.py` on a push. A compiler of this size that is not tested on every change will produce wrong code sooner or later.
 - **One native platform.** `x64-win32` is the only native target. Servers run on Linux, and developers on macOS and ARM.
 
 ### High
@@ -129,7 +128,7 @@ A language that only catches up with C, a better C, competes with Zig and Rust, 
 | Standard library | Large | Large | Large | Large | Large | Medium | Medium | **4 files** |
 | Native platforms | Many | Many | Many | Many | Many | Many | Many | **One** |
 | Toolchain to install | Large | Large | Large | Large | Medium | Medium | One file | One file |
-| Compiler is tested in CI | Yes | Yes | Yes | Yes | Yes | Yes | Yes | **No** |
+| Compiler is tested in CI | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Compilation speed | Slow | Medium | Medium | Slow | None needed | Slow | Medium | Fast by design, **not measured** |
 | Speed of the generated code | Fast | Fast | Fast | Fast | Slow | Fast | Fast | **Slow**, no optimizer |
 
@@ -143,10 +142,10 @@ Each milestone has an exit criterion that can be checked, and its steps are in t
 
 *Exit criterion:* every change is tested by CI, and a wrong code generation fails a build.
 
-1. Write a test runner script that builds each program of `test-code/x64` and runs it, and checks its exit code and output against an expected file next to it.
-2. Run each `test-code/wasm` program with Node and its `.client.js`, with no browser.
+1. Write a test runner script that builds each program of `test-code/x64` and runs it, and checks its exit code and output against an expected file next to it. (Done, see `scripts/verify_programs.py`.)
+2. Run each `test-code/wasm` program with Node and its `.client.js`, with no browser. (Done.)
 3. Add a test for each rule that the specification states: every error code has one (`scripts/verify_errors.py`, `test-code/errors`), but a code may cover more than one rule.
-4. Run the grammar check, both runners and the error tests on every push and pull request, not only on a release tag.
+4. Run the grammar check, both runners and the error tests on every push and pull request, not only on a release tag. (Done, see `.github/workflows/verify.yml`.)
 5. Measure the compile time of every program of `test-code` and of the compiler's own Mialu programs, keep the numbers, and fail CI when a change makes the compiler clearly slower, so that fast compilation is checked as a goal and not assumed.
 6. Add the tests that today's examples lack: integer wrap-around, deep expressions at the limit, empty inputs, and the cases of the limits in the CLI document.
 7. Run the compiler under an address sanitizer and a fuzzer on the tokenizer and parser, and fix what they find.
@@ -218,7 +217,7 @@ Each milestone has an exit criterion that can be checked, and its steps are in t
 | Area | State |
 |---|---|
 | Language design and specification | Strong, for the size of the language |
-| Evidence that the compiler is correct | Weak: examples compile, nothing runs them in CI |
+| Evidence that the compiler is correct | Fair: CI runs the examples and the errors on every push, with no fuzzer and no sanitizer |
 | Targets | One native platform and WebAssembly |
 | Explicit memory, no hidden control flow | Good in the language (`defer`, explicit returns of errors), the heap is by hand and incomplete |
 | Fast compilation and iteration | Fast by design (no optimizer, no linker), not measured, no watch mode |
@@ -227,4 +226,4 @@ Each milestone has an exit criterion that can be checked, and its steps are in t
 | Web development | A Wasm target and a playground, no networking library |
 | Stability | Pre-1.0, nothing promised |
 
-Mialu is best called alpha. The first things to change that are tests that run (M1), an allocator with checked lifetimes (M2) and generics (M3). The things that would make it worth choosing over the languages above are structured concurrency and one source for the server and the browser (M5).
+Mialu is best called alpha. The first things to change are the rest of the tests (M1), an allocator with checked lifetimes (M2) and generics (M3). The things that would make it worth choosing over the languages above are structured concurrency and one source for the server and the browser (M5).

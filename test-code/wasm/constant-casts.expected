@@ -1,0 +1,8 @@
+A space is 32, a is 97, é is 233: 32n 97n 233n
+芋 is 33419, the rocket is 128640: 33419n 128640n
+A is 65 as a U32, Z is 90 as an I64: 65n 90n
+A space and one is 33, and the number of a constant rune is 65: 33n 65n
+An array of the length of a cast has 8: 8n
+A cast of a rune is a constant in a procedure too, 111111: 111111n
+A match on 32, 65 and 7 is 1, 2 and 0: 1n 2n 0n
+exit code: 0

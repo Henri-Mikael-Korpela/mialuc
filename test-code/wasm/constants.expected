@@ -1,0 +1,15 @@
+LIMIT as an Int and as a Byte, 400: 400n
+x := DOUBLE_LIMIT is an Int, 401: 401n
+A Byte compared with LIMIT - 100, 1 and 0: 1 0
+LIMIT / 4 + 5 given to a Byte, 55: 55n
+Bytes LIMIT, MASK and 0b11, 218: 218n
+COUNT * 2 is an Int, 6: 6n
+3 MiB in bytes, 3145728: 3145728n
+VERBOSE and not DEBUG == false, 1: 1
+calls starts at LIMIT / 2, 101 and 102: 101n 102n
+A typed Str constant: Mialu
+C string: Hello from a constant!
+C string: A literal is a C_Str as well.
+C string: So is the value of a C_Str variable.
+The constants, as JavaScript reads them: 200n 400n 1048576n 1 1 15 3n Mialu Hello from a constant!
+exit code: 0

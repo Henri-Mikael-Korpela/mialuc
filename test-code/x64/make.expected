@@ -1,0 +1,8 @@
+bytes_are_zero_and_assigned() is 1616207
+other_elements() is 63
+empty() is 0
+passed_to_procedures() is 290
+outlive_the_procedure() is 7290
+made_again_and_again() is 49995000
+slices_of_made() is 3
+exit code: 0

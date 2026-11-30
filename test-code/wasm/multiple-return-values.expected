@@ -1,0 +1,15 @@
+Divide 31 by 4, quotient and remainder, 7n and 3n: [7n, 3n]
+Two strings, Mialu and language: Mialu language
+Describe -5, 0, negative and 5n: 0 negative 5n
+Describe 9, 1 and 9n: 1 9n
+Swap 1 and 2, 2n and 1n: [2n, 1n]
+A Byte and an Int, 200 and 42n: [200, 42n]
+Smallest and largest of 7 3 9 1 8, 1n and 9n: [1n, 9n]
+Fibonacci after 10 steps, 55n and 89n: [55n, 89n]
+Only the quotient and only the remainder of 100 and 7, 14n and 2n: 14n 2n
+A call as a statement, 1n: 1n
+100 divided by 7 twice, 2n 0n 2n: [2n, 0n, 2n]
+Two structs as values, 0 + 0 + 5 + 10 as 15n: 15n
+Through a pointer to a procedure, 3n + 1 and 2n + 1: [4n, 3n]
+Through a variable that holds a pointer, 43n: 43n
+exit code: 0

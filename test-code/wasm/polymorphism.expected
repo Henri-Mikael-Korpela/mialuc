@@ -1,0 +1,9 @@
+nested_calls, 19: 19n
+integers_and_floats, 45: 45n
+slices_of_types, 85: 85n
+pointers_of_types, 221: 221n
+values_together, 19: 19n
+given_types, 7: 7n
+structs_of_types, 124: 124n
+add(Int) called directly, 5: 5n
+exit code: 0

@@ -1,0 +1,11 @@
+struct_as_pointer_parameter() is 42
+length_squared(line) is 25
+midpoint(line).x is 2
+midpoint(line).y is 4
+copies_are_separate() is 7101
+create_nested_struct_object() is 1235
+follow_pointers_in_structs() is 23
+sum_list of the two nodes is 42
+structs_in_arrays() is 751
+defaults() is 0
+exit code: 0

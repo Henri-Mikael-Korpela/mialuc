@@ -1,0 +1,27 @@
+Runs at the end of the procedure, 123: 123n
+Runs in reverse order, 4321: 4321n
+Runs at the end of its own block, 12345: 12345n
+Defers a whole block, 1234: 1234n
+Reads the last value of the variable, 7: 7n
+Leaves early, 1: 1n
+Reaches both, 321: 321n
+Returned value is computed first, 1: 1n
+Deferred change through a pointer, 56: 56n
+Every pass of a loop, 919293: 919293n
+Continue runs it, 91293: 91293n
+Break runs it, 12389: 12389n
+Loop without a range, 123: 123n
+Return from inside a loop, 100: 100n and the steps, 3321: 3321n
+Return at the end, 0: 0n and the steps, 241: 241n
+Return without a value from inside a loop, 43321: 43321n
+The same procedure at its end, 43251: 43251n
+Break with a label leaves two scopes, 1234: 1234n
+Defer in the if branch, 125: 125n
+Defer in the else branch, 345: 345n
+Deferred if statement for 7, 3 and 0, 12 13 14: 12n 13n 14n
+Deferred for statement, 9123: 9123n
+Break inside a deferred scope, for 1 and 0, 31 312: 31n 312n
+Deferred assignment to an array, 1: 1n and the element that it noted, 5: 5n
+Sum to 4, 10: 10n deepest, 5: 5n depth after it, 0: 0n
+Sum to 20 that stops at 3, 6: 6n depth after it, 0: 0n
+exit code: 0

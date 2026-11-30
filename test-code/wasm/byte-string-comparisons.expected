@@ -1,0 +1,8 @@
+The two bytes at 0 are if, and those at 2 are not: true false
+The two bytes at 2 are not the keyword, and those at 0 are: true false
+Only a slice of two bytes is if: true false false
+Only a slice without bytes is empty: true false
+The last two bytes are the end of a line: true
+An array is if, and then of: true
+A dynamic array matches 3 times: 3n
+exit code: 0

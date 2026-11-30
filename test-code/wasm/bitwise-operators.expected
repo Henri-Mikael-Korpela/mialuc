@@ -1,0 +1,41 @@
+12 | 10, 14: 14n
+-8 | 3, -5: -5n
+The I32 -2147483647 | 6, -2147483641: -2147483641n
+The U32 0xF0000000 | 15, 4026531855: 4026531855n
+The I64 -1 | 5, -1: -1n
+The U64 4096 | 1, 4097: 4097n
+The Byte 128 | 1 | 64, 193: 193n
+READ | WRITE, 3: 3n
+.WRITE | EXECUTE matches no member, -1: -1n
+The constant 0x0F | 0x30, 63: 63n
+6 | 1 + 1, 8: 8n
+1 | 2 * 4, 9: 9n
+12 ~ 10, 6: 6n
+-1 ~ 5, -6: -6n
+The I32 -2147483647 ~ -1, 2147483646: 2147483646n
+The U32 15 with every bit flipped, 4294967280: 4294967280n
+The U64 255 ~ 15, 240: 240n
+The Byte 15 with every bit flipped, 240: 240n
+READ_WRITE ~ WRITE is READ, 1: 1n
+The constant 0xFF ~ 0x0F, 240: 240n
+5 ~ 3 | 1, 7: 7n
+12 & 10, 8: 8n
+The I32 -6 & -3, -8: -8n
+The high half of the U32 without the byte 15, 4294901760: 4294901760n
+The U64 255 & 12, 12: 12n
+The low half of the Byte 167, 7: 7n
+READ_WRITE & WRITE is WRITE, 2: 2n
+The constant 0xFF & 0x3C, 60: 60n
+4 | 3 & 1, 5: 5n
+2 + 3 & 1, 3: 3n
+6 & 3 * 2, 4: 4n
+5 & 2 == 0 and 5 & 4 == 0, true false: true false
+12 &~ 10, 4: 4n
+The I32 -6 &~ -3, 2: 2n
+The high half of the U32 without the byte 15, 4294901760: 4294901760n
+The U64 255 &~ 12, 243: 243n
+The high half of the Byte 167, 160: 160n
+READ_WRITE &~ WRITE is READ, 1: 1n
+The constant 0xFF &~ 0x3C, 195: 195n
+15 &~ 1 & 6, 6: 6n
+exit code: 0

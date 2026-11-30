@@ -1,0 +1,8 @@
+nested_calls() is 19
+integers_and_floats() is 45
+slices_of_types() is 85
+pointers_of_types() is 221
+values_together() is 19
+given_types() is 7
+structs_of_types() is 124
+exit code: 0

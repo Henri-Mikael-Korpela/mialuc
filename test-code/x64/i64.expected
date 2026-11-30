@@ -1,0 +1,33 @@
+40 + 2 is 42
+BIG is 9223372036854775807
+LOWEST is -1
+STEP is 1000
+a large literal is 5000000001
+BIG + 1 is -1
+LOWEST - 1 is 9223372036854775807
+7 / 2 is 3
+-7 / 2 is -3
+-7 * 3 is -21
+-7 < 7 is 1
+-7 > 7 is 0
+-7 == -7 is 1
+7 not= 8 is 1
+BIG >= 1 is 1
+LOWEST <= 1 is 1
+compound is 8
+field is 194
+element is 16
+sum is 5000000023
+through a pointer is 9
+Int to I64 is 12345678901
+I64 to Int is 12345678901
+I32 to I64 is -9
+Byte to I64 is 200
+I64 to I32 is 7
+float of an I64 is -35
+I64 of a float is -35
+_abs64 of -5 is 5
+_abs64 of a variable is 7
+_atoi64 of a large number is -5000000000
+strlen is 5
+exit code: 0

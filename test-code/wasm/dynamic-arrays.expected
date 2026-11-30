@@ -1,0 +1,32 @@
+Value: 2
+Value: 4
+Value: 8
+Value: 2
+Value: 4
+Value: 8
+Length, 3: 3n
+Value: 2
+Value: 4
+Value: 8
+Value: 4
+Value: 8
+Sum of 0 to 99 after growing, 4950: 4950n
+empty_dynamic_array, 0: 0n
+grow_many_times, 500500: 500500n
+assign_elements, 49: 49n
+bytes_in_dynamic_array, 201: 201n
+strings_in_dynamic_array, 259: 259n
+structs_in_dynamic_array, 541: 541n
+enums_in_dynamic_array, 311: 311n
+bools_in_dynamic_array, 2: 2n
+floats_in_dynamic_array, 7: 7n
+constants_in_dynamic_array, 11111: 11111n
+C string: first
+C string: second
+two_dynamic_arrays, 1978: 1978n
+slices_of_dynamic_array, 4878: 4878n
+arrays_in_calls, 500063: 500063n
+value_from_expressions, 371: 371n
+compare_int_sequences, 101011101: 101011101n
+compare_other_sequences, 10110101: 10110101n
+exit code: 0

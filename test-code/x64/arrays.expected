@@ -1,0 +1,15 @@
+array_element_access() is 4
+array_element_assignment() is 17
+sum_of_middle() is 9
+array_element_range_assignment() is 69
+overlapping_ranges() is 14025
+average of 2, 4, 9 is 5
+average of nothing is 0
+fill_with_length() is 10
+slice_of_slice() is 34
+sum_of_bytes is 555
+bytes[0] is 250
+the first is '2', which is 50
+the one after the last is 0
+a true Bool cast to Int is 1
+exit code: 0

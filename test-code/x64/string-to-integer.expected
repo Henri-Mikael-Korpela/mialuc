@@ -1,0 +1,26 @@
+0 is 0, ok 1
+7 is 7, ok 1
+42 is 42, ok 1
+-42 is -42, ok 1
+-0 is 0, ok 1
+0042 is 42, ok 1
+largest is 1, ok 1
+smallest is -1, ok 1
+over is 0, ok 0
+under is 0, ok 0
+long is 0, ok 0
+empty is 0, ok 0
+- is 0, ok 0
++5 is 0, ok 0
+space 5 is 0, ok 0
+5 space is 0, ok 0
+12a is 0, ok 0
+abc is 0, ok 0
+--5 is 0, ok 0
+/ is 0, ok 0
+: is 0, ok 0
+variable is 123, ok 1
+joined is 1234, ok 1
+a Str without a value is 0, ok 0
+only ok is 0, ok 1
+exit code: 0

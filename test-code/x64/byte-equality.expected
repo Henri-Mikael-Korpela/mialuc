@@ -1,0 +1,12 @@
+200 is 200: 1
+200 is not 100: 0
+200 is different from 100: 1
+200 is not different from 200: 0
+0 is 0: 1
+same parameters: 1
+different parameters: 1
+the first space is at 2
+the first new line is at 3
+a byte that is not there is at -1
+a constant is a byte: 1
+exit code: 0

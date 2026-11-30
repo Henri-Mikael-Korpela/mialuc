@@ -1,0 +1,50 @@
+12 | 10 is 14
+-8 | 3 is -5
+the I32 -2147483647 | 6 is -2147483641
+the I64 -1 | 5 is -1
+the U32 0xF0000000 | 15 is 4026531855
+the U64 0x7000000000000000 | 1 is 8070450532247928833
+the Byte 0x80 | 1 | 0x40 is 193
+READ | WRITE is READ_WRITE: 1
+READ | READ is READ: 1
+EXECUTE with .WRITE is not EXECUTE: 0
+the constant 0x0F | 0x30 is 63
+the constant Byte 0x80 | 1 is 129
+6 | 1 + 1 is 8
+1 | 2 * 4 is 9
+1 | 2 == 3 is 1
+12 ~ 10 is 6
+-1 ~ 5 is -6
+the I32 -2147483647 ~ -1 is 2147483646
+the U32 0x0F0F with every bit flipped is 4294963440
+the U64 255 ~ 15 is 240
+the Byte 0x0F with every bit flipped is 240
+READ_WRITE ~ WRITE is READ: 1
+the constant 0xFF ~ 0x0F is 240
+3 and 9 swapped are 9003
+5 ~ 3 | 1 is 7
+12 & 10 is 8
+-1 & 5 is 5
+the I32 -6 & -3 is -8
+the high half of the U32 0xABCD1234 is 2882338816
+the U64 255 & 12 is 12
+the low half of the Byte 0xA7 is 7
+READ_WRITE & WRITE is WRITE: 1
+READ_WRITE allows READ: 1
+READ allows WRITE: 0
+the constant 0xFF & 0x3C is 60
+4 | 3 & 1 is 5
+2 + 3 & 1 is 3
+6 & 3 * 2 is 4
+5 & 2 == 0 is 1
+5 & 4 == 0 is 0
+12 &~ 10 is 4
+-1 &~ 5 is -6
+the I32 -6 &~ -3 is 2
+the high half of the U32 0xABCD1234 is 2882338816
+the U64 255 &~ 12 is 243
+the high half of the Byte 0xA7 is 160
+READ_WRITE &~ WRITE is READ: 1
+the constant 0xFF &~ 0x3C is 195
+15 &~ 1 & 6 is 6
+exit code: 0

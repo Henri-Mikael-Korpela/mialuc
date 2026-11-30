@@ -1,0 +1,14 @@
+Deduced type: 4n
+Given type: 5n
+Assignment: 5n
+Last assignment wins, 3: 3n
+The old value is used on the right, 9: 9n
+Assigned from another variable, 20: 20n
+Swap of two variables, 73: 73n
+Assignment of a Bool: 1
+Assignment of a Str: after
+Assignment to a copy of a parameter, 42: 42n
+Assignment in an if statement, 1 and -1: 1n -1n
+Assignment in a loop, 32: 32n
+Assignment after a declaration with no value, 9: 9n
+exit code: 0

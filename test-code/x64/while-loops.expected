@@ -1,0 +1,10 @@
+passes of 5: 5
+passes of 0: 0
+passes of -3: 0
+sum of 1..10 without multiples of 3: 37
+first number whose square is above 50: 8
+pairs of 3 by 4: 12
+pairs stop at 1000 after whole rows: 1000
+find 7 below 20: 7
+find 7 below 5: -1
+exit code: 0

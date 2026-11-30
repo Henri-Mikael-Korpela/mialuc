@@ -1,0 +1,6 @@
+token_value(number) is 42
+token_value(name) is 1
+token_value(plus) is 0
+after doubling twice it is 168
+count
+exit code: 0

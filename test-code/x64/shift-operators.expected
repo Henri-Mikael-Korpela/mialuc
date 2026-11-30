@@ -1,0 +1,49 @@
+1 << 4 is 16
+5 << 0 is 5
+-1 << 4 is -16
+1 << 63 is -9223372036854775808
+1 << 64 is 0
+3 << 1000 is 0
+the I32 1 << 31 is -2147483648
+the I32 -1 << 1 is -2
+the I32 1 << 32 is 0
+the U32 0x80000001 << 1 is 2
+the U32 1 << 32 is 0
+the U64 3 << 2 is 12
+the U64 3 << 64 is 0
+the U64 3 << the largest U64 is 0
+the Byte 0x81 << 1 is 2
+the Byte 1 << 7 is 128
+the Byte 1 << 8 is 0
+1 << the Byte 20 is 1048576
+bit 40 is 1099511627776
+bit 31 of a U32 is 2147483648
+the constant 1 << 10 is 1024
+the constant -1 << 4 is -16
+1 << 4 - 1 is 15
+1 + 2 << 3 is 17
+1 << 2 * 3 is 12
+16 >> 2 is 4
+-8 >> 1 is -4
+-7 >> 1 is -4
+7 >> 64 is 0
+-7 >> 64 is -1
+-7 >> 1000 is -1
+the I32 -2147483648 >> 31 is -1
+the I32 -16 >> 2 is -4
+the I32 -16 >> 32 is -1
+the I32 16 >> 100 is 0
+the U32 0x80000000 >> 31 is 1
+the U32 0xFFFFFFFF >> 32 is 0
+the U64 with every bit set >> 60 is 15
+the U64 12 >> 64 is 0
+the Byte 0x81 >> 1 is 64
+the Byte 0xFF >> 8 is 0
+the constant 1024 >> 1 is 512
+the constant -7 >> 1 is -4
+1 + 32 >> 3 is 5
+the fifth random number is 3532304609
+the hash of mialu is 1502262065
+1 mixed is 1364076727
+12345 mixed is 1011272156
+exit code: 0

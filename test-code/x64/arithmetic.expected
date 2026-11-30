@@ -1,0 +1,17 @@
+7 + 3 is 10
+7 - 3 is 4
+7 * 3 is 21
+7 / 3 is 2
+(0 - 7) / 2 is -3, truncated toward zero
+2 + 3 * 4 is 14
+20 - 12 / 4 is 17
+(2 + 3) * 4 is 20
+10 - (4 - 1) is 7
+100 / (20 / 4) is 20
+((7 + 3) * (7 - 3) - 3) * 2 is 74
+(7 + square(3)) * (3 - 7) is -64
+square(square(3)) + 1 is 82
+weighted_sum(1, 2, 3, 4, 5, 6) is 91
+the largest Int plus 1 is -9223372036854775808
+((10 + 5 - 3) * 7) / 2 is 42
+exit code: 42

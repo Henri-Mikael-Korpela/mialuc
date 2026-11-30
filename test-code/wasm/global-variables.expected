@@ -1,0 +1,10 @@
+First call: 1n
+Second call: 2n
+Total calls: 2n
+Step by 4: 5n
+Copy changed, global unchanged: 5n
+Ready: true
+Label: calls
+Calls until the limit: 5n
+Defined below the procedure: 40n
+exit code: 0

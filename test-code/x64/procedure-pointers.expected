@@ -1,0 +1,8 @@
+create_pointer_to_procedure() is 20
+create_pointer_to_procedure2() is -10
+apply_twice(double, 5) is 20
+operations_table() is 342
+compare_pointers() is 0
+pointer_to_pointer() is 6
+puts called through a pointer
+exit code: 0

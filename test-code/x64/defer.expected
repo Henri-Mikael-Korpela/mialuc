@@ -1,0 +1,18 @@
+return_runs_every_defer(3) prints:
+    loop
+    loop
+    scope
+    body
+and returns 100
+trace_of_loop(3) is 13313
+trace_of_break() is 152
+return_value_comes_first() is 1
+reverse_order(9) is 64231
+reverse_order(1) is 65231
+last_value() is 7
+trace_of_leave_early(3) is 43321
+trace_of_leave_early(1) is 43251
+total_of_add_for(1) is 1
+total_of_add_for(2) is 110
+total_of_add_last(100000) is 99999
+exit code: 0

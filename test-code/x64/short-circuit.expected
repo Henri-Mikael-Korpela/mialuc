@@ -1,0 +1,41 @@
+guarded_division(10, 2) is 1
+guarded_division(10, 0) is 0
+guarded_division(1, 1) is 0
+guarded_division_or(10, 2) is 1
+guarded_division_or(10, 0) is 1
+guarded_division_or(1, 1) is 0
+guarded_index(values, 1) is 1
+guarded_index(values, 0) is 0
+guarded_index(values, 3) is 0
+guarded_index(values, -1) is 0
+guarded_index_or(values, 3) is 1
+guarded_index_or(values, -1) is 1
+guarded_index_or(values, 1) is 1
+guarded_index_or(values, 0) is 0
+and_case(false, false) is 0
+and_case(false, true) is 0
+and_case(true, false) is 10
+and_case(true, true) is 11
+or_case(false, false) is 10
+or_case(false, true) is 11
+or_case(true, false) is 1
+or_case(true, true) is 1
+chain(false, true, true) is 21
+chain(false, true, false) is 20
+chain(true, true, false) is 21
+chain(true, false, false) is 30
+chain(true, false, true) is 31
+negated(false, true) is 21
+negated(false, false) is 20
+negated(true, true) is 10
+grouped(false, true, true) is 10
+grouped(true, false, false) is 30
+grouped(true, false, true) is 31
+grouped(true, true, false) is 21
+leading_non_spaces(text) is 2
+leading_non_spaces(text[0:2]) is 2
+leading_non_spaces(text[0:0]) is 0
+kept_values(10, 2) is 917105
+kept_values(10, 0) is 917095
+kept_values(1, 1) is 907095
+exit code: 0

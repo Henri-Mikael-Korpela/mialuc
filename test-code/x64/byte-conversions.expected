@@ -1,0 +1,16 @@
+0 is 1000
+1 is 1001
+255 is 1255
+256 is 0
+-1 is 0
+-256 is 0
+4294967297 is 0
+the largest Int is 0
+the smallest Int is 0
+only the byte is 65
+only whether there is one is 0
+the byte is found at 1
+the byte alone gives the type: 107
+and so does the truth value: 1
+numbers with a byte are 256
+exit code: 0

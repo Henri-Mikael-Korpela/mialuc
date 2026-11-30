@@ -1,0 +1,35 @@
+letter is 'A'
+a kanji is above a letter
+an emoji is above a kanji
+a Greek letter is below a kanji
+a letter is not an emoji
+a rune is at least itself
+upper case ASCII
+lower case is not upper case
+a rune is a parameter and a result
+global variable starts as a
+global variable was assigned
+fields of a struct
+array of runes
+pointer to a rune
+default rune is zero
+a new line is below a space
+a new line is the code point 10
+a tab is the code point 9
+bell, backspace, escape and form feed
+carriage return and vertical tab
+backslash and quotes
+every way to write A
+a unicode escape is a letter
+an escaped emoji is the emoji
+digits of either case
+code point of A
+code point of a rocket
+a Byte is a Rune
+encoding of A
+encoding of e with an acute accent
+encoding of a kanji
+encoding of a rocket
+number of bytes of the encodings
+an array of bytes is an array
+exit code: 0

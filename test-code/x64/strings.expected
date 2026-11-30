@@ -1,0 +1,13 @@
+wasm is ASCII: 1
+and has 4 characters
+and is wasm: 1
+a part of the bytes is ASCII: 1
+and is as: 1
+no bytes are ASCII: 1
+and are the empty string: 0
+127 and 0 are ASCII: 1
+and are 2 characters
+a byte of 195 is not ASCII: 0
+and the text is empty: 0
+a byte of 128 is not ASCII: 0
+exit code: 0

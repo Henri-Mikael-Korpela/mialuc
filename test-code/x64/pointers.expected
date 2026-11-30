@@ -1,0 +1,8 @@
+pointer_with_explicit_type() is 5
+see_changes_of_variable() is 710
+swap_through_pointers() is 73
+nil_as_argument() is 75
+what choose returns points to 2
+pointer_to_pointer() is 1122
+pointers_to_elements() is 31205
+exit code: 0

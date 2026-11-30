@@ -1,0 +1,30 @@
+40 + 2 is 42
+HIGHEST is 4294967295
+BIG is 9223372036854775807
+STEP is 1000
+HIGHEST + 1 wraps to 0
+0 - 1 wraps to 4294967295
+HIGHEST * 2 wraps to 4294967294
+3000000000 > 5 is 1
+5 < 3000000000 is 1
+3000000000 / 2 is 1500000000
+3000000000 >= HIGHEST is 0
+BIG + BIG > BIG is 1
+(BIG + BIG) / 2 is 9223372036854775807
+0 - 1 > BIG is 1
+0 - 1 <= BIG is 0
+10 + 5 - 3 * 4 / 6 is 8
+10 - 11 > BIG is 1
+(10 - 11) / 2 is 9223372036854775807
+cast(U64)-1 is -1
+cast(U64)-1 > BIG is 1
+cast(U32) of a Byte is 200
+cast(U32) of a Rune is 65
+cast(Int) of a U32 is 3000000000
+cast(F64) of a U32 is 3000000000
+a packet has the size 3000000001
+a packet has the offset 3000000000
+1 rotated by 31 bits is 2147483648
+2147483648 rotated by 1 bit is 1
+strlen is 5
+exit code: 0

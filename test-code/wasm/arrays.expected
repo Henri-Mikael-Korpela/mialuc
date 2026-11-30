@@ -1,0 +1,38 @@
+Element 0 with a deduced and an explicit length: 1n 1n
+Declared type and no elements: 9n 0n
+Element assignment: 10n
+Compound element assignment: 113125n
+Elements set in a loop, 0 + 1 + 4 + 9 + 16: 30n
+Swap the ends of 1..5, 5 and 1: 51n
+Index is an expression, for 2: 60n
+Sum of a[0:3], a[1:4] and a[2:2]: 6n 9n 0n
+Slice of a slice, a[1:5][1:3]: 7n
+Slice with a type, []Int: 15n
+Bounds are expressions, for 0 and 2: 9n
+Literal as an argument: 18n
+Range assignment: 69n
+Copy between arrays: 123n
+Copy within one array, which overlaps: 55432n
+Sum with a for statement: 15n
+Dot product of 1 2 3 and 5 6 7: 38n
+Break and continue: 120n
+Literal in a loop: 8n
+Return from the loop: 6n 0n
+Arrays in nested calls, for 3: 18n
+Sum of 5 elements that JavaScript wrote at address 0: 66n
+Sum of the last 2, at address 24: 39n
+Count above 10, and twice the sum: 3n 132n
+Element 2 and element 3 of three: 3n RuntimeError: unreachable
+Negative index: RuntimeError: unreachable
+Slice 1:3 and slice 1:4 of three: 5n RuntimeError: unreachable
+Low bound above the high one: RuntimeError: unreachable
+Copy to a range of another length: RuntimeError: unreachable
+Length of arrays with a deduced, an explicit and no length, 5, 7 and 0: 5n 7n 0n
+Length of a[1:4] and of a[2:2], 3 and 0: 3n 0n
+A loop up to the length, 1 + 2 + 3 + 4: 10n
+Length of a slice that JavaScript wrote at address 0, 5 and 2: 5n 2n
+Average of 4 8 15 16 23, and of nothing: 13n 0n
+The last element of the five, and of the last two: 23n 23n
+Length of a literal of four, 2 and 4: 4n
+Length of a slice that JavaScript wrote at address 0, 7: 7n
+exit code: 0

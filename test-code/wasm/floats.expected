@@ -1,0 +1,44 @@
+Literal 1.42 as an F32, 1.4199999570846558: 1.4199999570846558 1.4199999570846558
+Literal 1.42 as an F64, which is the default, 1.42: 1.42
+Literal 42.4445 as an F32, 42.444499969482422: 42.44449996948242
+Signed literal, -0.5: -0.5
+Digit separators 1_000.000_5, 1000.0005: 1000.00048828125
+scale(3, 4) is 3 * 4 + 1, 13: 13
+Arithmetic and assignments, 3.4375: 3.4375
+Division is not truncated, 7 / 2 is 3.5: 3.5
+Division by zero is infinity, Infinity: Infinity
+Constant expression 1.5 + 2.25 * 2.0, 6: 6
+Constants 0.5 + 0.1, 0.6000000238418579: 0.6000000238418579
+compare(1, 2), 1 + 2 + 8 + 16 = 27: 27n
+compare(2, 2), 2 + 4 + 16 + 32 = 54: 54n
+compare(3, 1), 8 + 16 + 32 + 64 = 120: 120n
+Not a number is not equal to itself, only not= holds, 2: 2n
+A result that is too large is infinity, 3: 3n
+A global variable of a float, 1.75 then 3.25: 1.75 3.25
+Int to F32, 3 and 16777217 rounded to 16777216: 3 16777216
+Byte to F32, 200: 200
+F32 to Int drops the fraction, -3n and 3n: -3n 3n
+Not a number to Int traps: true
+A number too large for an Int traps: true
+Cast in an expression, 7 / 2 as floats, 3.5: 3.5
+Fields of a struct, 2.25 + 5, 7.25: 7.25
+Array of floats, 7 + 10 + 3, 20: 20
+Pointer to a float, (3.5 + 1) * 2, 9: 9
+Pointer to a procedure with floats, 13: 13
+Two floats returned, 9.5 - 2.25, 7.25: 7.25
+min_max(9.5, 2.25), [2.25, 9.5]: [2.25, 9.5]
+0.1 + 0.2 of an F64, 0.30000000000000004: 0.30000000000000004
+An F64 keeps its digits, (3 * 4 + 1 - 0.5) / 2, 6.25: 6.25
+F32 to F64 is exact, 1.5 and 1.4199999570846558: 1.5 1.4199999570846558
+F64 to F32 rounds, 1.4199999570846558: 1.4199999570846558
+Int to F64 is exact up to 53 bits, 16777217 and 9007199254740993 rounded to 9007199254740992: 16777217 9007199254740992
+F64 to Int drops the fraction, -3n and 3n: -3n 3n
+Compare 1 with 1.5, 1 then 2 then 4: 1n 2n 4n
+Constant of an F64, 0.0000002: 2e-7
+Struct with an F32 and an F64, 2.25 + 1.5, 3.75: 3.75
+Array of F64, 0.1 + 0.2 + 0.3 + 1, 1.6: 1.6
+Pointer to an F64, 0.5 * 3, 1.5: 1.5
+Global variable of an F64, 0.30000000000000004 then 0.5: 0.30000000000000004 0.5
+Pointer to a procedure with F64, (12 + 1 - 0.5) / 2, 6.25: 6.25
+Not a number of an F64, 2: 2n
+exit code: 0

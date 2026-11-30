@@ -1,0 +1,9 @@
+the third call of next() is 3
+ready is 0
+ready is 1 after it is set
+small is 200
+twice is 200
+calls
+return_runs_every_defer(3) notes 3321
+return_runs_every_defer(0) notes 241
+exit code: 0

@@ -1,0 +1,6 @@
+5 passes, none for 0 and none for -3: 5n 0n 0n
+The sum of 1 to 10 without the multiples of 3 is 37: 37n
+The first number whose square is above 50 is 8: 8n
+3 rows of 4 are 12, and the rows stop at 1000: 12n 1000n
+7 is found below 20, and not below 5: 7n -1n
+exit code: 0

@@ -1,0 +1,7 @@
+Two arrays with the same bytes are equal, and not= finds a different byte: true true
+A different number of bytes is not the same: false
+An array and a slice, and two slices, can be compared: true true
+Bytes above 127 are numbers from 0 to 255: true
+Nothing is the same as a slice with no bytes: true
+Slices that are parameters: true
+exit code: 0

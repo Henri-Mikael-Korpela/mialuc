@@ -1,0 +1,59 @@
+Pointer with a deduced and a written type, 4 + 1 twice: 5n 5n
+Read through a pointer, 20 + 1: 21n
+Assign through a pointer: 42n
+The pointer sees later changes of the variable, 7 and 10: 710n
+Operators through a pointer, ((10 + 5) * 2 - 4) / 2: 13n
+A Bool and a Str: true Alice
+Increment twice through a parameter, 10 + 2: 12n
+Swap 3 and 7: 73n
+Set a flag: true
+Pass a pointer on to another procedure, twice: 2n
+Follow a pointer in a condition, for 500: 2n
+Recursion that adds to one variable, 1 + 2 + ... + 10: 55n
+A variable in a block gets a new place per pass, 2 + 5 + 10: 17n
+Pointer to a pointer, 5 + 1: 6n
+Make a pointer point elsewhere, a and b: 120n
+Return one of two pointers, x and y: 150n
+Read a field, 30: 30n
+Assign a field, 31 + 1: 32n
+A Str field: Alice
+Assign a whole struct object: 5n
+A copy of the struct object, 30 and 99: 3099n
+Struct object as a pointer parameter, 40 + 2: 42n
+The pointer sees later changes of a field, 8 + 1: 9n
+Pointer to a field, 30 + 12: 42n
+Pointer to a nested field, 1 + 2 + 3 + 40: 46n
+Pointer to a nested struct object: 3140n
+Pointer to a field through a pointer: 33n
+Pointer to a pointer to a struct object: 77n
+The address of what a pointer points to is the pointer: 9n
+Pointer to an element: 12103n
+Pointer to an element of a slice, which is one of the array: 30n
+Pointer to a field of an element: 12103n
+Double the largest of 3 9 4: 31804n
+Sum of what three pointers point to, 1 + 20 + 300: 321n
+Change what each of two pointers point to, 1 * 10 + 5 and 2 * 10: 1520n
+A slice of pointers, 1 + 10 and 2 + 10: 1112n
+Follow two pointers in structs, 2 and 3: 23n
+Assign through a pointer in a struct, 30 + 1: 31n
+Fields of a pointer parameter, 6 and 6: 66n
+With and without the caret, 31 and 31: 3131n
+A pointer to a pointer is followed with one caret, then fields: 66n
+Chained fields through pointers in structs, 3 and 3: 33n
+Read a null pointer: RuntimeError: unreachable
+Assign through a null pointer: RuntimeError: unreachable
+Follow a null pointer in a struct: RuntimeError: unreachable
+nil, and a pointer without a value, equal nil: true true
+A pointer to a variable is not nil: true
+Assign nil to a pointer, 1 + 10: 11n
+Same variable, other variable with the same value, 1 + 100 and no 10: 101n
+A procedure that gets a pointer or nil, 7 and 5: 75n
+A procedure that returns a pointer or nil, 10 + 1 and 0: 1100n
+Count the pointers in an array that are not nil: 2n
+Sum of a list of three that ends in nil, and of nil, 6 and 0: 60n
+Follow nil: RuntimeError: unreachable
+JavaScript wrote 41 at address 8 and called increment(8): 42n
+swap(8, 16) swaps the Ints at two addresses, 5 and 42: 5n 42n
+Pointer to a procedure with a written type, 5 + 15: 20n
+Pointer to a procedure with a deduced type, 5 + 15: 20n
+exit code: 0

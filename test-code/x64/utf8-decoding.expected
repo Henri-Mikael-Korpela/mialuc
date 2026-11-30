@@ -1,0 +1,37 @@
+ascii is ok 1
+ascii is Hi 1
+ascii has 2 characters
+mixed is ok 1
+mixed is aé€🚀z 1
+mixed has 5 characters
+the rocket is 128640
+empty is ok 1
+empty has 0 characters
+U+0080 is 1
+U+07FF is 1
+U+0800 is 1
+U+D7FF is 1
+U+E000 is 1
+U+FFFF is 1
+U+10000 is 1
+U+10FFFF is 1
+0xFF is ok 0
+0xFF gives the empty string 0
+a lone continuation is 0
+0xC0 is 0
+0xC1 is 0
+overlong 3 bytes is 0
+overlong 4 bytes is 0
+surrogate is 0
+above U+10FFFF is 0
+0xF5 is 0
+cut off 2 is 0
+cut off 3 is 0
+cut off 4 is 0
+no continuation is 0
+second continuation is 0
+a good one then a bad one is 0
+a slice is ok 1
+a slice is é€ 1
+a slice that cuts a character is 0
+exit code: 0

@@ -1,0 +1,21 @@
+7 mod 3, -7 mod 3, 7 mod -3 and -7 mod -3, 1 -1 1 -1: 1n -1n 1n -1n
+6 mod 3, 5 mod -1 and the smallest Int mod -1, 0 0 0: 0n 0n 0n
+The I32 -7 mod 3 and the smallest I32 mod -1, -1 0: -1n 0n
+The I64 -9 mod 4 and the smallest I64 mod -1, -1 0: -1n 0n
+The largest U32 mod 10, 5: 5n
+The largest U64 mod 10, 5: 5n
+The constant -7 mod 2, -1: -1n
+10 + 7 mod 4 and 7 mod 4 * 3, 13 9: 13n 9n
+The same as the % of JavaScript from -20 to 20: true
+1 mod 0 stops the program: true
+7 rem 3, -7 rem 3, 7 rem -3 and -7 rem -3, 1 2 -2 -1: 1n 2n -2n -1n
+-6 rem 3, the smallest Int rem -1 and rem 3, 0 0 1: 0n 0n 1n
+The I32 -7 rem 3, 7 rem -3 and the smallest I32 rem -1, 2 -2 0: 2n -2n 0n
+The I64 -9 rem 4, 3: 3n
+The largest U32 and U64 rem 10, 5 5: 5n 5n
+The constant -7 rem 2, 1: 1n
+The index before 0 of 5, 4: 4n
+Two remainders in one expression: 5n 5n
+The remainder rounded down from -20 to 20, as an Int and an I32: true
+1 rem 0 stops the program: true
+exit code: 0

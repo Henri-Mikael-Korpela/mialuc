@@ -1,0 +1,15 @@
+a space is 32
+a is the Byte 97
+é is the Byte 233
+芋 is the I32 33419
+the rocket is the U64 128640
+A is the U32 65
+Z is the I64 90
+a space and one is 33
+the number of a constant rune is 65
+an array of the length of a cast has 8
+a match on the space is 1
+a match on A is 2
+a match on another is 0
+casts in a procedure are 111111
+exit code: 0

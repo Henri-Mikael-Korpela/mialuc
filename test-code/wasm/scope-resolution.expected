@@ -1,0 +1,5 @@
+get_name: Bob
+NAME: Bob
+get_current_counter: 1n
+get_current_counter: 2n
+exit code: 0

@@ -1,0 +1,33 @@
+A is 1
+A not= B is 1
+the new line is 1
+the tab is 1
+the carriage return is 1
+the backslash is 1
+the single quote is 1
+the zero is 1
+the last of the range is 1
+a hexadecimal escape is 1
+a unicode escape is 1
+the rune first is 1
+the rune first, not= is 0
+a new line is not a tab 0
+a new line not= a tab 1
+zero is not a new line 0
+a rune above the byte is not it 0
+200 is not a new line 0
+200 not= a new line 1
+a constant is 1
+a parameter is 1
+a parameter that is not is 0
+line ends are 2
+condition is 1
+a rune is a Byte parameter 1
+a rune that is not it 0
+an escape sequence is a Byte parameter 1
+a constant rune is a Byte parameter 1
+the last of the range is a Byte parameter 1
+the first of a polymorphic search is at 1
+a rune that is not there is at -1
+constants are 1
+exit code: 0

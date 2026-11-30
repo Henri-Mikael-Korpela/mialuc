@@ -1,0 +1,7 @@
+Members of Color, Weekday and of Color in a variable, 3, 5 and 3: 3n 5n 3n
+The number of the member at index 2 and the name of the one at 1, 2n and GREEN: 2n GREEN
+Numbers of Color and of Weekday added, 0 + 1 + 2 and 0 + 1 + 2 + 3 + 4: 3n 10n
+The name of the last Weekday member: FRIDAY
+Names of the enums: Color Weekday
+Index 3 of three members: RuntimeError: unreachable
+exit code: 0

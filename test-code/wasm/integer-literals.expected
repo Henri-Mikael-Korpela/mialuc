@@ -1,0 +1,23 @@
+Binary 0b100, 4: 4n
+Decimal 42, 42: 42n
+Hexadecimal 0xFF, 255: 255n
+Hexadecimal 0xcafe, 51966: 51966n
+Binary 0b1111_0000, 240: 240n
+Decimal 1_000_001, 1000001: 1000001n
+Hexadecimal 0xFF_FF, 65535: 65535n
+Irregular separators 1_2_3_4, 1234: 1234n
+Largest Int in decimal and hexadecimal, 9223372036854775807 twice: 9223372036854775807n 9223372036854775807n
+0, 0b0 and 0x0 are equal, 1: 1
+0b1010 + 10 + 0xA, 30: 30n
+0b1111_1111, 255 and 0xFF are equal, 1: 1
+Byte from 0xFF, 255: 255n
+Sum of [0x3]Int { 0x1, 0b10, 3 }, 6: 6n
+Lowest four bits of 0x1234 and 255, 4 and 15: 4n 15n
+-0x10, -16: -16n
+-112, -112: -112n
+-0b101, -5: -5n
+-9_223_372_036_854_775_807, -9223372036854775807: -9223372036854775807n
+Signed literals in expressions, -5 + -12 + -3 + -6, -26: -26n
+n -5 + n-1 for 10, 14: 14n
+-5 < -2 and -112 < 0 and -1 == 0 - 1, 1: 1
+exit code: 0

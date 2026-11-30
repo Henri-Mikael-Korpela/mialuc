@@ -1,0 +1,17 @@
+Addition: 9n
+Addition assignment: 9n
+Subtraction: 4n
+Subtraction assignment: 5n
+Multiplication: 42n
+Multiplication assignment: 42n
+Division: 5n
+Division assignment: 5n
+Precedence: 14n
+Precedence of division: 17n
+Grouping: 20n
+Grouping from the right: 7n
+Grouping of division: 20n
+Nested grouping, for 7 and 3: 74n
+Grouping that changes nothing: 14n
+Grouping in a constant: 10n
+exit code: 0

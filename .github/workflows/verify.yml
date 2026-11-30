@@ -1,0 +1,33 @@
+# Every push of a branch, and every pull request, builds the compiler and mialudoc and runs every
+# check of the project: the programs in test-code are built and run, and what they do is compared
+# with their `.expected` files, the errors of the compiler are compared with theirs, and the grammar
+# is checked against the programs. The same checks run on a developer's machine with
+# `python scripts/verify.py`, see docs/tooling.md. Tags are left to release.yml.
+
+name: verify
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+jobs:
+  verify:
+    # The x64-win32 programs run on Windows.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # The build has no type, so the assertions of the compiler are on while the programs are
+      # built. It also compiles the sources the way that a release does, see CMakeLists.txt.
+      - name: Build
+        run: |
+          cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_C_COMPILER=gcc
+          cmake --build build
+
+      - name: Check
+        run: python scripts/verify.py

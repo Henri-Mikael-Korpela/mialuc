@@ -1,0 +1,6 @@
+Hello from a constant!
+A string literal is a C_Str where one is wanted.
+1 MiB is 1048576 bytes
+3 MiB is 3145728 bytes
+Half a KiB is 512 bytes
+exit code: 42
