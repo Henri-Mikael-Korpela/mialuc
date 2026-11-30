@@ -137,6 +137,14 @@ typedef struct {
     Array_Slice specialize_entries;
 } Buffers;
 
+// The two trees that `dump-types` looks structs up in, the program as it is written and the one
+// that the targets build, each with the table of its definitions, while it prints, see
+// `main_struct_of_name`.
+static struct {
+    Ast_Node const *nodes;
+    Name_Table definitions;
+} main_trees[2];
+
 static Array_Slice  main_buffer_make                       (size_t length,
                                                             size_t element_size_bytes);
 static bool         main_buffer_is_missing                 (Array_Slice buffer);
@@ -164,10 +172,8 @@ static Ast_Node_Index main_struct_field                (Ast_Node const *nodes,
                                                             Ast_Node_Index struct_definition,
                                                             Str name);
 static void         main_struct_literal_rows_print         (Str source, Ast_Node const *nodes,
-                                                            size_t node_count,
                                                             Ast_Node_Index literal);
-static Ast_Node_Index main_struct_of_name              (Ast_Node const *nodes, size_t node_count,
-                                                            Str name);
+static Ast_Node_Index main_struct_of_name              (Ast_Node const *nodes, Str name);
 static bool        main_constant_value_write              (Ast_Node const *nodes,
                                                             Semantic_Binding const *bindings,
                                                             Constant_Value const *constants,
@@ -203,7 +209,7 @@ static bool         main_constant_type_is_untyped          (Constant_Type type);
 static Ast_Node_Index main_enum_of_access              (Ast_Node const *nodes,
                                                             Semantic_Binding const *bindings,
                                                             Ast_Node_Index access);
-static Ast_Node_Index main_enum_of_member              (Ast_Node const *nodes, size_t node_count,
+static Ast_Node_Index main_enum_of_member              (Ast_Node const *nodes,
                                                             Ast_Node_Index member);
 static Ast_Node_Index main_enum_of_member_name         (Ast_Node const *nodes, size_t node_count,
                                                             Str name);
@@ -827,7 +833,9 @@ static void main_outline_row_print(Str source, int depth, char const *kind, Str 
     if (name.bytes < source.bytes || name.bytes >= source.bytes + source.length) {
         return;
     }
-    Str_Position position = str_position_at(source, (size_t)(name.bytes - source.bytes));
+    // The rows are about definitions that are further on in the source one after the other.
+    static Str_Cursor cursor = {.offset = 0, .line = 1};
+    Str_Position position = str_position_move(source, &cursor, (size_t)(name.bytes - source.bytes));
     printf("%d\t%s\t%zu\t%zu\t%zu\t%.*s\n", depth, kind, position.line, position.column,
            name.length, (int)name.length, (char const *)name.bytes);
 }
@@ -903,6 +911,7 @@ static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_r
 
     Ast_Node const *nodes = parse_result.nodes.elements;
     Ast_Node_Index definition = nodes[parse_result.root].first_child;
+    Str_Cursor cursor = {.offset = 0, .line = 1};
     // Every definition is a distinct node, so there cannot be more than there are nodes.
     for (size_t i = 0; i < parse_result.nodes.length && definition != AST_NODE_INDEX_NONE; i += 1) {
         Ast_Node const *node = &nodes[definition];
@@ -922,7 +931,7 @@ static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_r
             continue;
         }
         Str name = node->payload.constant_definition.name;
-        Str_Position position = str_position_at(source, node->source_offset);
+        Str_Position position = str_position_move(source, &cursor, node->source_offset);
         printf("%zu\t%.*s\t%zu\t%d\n", position.line, (int)name.length, name.bytes, size_bytes,
                (int)X64_STRUCT_ALIGNMENT_BYTES);
     }
@@ -949,23 +958,18 @@ static bool main_node_type_is_type(Ast_Node_Type node_type) {
 /**
  * Returns the constant definition of the enum that has the member `member`, an
  * `AST_NODE_TYPE_ENUM_MEMBER`, or `AST_NODE_INDEX_NONE`. An enum is always the value of a constant
- * of the module, so the search goes over the definitions.
+ * of the module, whose nodes come after it, so it is the first constant definition before the
+ * member.
  */
-static Ast_Node_Index main_enum_of_member(Ast_Node const *nodes, size_t node_count,
-                                          Ast_Node_Index member) {
-    assert(member < node_count);
-
-    for (Ast_Node_Index index = 0; index < node_count; index += 1) {
-        if (nodes[index].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
-            nodes[nodes[index].first_child].node_type != AST_NODE_TYPE_ENUM_TYPE) {
+static Ast_Node_Index main_enum_of_member(Ast_Node const *nodes, Ast_Node_Index member) {
+    for (Ast_Node_Index index = member; index > 0; index -= 1) {
+        if (nodes[index - 1].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION) {
             continue;
         }
-        for (Ast_Node_Index child = nodes[nodes[index].first_child].first_child;
-             child != AST_NODE_INDEX_NONE; child = nodes[child].next_sibling) {
-            if (child == member) {
-                return index;
-            }
+        if (nodes[nodes[index - 1].first_child].node_type != AST_NODE_TYPE_ENUM_TYPE) {
+            return AST_NODE_INDEX_NONE;
         }
+        return index - 1;
     }
     return AST_NODE_INDEX_NONE;
 }
@@ -1484,18 +1488,22 @@ static bool main_array_literal_type_write(Ast_Node const *nodes, Ast_Node_Index 
 }
 
 /**
- * Returns the constant definition of the struct called `name`, or `AST_NODE_INDEX_NONE`. A struct
- * is always the value of a constant of the module, so the search goes over the definitions.
+ * Returns the constant definition of the struct called `name` of the tree `nodes`, or
+ * `AST_NODE_INDEX_NONE`. A struct is always the value of a constant of the module, so it is found
+ * in the table of the definitions of the tree, which is one of `main_trees`.
  */
-static Ast_Node_Index main_struct_of_name(Ast_Node const *nodes, size_t node_count, Str name) {
-    for (Ast_Node_Index index = 0; index < node_count; index += 1) {
-        if (nodes[index].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            nodes[nodes[index].first_child].node_type == AST_NODE_TYPE_STRUCT_TYPE &&
-            str_equals(nodes[index].payload.constant_definition.name, name)) {
-            return index;
-        }
+static Ast_Node_Index main_struct_of_name(Ast_Node const *nodes, Str name) {
+    Name_Table definitions = main_trees[0].definitions;
+    if (nodes != main_trees[0].nodes) {
+        assert(nodes == main_trees[1].nodes);
+        definitions = main_trees[1].definitions;
     }
-    return AST_NODE_INDEX_NONE;
+    Name_Table_Entry const *entry = name_table_find(definitions, name);
+    if (entry == NULL || nodes[entry->value].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
+        nodes[nodes[entry->value].first_child].node_type != AST_NODE_TYPE_STRUCT_TYPE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    return entry->value;
 }
 
 /**
@@ -1604,8 +1612,8 @@ static bool main_expression_type_write(Ast_Node const *nodes, Semantic_Binding c
             return main_text_write(text, text_size_bytes, str_make(close + 1, strlen(close + 1)));
         }
         char const *struct_name = base[0] == '^' ? base + 1 : base;
-        Ast_Node_Index struct_definition = main_struct_of_name(
-            nodes, node_count, str_make(struct_name, strlen(struct_name)));
+        Ast_Node_Index struct_definition =
+            main_struct_of_name(nodes, str_make(struct_name, strlen(struct_name)));
         if (struct_definition == AST_NODE_INDEX_NONE) {
             return false;
         }
@@ -2008,7 +2016,9 @@ static void main_type_row_print(Str source, Str name, char const *text, char con
         return;
     }
     size_t name_offset = (size_t)(name.bytes - source.bytes);
-    Str_Position position = str_position_at(source, name_offset);
+    // The rows are about names that are close to each other, mostly further on in the source.
+    static Str_Cursor cursor = {.offset = 0, .line = 1};
+    Str_Position position = str_position_move(source, &cursor, name_offset);
     printf("%zu\t%zu\t%zu\t%.*s\t%s", position.line, position.column, name.length,
            (int)name.length, (char const *)name.bytes, text);
     bool has_polymorphic = polymorphic[0] != '\0';
@@ -2080,13 +2090,13 @@ static void main_iterator_note_write(Ast_Node const *nodes, Semantic_Binding con
  * each with the type of the field in the struct that the literal names. A literal without a name,
  * and a field that the struct does not have, print nothing.
  */
-static void main_struct_literal_rows_print(Str source, Ast_Node const *nodes, size_t node_count,
+static void main_struct_literal_rows_print(Str source, Ast_Node const *nodes,
                                            Ast_Node_Index literal) {
     Str struct_name = nodes[literal].payload.struct_literal.name;
     if (struct_name.bytes == NULL) {
         return;
     }
-    Ast_Node_Index struct_definition = main_struct_of_name(nodes, node_count, struct_name);
+    Ast_Node_Index struct_definition = main_struct_of_name(nodes, struct_name);
     if (struct_definition == AST_NODE_INDEX_NONE) {
         return;
     }
@@ -2179,6 +2189,10 @@ static void main_run_command_print_types(Str source, Parse_Result parse_result,
     Semantic_Binding const *copy_bindings = specialized_semantic.bindings.elements;
     Constant_Value const *copy_constants = specialized_semantic.constants.elements;
     size_t copy_count = specialized.nodes.length;
+    main_trees[0].nodes = nodes;
+    main_trees[0].definitions = semantic_result.definitions;
+    main_trees[1].nodes = copy_nodes;
+    main_trees[1].definitions = specialized_semantic.definitions;
 
     // Where each node of the program as it is written is in the program that the targets build.
     Ast_Node_Index *copy_of = copies.elements;
@@ -2246,7 +2260,7 @@ static void main_run_command_print_types(Str source, Parse_Result parse_result,
             // The type of a member is its enum. It has no definition to take it from, so the
             // enum is the one that is the target.
             name = node->payload.enum_member.name;
-            enum_definition = main_enum_of_member(nodes, parse_result.nodes.length, index);
+            enum_definition = main_enum_of_member(nodes, index);
             break;
         case AST_NODE_TYPE_ENUM_LITERAL:
             name = node->payload.enum_literal.name;
@@ -2271,9 +2285,9 @@ static void main_run_command_print_types(Str source, Parse_Result parse_result,
             // polymorphic struct with its types is a specialization, which only the program that
             // the targets build has.
             if (copy_of[index] != AST_NODE_INDEX_NONE) {
-                main_struct_literal_rows_print(source, copy_nodes, copy_count, copy_of[index]);
+                main_struct_literal_rows_print(source, copy_nodes, copy_of[index]);
             } else {
-                main_struct_literal_rows_print(source, nodes, parse_result.nodes.length, index);
+                main_struct_literal_rows_print(source, nodes, index);
             }
             continue;
         default:

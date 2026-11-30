@@ -56,4 +56,21 @@ typedef struct {
  */
 Str_Position str_position_at(Str source, size_t offset);
 
+/**
+ * The place that was found last in a text, from which the next one is found, see
+ * `str_position_move`. A cursor that is all zeros but for `line`, which is 1, is at the start of
+ * any text.
+ */
+typedef struct {
+    size_t offset;
+    size_t line;
+} Str_Cursor;
+
+/**
+ * Returns what `str_position_at` returns, and moves `cursor` to `offset`. Only the bytes between
+ * the two places and the ones before `offset` on its line are looked at, so places that are close
+ * to each other are found in a time that does not grow with the text.
+ */
+Str_Position str_position_move(Str source, Str_Cursor *cursor, size_t offset);
+
 #endif // MIALU_H_STR
