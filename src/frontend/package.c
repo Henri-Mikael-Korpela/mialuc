@@ -341,24 +341,27 @@ static Package_Result package_import(Packages *packages, Str import_text, size_t
         return result;
     }
 
-    Token *tokens = malloc(token_count_max * sizeof(Token));
-    Token *code_tokens = malloc(token_count_max * sizeof(Token));
-    if (tokens == NULL || code_tokens == NULL) {
-        free(tokens);
-        free(code_tokens);
-        result.status = PACKAGE_STATUS_OUT_OF_MEMORY;
-        return result;
+    // The tokens of a file that is imported are held while the files that it imports are loaded,
+    // so there is room for as many as the file can have, and not for as many as any file can: a
+    // token is at least one byte, except for the indentation of a line, which has a token after it,
+    // and the end of the file.
+    size_t file_token_count_max = 2 * file->source.length + 2;
+    if (file_token_count_max > token_count_max) {
+        file_token_count_max = token_count_max;
     }
+    Token *tokens = malloc(file_token_count_max * sizeof(Token));
+    Token *code_tokens = malloc(file_token_count_max * sizeof(Token));
     // The text of the strings that have escape sequences, which the tokens view, so it stays with
     // the file. It is as long as the source, which is as long as the text can be.
     file->text = malloc(file->source.length + 1);
-    if (file->text == NULL) {
+    if (tokens == NULL || code_tokens == NULL || file->text == NULL) {
         free(tokens);
         free(code_tokens);
         result.status = PACKAGE_STATUS_OUT_OF_MEMORY;
         return result;
     }
-    Tokenize_Result tokenized = tokenize(file->source, array_slice_make(tokens, token_count_max),
+    Tokenize_Result tokenized = tokenize(file->source,
+                                         array_slice_make(tokens, file_token_count_max),
                                          array_slice_make(file->text, file->source.length + 1));
     if (tokenized.status != TOKENIZE_STATUS_OK) {
         free(packages->error_tokens);
@@ -370,8 +373,8 @@ static Package_Result package_import(Packages *packages, Str import_text, size_t
         result.tokenize_result = tokenized;
         return result;
     }
-    Array_Slice code = tokens_without_comments(tokenized.tokens,
-                                               array_slice_make(code_tokens, token_count_max));
+    Array_Slice code = tokens_without_comments(
+        tokenized.tokens, array_slice_make(code_tokens, file_token_count_max));
 
     // The files that this one imports come first, and with them the names of the packages that this
     // one writes with a dot, which are its own too.
@@ -493,13 +496,23 @@ static bool package_file_read(char const *path, size_t size_bytes_max, Str *sour
     if (file == NULL) {
         return false;
     }
-    char *bytes = malloc(size_bytes_max + 1);
+    // The memory is as large as the file, which is found at its end.
+    long size = -1;
+    if (fseek(file, 0, SEEK_END) == 0) {
+        size = ftell(file);
+    }
+    if (size < 0 || (unsigned long)size > size_bytes_max || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        return false;
+    }
+    // One byte more is asked for, so that a file that has grown since is found.
+    char *bytes = malloc((size_t)size + 1);
     if (bytes == NULL) {
         fclose(file);
         return false;
     }
-    size_t length = fread(bytes, 1, size_bytes_max + 1, file);
-    bool is_failed = ferror(file) != 0 || length > size_bytes_max;
+    size_t length = fread(bytes, 1, (size_t)size + 1, file);
+    bool is_failed = ferror(file) != 0 || length > (size_t)size;
     fclose(file);
     if (is_failed) {
         free(bytes);
