@@ -653,6 +653,7 @@ typedef struct {
  * `WASM_BUILD_STATUS_OK`.
  */
 Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
-                             Name_Table definitions, Ast_Node_Index root, Array_Slice output_buffer);
+                             Name_Table definitions, Ast_Node_Index root, Array_Slice node_buffer,
+                             Array_Slice output_buffer);
 
 #endif // MIALU_H_BUILD_TARGET_WASM

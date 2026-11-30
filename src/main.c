@@ -16,6 +16,7 @@
 #include <mialu/constant.h>
 #include <mialu/limits.h>
 #include <mialu/name_table.h>
+#include <mialu/node-table.h>
 #include <mialu/package.h>
 #include <mialu/parser.h>
 #include <mialu/process.h>
@@ -123,6 +124,8 @@ typedef struct {
     Array_Slice symbols;
     // What the x64 target knows about each constant of the program while it builds it.
     Array_Slice x64_constants;
+    // What a target works out about each node of the tree that it builds, see `Node_Table`.
+    Array_Slice node_entries;
     // The places of the code that the debug information of the x64 target is about, and the
     // absolute path of the source file that it names.
     Array_Slice debug_rows;
@@ -295,6 +298,11 @@ int main(int argc, char *argv[]) {
     if (command.mode == COMMAND_MODE_DUMP_ASM) {
         labels_size_bytes = OUTPUT_SIZE_BYTES_MAX;
     }
+    // Only a command that builds for a target works out anything about the nodes.
+    size_t node_entry_count = 0;
+    if (command.target != COMMAND_TARGET_NONE) {
+        node_entry_count = NODE_COUNT_MAX;
+    }
     // The most rows that the build notes for each node.
     size_t debug_row_count = 0;
     if (command.is_debug) {
@@ -336,6 +344,7 @@ int main(int argc, char *argv[]) {
         .x64_constants = array_slice_make(malloc(X64_CONSTANT_COUNT_MAX * sizeof(X64_Constant)),
                                           X64_CONSTANT_COUNT_MAX),
         .debug_rows = main_buffer_make(debug_row_count, sizeof(X64_Debug_Row)),
+        .node_entries = main_buffer_make(node_entry_count, sizeof(Node_Entry)),
         .source_path = array_slice_make(malloc(SOURCE_PATH_SIZE_BYTES_MAX * sizeof(char)),
                                         SOURCE_PATH_SIZE_BYTES_MAX),
         // The trees of the specialization have as many nodes as the one that is parsed, and the
@@ -400,6 +409,7 @@ int main(int argc, char *argv[]) {
         buffers.layouts.elements == NULL || buffers.symbols.elements == NULL ||
         buffers.x64_constants.elements == NULL ||
         main_buffer_is_missing(buffers.debug_rows) ||
+        main_buffer_is_missing(buffers.node_entries) ||
         buffers.source_path.elements == NULL) {
         report_general(&command.reporter, ERROR_CODE_OUT_OF_MEMORY, NULL, 0);
     } else {
@@ -422,6 +432,7 @@ int main(int argc, char *argv[]) {
     free(buffers.specialize.spare_nodes.elements);
     free(buffers.specialize.nodes.elements);
     free(buffers.source_path.elements);
+    free(buffers.node_entries.elements);
     free(buffers.debug_rows.elements);
     free(buffers.x64_constants.elements);
     free(buffers.symbols.elements);
@@ -2440,7 +2451,8 @@ static int32_t main_run_command_build(Command command, Buffers const *buffers, S
     char const *path = command.source_path;
     Wasm_Build_Result build_result =
         wasm_build(parse_result.nodes, semantic_result.bindings, semantic_result.constants,
-                   semantic_result.definitions, parse_result.root, buffers->output);
+                   semantic_result.definitions, parse_result.root, buffers->node_entries,
+                   buffers->output);
     if (build_result.status != WASM_BUILD_STATUS_OK) {
         report_wasm_error(&command.reporter, path, source, build_result);
         return 1;
@@ -2509,7 +2521,7 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
     X64_Build_Result build_result =
         x64_build(parse_result.nodes, semantic_result.bindings, semantic_result.constants,
                   semantic_result.definitions, parse_result.root, buffers->layouts, buffers->output, buffers->symbols,
-                  buffers->x64_constants, build_debug);
+                  buffers->x64_constants, buffers->node_entries, build_debug);
     if (build_result.status != X64_BUILD_STATUS_OK) {
         report_x64_error(&command.reporter, path, source, build_result);
         return 1;

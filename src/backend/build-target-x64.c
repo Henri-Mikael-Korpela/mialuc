@@ -7,6 +7,7 @@
 
 #include <mialu/build-target-x64.h>
 #include <mialu/constant.h>
+#include <mialu/node-table.h>
 #include <mialu/semantic.h>
 
 // The layout of the file follows the PE format, see
@@ -635,6 +636,9 @@ typedef struct {
     // the source text.
     Str library_stems[X64_LIBRARY_COUNT_MAX];
     size_t library_count;
+    // The parents, the signatures and the places of the strings, which is NULL when only the
+    // sizes of the structs are worked out.
+    Node_Table *table;
     // What the build knows about the constants, which are `constant_count` of the
     // `X64_CONSTANT_COUNT_MAX` that the caller has room for.
     X64_Constant *constants;
@@ -900,6 +904,9 @@ static void         x64_sequence_length_load     (X64_Builder *builder, X64_Type
                                                   byte register_number, int32_t place);
 static Ast_Node_Index x64_signature_canonical    (X64_Builder const *builder,
                                                   Ast_Node_Index signature);
+static bool         x64_signature_equals         (X64_Builder const *builder,
+                                                  Ast_Node_Index first,
+                                                  Ast_Node_Index second);
 static bool         x64_signatures_check         (X64_Builder *builder);
 static void         x64_i32_wrap_write           (X64_Builder *builder, bool is_division);
 static void         x64_utf8_skip_write          (X64_Builder *builder);
@@ -1229,7 +1236,8 @@ STATIC_ASSERT(sizeof(X64_MEMORY_IMPORT_NAMES) / sizeof(X64_MEMORY_IMPORT_NAMES[0
 X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
                            Name_Table definitions, Ast_Node_Index root, Array_Slice layout_buffer,
                            Array_Slice output_buffer, Array_Slice symbol_buffer,
-                           Array_Slice constant_buffer, X64_Debug const *debug) {
+                           Array_Slice constant_buffer, Array_Slice node_buffer,
+                           X64_Debug const *debug) {
     assert(nodes.elements != NULL);
     assert(bindings.elements != NULL);
     assert(constants.elements != NULL);
@@ -1281,7 +1289,9 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
         };
     }
 
+    Node_Table table = node_table_make(node_buffer, nodes);
     X64_Builder builder = {
+        .table = &table,
         .writer =
             {
                 .bytes = output_buffer.elements,
@@ -1837,6 +1847,16 @@ static size_t x64_type_names_offset(X64_Builder const *builder, Ast_Node_Index b
  * Returns false after it recorded an error.
  */
 static bool x64_data_layout(X64_Builder *builder) {
+    // Each string literal is after the ones of the nodes before it, with a zero that ends it. A
+    // place that does not fit in 32 bits is of a program that is far too large for the output.
+    size_t strings_size_bytes = 0;
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        if (builder->nodes[node].node_type == AST_NODE_TYPE_STRING_LITERAL) {
+            builder->table->entries[node].number = (uint32_t)strings_size_bytes;
+            strings_size_bytes += builder->nodes[node].payload.string_literal.text.length + 1;
+        }
+    }
+
     size_t size_bytes = X64_TEMPORARY_USED_SIZE_BYTES + X64_TEMPORARY_STORAGE_SIZE_BYTES;
     for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
         if (builder->nodes[node].node_type != AST_NODE_TYPE_TYPE_INFO_OF) {
@@ -8061,20 +8081,11 @@ static Ast_Node_Index x64_union_enum(X64_Builder const *builder, Ast_Node_Index 
 
 /**
  * Returns the node whose child `child` is, or `AST_NODE_INDEX_NONE` for the root. The tree has no
- * links to the parents, so they are looked for, which only the checks of unions need.
+ * links to the parents, which the table of the nodes has.
  */
 static Ast_Node_Index x64_parent_find(X64_Builder const *builder, Ast_Node_Index child) {
-    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
-        Ast_Node_Index sibling = builder->nodes[node].first_child;
-        // Every child is a distinct node, so there cannot be more than there are nodes.
-        for (size_t i = 0; i < builder->node_count && sibling != AST_NODE_INDEX_NONE; i += 1) {
-            if (sibling == child) {
-                return node;
-            }
-            sibling = builder->nodes[sibling].next_sibling;
-        }
-    }
-    return AST_NODE_INDEX_NONE;
+    assert(builder->table != NULL);
+    return builder->table->entries[child].parent;
 }
 
 /**
@@ -8863,24 +8874,51 @@ static bool x64_type_nodes_equal(X64_Builder const *builder, Ast_Node_Index firs
  */
 static Ast_Node_Index x64_signature_canonical(X64_Builder const *builder,
                                               Ast_Node_Index signature) {
-    size_t parameter_count = x64_parameter_count(builder, signature);
-    for (Ast_Node_Index node = 0; node < signature; node += 1) {
+    // Only the sizes of the structs are worked out, which are the same for every signature.
+    Node_Table *table = builder->table;
+    if (table == NULL) {
+        return signature;
+    }
+    // The signatures are added in the order of the nodes, up to this one, as the canonical one of
+    // the same ones is the first.
+    for (Ast_Node_Index node = table->signature_cursor; node <= signature; node += 1) {
+        table->signature_cursor = node + 1;
         Ast_Node_Type node_type = builder->nodes[node].node_type;
-        if ((node_type != AST_NODE_TYPE_PROCEDURE && node_type != AST_NODE_TYPE_PROCEDURE_TYPE) ||
-            x64_parameter_count(builder, node) != parameter_count ||
-            not x64_returns_equal(builder, node, signature)) {
+        if (node_type != AST_NODE_TYPE_PROCEDURE && node_type != AST_NODE_TYPE_PROCEDURE_TYPE) {
             continue;
         }
-        bool is_equal = true;
-        for (size_t i = 0; i < parameter_count && is_equal; i += 1) {
-            is_equal = x64_type_nodes_equal(builder, x64_parameter_type_node(builder, node, i),
-                                            x64_parameter_type_node(builder, signature, i));
+        Ast_Node_Index canonical = node;
+        Ast_Node_Index candidate = node_table_signature_first(table, builder->nodes, node);
+        // Every signature is a distinct node, so there cannot be more than there are nodes.
+        for (size_t i = 0; i < builder->node_count && candidate != AST_NODE_INDEX_NONE; i += 1) {
+            if (x64_signature_equals(builder, candidate, node)) {
+                canonical = candidate;
+                break;
+            }
+            candidate = table->entries[candidate].next;
         }
-        if (is_equal) {
-            return node;
-        }
+        node_table_signature_add(table, builder->nodes, node, canonical);
     }
-    return signature;
+    return table->entries[signature].canonical;
+}
+
+/**
+ * Returns whether the signatures `first` and `second` have the same types of parameters, in the
+ * same order, and the same return types.
+ */
+static bool x64_signature_equals(X64_Builder const *builder, Ast_Node_Index first,
+                                 Ast_Node_Index second) {
+    size_t parameter_count = x64_parameter_count(builder, second);
+    if (x64_parameter_count(builder, first) != parameter_count ||
+        not x64_returns_equal(builder, first, second)) {
+        return false;
+    }
+    bool is_equal = true;
+    for (size_t i = 0; i < parameter_count && is_equal; i += 1) {
+        is_equal = x64_type_nodes_equal(builder, x64_parameter_type_node(builder, first, i),
+                                        x64_parameter_type_node(builder, second, i));
+    }
+    return is_equal;
 }
 
 /**
@@ -11051,18 +11089,13 @@ static X64_Debug_Cursor x64_debug_cursor_move(Str source, X64_Debug_Cursor curso
 
 /**
  * Returns where the bytes of the string literal `literal` are in `.rdata`, counted from the start
- * of the strings, which are in the order of the nodes, see `x64_rdata_write`.
+ * of the strings, which are in the order of the nodes, see `x64_data_layout`.
  */
 static size_t x64_string_offset(X64_Builder const *builder, Ast_Node_Index literal) {
     assert(builder->nodes[literal].node_type == AST_NODE_TYPE_STRING_LITERAL);
+    assert(builder->table != NULL);
 
-    size_t offset = 0;
-    for (Ast_Node_Index node = 0; node < literal; node += 1) {
-        if (builder->nodes[node].node_type == AST_NODE_TYPE_STRING_LITERAL) {
-            offset += builder->nodes[node].payload.string_literal.text.length + 1;
-        }
-    }
-    return offset;
+    return builder->table->entries[literal].number;
 }
 
 /**

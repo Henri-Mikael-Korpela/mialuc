@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <mialu/build-target-wasm.h>
+#include <mialu/node-table.h>
 #include <mialu/common_types.h>
 #include <mialu/constant.h>
 #include <mialu/semantic.h>
@@ -311,6 +312,13 @@ typedef struct {
     Ast_Node const *nodes;
     // The definitions of the module by their names, which the analysis made.
     Name_Table definitions;
+    // The parents, the signatures and the numbers of the nodes: the place of a string in the data,
+    // the index of a function, the first slot of a global variable and the place of a procedure
+    // type among the types of pointers to procedures.
+    Node_Table *table;
+    // How many slots the global variables of the program take, which is set once their types are
+    // checked.
+    size_t global_slot_count;
     Semantic_Binding const *bindings;
     // What is known about each node when the program is compiled, see `constant_evaluate`. A node
     // whose entry is `CONSTANT_STATUS_OK` is written as the instruction that pushes its value.
@@ -834,6 +842,10 @@ static size_t          wasm_type_group_count                  (Wasm_Builder cons
                                                                Wasm_Type type);
 static void            wasm_write_type_groups                 (Wasm_Builder *builder,
                                                                Wasm_Type type);
+static void            wasm_functions_number                  (Wasm_Builder *builder);
+static void            wasm_globals_number                    (Wasm_Builder *builder);
+static void            wasm_signatures_add                    (Wasm_Builder const *builder,
+                                                               size_t end);
 static Ast_Node_Index  wasm_type_value_find                   (Wasm_Builder const *builder, Str name,
                                                                Ast_Node_Type value_type);
 static Ast_Node_Index  wasm_struct_find                       (Wasm_Builder const *builder,
@@ -1016,7 +1028,8 @@ static bool            wasm_value_is_accepted                 (Wasm_Builder cons
 static size_t          wasm_frame_round_up                    (size_t bytes);
 
 Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
-                             Name_Table definitions, Ast_Node_Index root, Array_Slice output_buffer) {
+                             Name_Table definitions, Ast_Node_Index root, Array_Slice node_buffer,
+                             Array_Slice output_buffer) {
     assert(nodes.elements != NULL);
     assert(bindings.elements != NULL);
     assert(constants.elements != NULL);
@@ -1030,7 +1043,10 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     Semantic_Binding const *binding_elements = bindings.elements;
     assert(node_elements[root].node_type == AST_NODE_TYPE_MODULE);
 
+    Node_Table table = node_table_make(node_buffer, nodes);
     Wasm_Builder builder = {
+        .table = &table,
+        .global_slot_count = 0,
         .writer =
             {
                 .bytes = output_buffer.elements,
@@ -1069,6 +1085,7 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     builder.foreign_count = wasm_function_count(&builder, root, true);
     size_t definition_count = wasm_function_count(&builder, root, false);
     builder.definition_count = definition_count;
+    wasm_functions_number(&builder);
     wasm_write_bytes(&builder.writer, WASM_MODULE_HEADER, sizeof(WASM_MODULE_HEADER));
 
     // The types are checked first, so that the sections below can rely on every type being known.
@@ -1090,6 +1107,9 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     }
     if (is_ok) {
         is_ok = wasm_check_globals(&builder);
+    }
+    if (is_ok) {
+        wasm_globals_number(&builder);
     }
 
     // The sections must come in this order, and each function refers to its type and to its body
@@ -1231,6 +1251,9 @@ static bool wasm_data_measure(Wasm_Builder *builder) {
         }
         if (builder->nodes[i].node_type == AST_NODE_TYPE_STRING_LITERAL) {
             has_literal = true;
+            // The literals are in the data in the order of the nodes, so this one is after the
+            // ones before it. An address that does not fit in 32 bits is rejected below.
+            builder->table->entries[i].number = (uint32_t)size_bytes;
             // Each literal is shorter than 4 GiB and there are fewer than 4 Gi of them, so the
             // sum fits in 64 bits.
             size_bytes += wasm_string_size_bytes(&builder->nodes[i]);
@@ -1476,22 +1499,27 @@ static size_t wasm_function_index(Wasm_Builder const *builder, Ast_Node_Index de
     assert(definition < builder->node_count);
     assert(builder->nodes[definition].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION);
 
-    bool is_foreign = wasm_constant_is_foreign(builder, definition);
-    size_t index = 0;
-    Ast_Node_Index first = builder->nodes[builder->module].first_child;
-    Ast_Node_Index current = wasm_function_find(builder, first, is_foreign);
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && current != definition; i += 1) {
-        assert(current != AST_NODE_INDEX_NONE);
-        index += 1;
-        current = wasm_function_find(builder, builder->nodes[current].next_sibling, is_foreign);
-    }
+    return builder->table->entries[definition].number;
+}
 
-    assert(current == definition);
-    if (is_foreign) {
-        return index;
+/**
+ * Gives every constant that is a function its index, see `wasm_function_index`.
+ */
+static void wasm_functions_number(Wasm_Builder *builder) {
+    size_t foreign_index = 0;
+    size_t defined_index = builder->foreign_count;
+    Ast_Node_Index current =
+        wasm_constant_find(builder, builder->nodes[builder->module].first_child);
+    // Every definition is a distinct node, so there cannot be more than there are nodes.
+    for (size_t i = 0; i < builder->node_count && current != AST_NODE_INDEX_NONE; i += 1) {
+        size_t *index = &defined_index;
+        if (wasm_constant_is_foreign(builder, current)) {
+            index = &foreign_index;
+        }
+        builder->table->entries[current].number = (uint32_t)*index;
+        *index += 1;
+        current = wasm_constant_find(builder, builder->nodes[current].next_sibling);
     }
-    return builder->foreign_count + index;
 }
 
 /**
@@ -1653,36 +1681,33 @@ static size_t wasm_global_slot_index(Wasm_Builder const *builder, Ast_Node_Index
     assert(global < builder->node_count);
     assert(builder->nodes[global].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION);
 
-    size_t slot_index = 0;
+    return builder->table->entries[global].number;
+}
+
+/**
+ * Gives every global variable the first of its slots, which are after the ones of the global
+ * variables above it, and counts the slots, see `wasm_global_slot_count`. The types of the global
+ * variables have been checked.
+ */
+static void wasm_globals_number(Wasm_Builder *builder) {
+    size_t slot_count = 0;
     Ast_Node_Index current = builder->nodes[builder->module].first_child;
     // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && current != global; i += 1) {
-        assert(current != AST_NODE_INDEX_NONE);
+    for (size_t i = 0; i < builder->node_count && current != AST_NODE_INDEX_NONE; i += 1) {
         if (builder->nodes[current].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
-            slot_index += wasm_type_slot_count(builder, wasm_global_type(builder, current));
+            builder->table->entries[current].number = (uint32_t)slot_count;
+            slot_count += wasm_type_slot_count(builder, wasm_global_type(builder, current));
         }
         current = builder->nodes[current].next_sibling;
     }
-
-    assert(current == global);
-    return slot_index;
+    builder->global_slot_count = slot_count;
 }
 
 /**
  * Returns the number of WebAssembly globals that all the global variables take together.
  */
 static size_t wasm_global_slot_count(Wasm_Builder const *builder) {
-    size_t slot_count = 0;
-    Ast_Node_Index current = builder->nodes[builder->module].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && current != AST_NODE_INDEX_NONE; i += 1) {
-        if (builder->nodes[current].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
-            slot_count += wasm_type_slot_count(builder, wasm_global_type(builder, current));
-        }
-        current = builder->nodes[current].next_sibling;
-    }
-
-    return slot_count;
+    return builder->global_slot_count;
 }
 
 /**
@@ -1927,14 +1952,8 @@ static void wasm_build_type_section(Wasm_Builder *builder, Ast_Node_Index module
  * `wasm_signature_canonical`.
  */
 static size_t wasm_signature_count(Wasm_Builder const *builder) {
-    size_t count = 0;
-    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
-        if (builder->nodes[node].node_type == AST_NODE_TYPE_PROCEDURE_TYPE &&
-            wasm_signature_canonical(builder, node) == node) {
-            count += 1;
-        }
-    }
-    return count;
+    wasm_signatures_add(builder, builder->node_count);
+    return builder->table->signature_type_count;
 }
 
 /**
@@ -9022,22 +9041,11 @@ static Ast_Node_Index wasm_enum_of_access(Wasm_Builder const *builder, Ast_Node_
 
 /**
  * Returns the node that has `child` as one of its children, or `AST_NODE_INDEX_NONE` when there is
- * none, which is the case for the root of the tree. The nodes do not know their parents, and this
- * is only asked for the few nodes whose meaning depends on the place they are in.
+ * none, which is the case for the root of the tree. The nodes do not know their parents, which the
+ * table of the nodes has.
  */
 static Ast_Node_Index wasm_parent_find(Wasm_Builder const *builder, Ast_Node_Index child) {
-    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
-        Ast_Node_Index sibling = builder->nodes[node].first_child;
-        // Every child is a distinct node, so there cannot be more than there are nodes.
-        for (size_t i = 0; i < builder->node_count && sibling != AST_NODE_INDEX_NONE; i += 1) {
-            if (sibling == child) {
-                return node;
-            }
-            sibling = builder->nodes[sibling].next_sibling;
-        }
-    }
-
-    return AST_NODE_INDEX_NONE;
+    return builder->table->entries[child].parent;
 }
 
 /**
@@ -10152,15 +10160,37 @@ static Ast_Node_Index wasm_signature_canonical(Wasm_Builder const *builder,
                                                Ast_Node_Index signature) {
     assert(signature < builder->node_count);
 
-    for (Ast_Node_Index candidate = 0; candidate < signature; candidate += 1) {
-        Ast_Node_Type node_type = builder->nodes[candidate].node_type;
-        if ((node_type == AST_NODE_TYPE_PROCEDURE || node_type == AST_NODE_TYPE_PROCEDURE_TYPE) &&
-            wasm_signature_equals(builder, candidate, signature)) {
-            return candidate;
-        }
-    }
+    wasm_signatures_add(builder, (size_t)signature + 1);
+    return builder->table->entries[signature].canonical;
+}
 
-    return signature;
+/**
+ * Adds the signatures of the nodes below `end` to the table of the nodes, in the order of the
+ * nodes, as the canonical one of the same signatures is the first, see
+ * `wasm_signature_canonical`.
+ */
+static void wasm_signatures_add(Wasm_Builder const *builder, size_t end) {
+    assert(end <= builder->node_count);
+
+    Node_Table *table = builder->table;
+    for (Ast_Node_Index node = table->signature_cursor; node < end; node += 1) {
+        table->signature_cursor = node + 1;
+        Ast_Node_Type node_type = builder->nodes[node].node_type;
+        if (node_type != AST_NODE_TYPE_PROCEDURE && node_type != AST_NODE_TYPE_PROCEDURE_TYPE) {
+            continue;
+        }
+        Ast_Node_Index canonical = node;
+        Ast_Node_Index candidate = node_table_signature_first(table, builder->nodes, node);
+        // Every signature is a distinct node, so there cannot be more than there are nodes.
+        for (size_t i = 0; i < builder->node_count && candidate != AST_NODE_INDEX_NONE; i += 1) {
+            if (wasm_signature_equals(builder, candidate, node)) {
+                canonical = candidate;
+                break;
+            }
+            candidate = table->entries[candidate].next;
+        }
+        node_table_signature_add(table, builder->nodes, node, canonical);
+    }
 }
 
 /**
@@ -10174,28 +10204,11 @@ static size_t wasm_signature_type_index(Wasm_Builder const *builder, Ast_Node_In
     assert(wasm_signature_canonical(builder, signature) == signature);
 
     if (builder->nodes[signature].node_type == AST_NODE_TYPE_PROCEDURE) {
-        Ast_Node_Index definition = builder->nodes[builder->module].first_child;
-        // Every definition is a distinct node, so there cannot be more than there are nodes.
-        for (size_t i = 0; i < builder->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
-            if (builder->nodes[definition].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-                builder->nodes[definition].first_child == signature) {
-                return wasm_function_index(builder, definition);
-            }
-            definition = builder->nodes[definition].next_sibling;
-        }
-        // Unreachable: a procedure is the value of a constant of the module.
-        assert(false);
-        return 0;
+        // A procedure is the value of a constant of the module.
+        return wasm_function_index(builder, wasm_parent_find(builder, signature));
     }
-
-    size_t index = builder->foreign_count + builder->definition_count;
-    for (Ast_Node_Index node = 0; node < signature; node += 1) {
-        if (builder->nodes[node].node_type == AST_NODE_TYPE_PROCEDURE_TYPE &&
-            wasm_signature_canonical(builder, node) == node) {
-            index += 1;
-        }
-    }
-    return index;
+    return builder->foreign_count + builder->definition_count +
+           builder->table->entries[signature].number;
 }
 
 /**
@@ -11797,14 +11810,7 @@ static size_t wasm_string_address(Wasm_Builder const *builder, Ast_Node_Index li
     assert(literal < builder->node_count);
     assert(builder->nodes[literal].node_type == AST_NODE_TYPE_STRING_LITERAL);
 
-    size_t address = 0;
-    for (Ast_Node_Index node = 0; node < literal; node += 1) {
-        if (builder->nodes[node].node_type == AST_NODE_TYPE_STRING_LITERAL) {
-            address += wasm_string_size_bytes(&builder->nodes[node]);
-        }
-    }
-
-    return address;
+    return builder->table->entries[literal].number;
 }
 
 /**

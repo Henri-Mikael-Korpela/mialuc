@@ -618,7 +618,8 @@ typedef struct {
  * `output_buffer`, which holds `byte` elements. The symbols are written to `symbol_buffer`, which
  * holds at least `X64_CONSTANT_COUNT_MAX` `X64_Symbol` elements, so that the code can be shown with
  * the names of its procedures. `constant_buffer` holds at least `X64_CONSTANT_COUNT_MAX`
- * `X64_Constant` elements, which the build keeps what it knows about the constants in.
+ * `X64_Constant` elements, which the build keeps what it knows about the constants in, and
+ * `node_buffer` holds a `Node_Entry` for each node, see `Node_Table`.
  *
  * Every procedure is machine code that follows the calling convention of Windows on x64, so that
  * the C library can be called with it: the first four words of the arguments are in `rcx`, `rdx`,
@@ -661,7 +662,8 @@ typedef struct {
 X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
                            Name_Table definitions, Ast_Node_Index root, Array_Slice layout_buffer,
                            Array_Slice output_buffer, Array_Slice symbol_buffer,
-                           Array_Slice constant_buffer, X64_Debug const *debug);
+                           Array_Slice constant_buffer, Array_Slice node_buffer,
+                           X64_Debug const *debug);
 
 // The alignment of a struct in memory, which is the size of a word, since every field is made of
 // whole words and a struct has no padding.

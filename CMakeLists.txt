@@ -25,7 +25,8 @@ set(MIALUC_SOURCES
     src/report.c src/str.c
     src/frontend/ast.c src/frontend/package.c src/frontend/parser.c src/frontend/semantic.c
     src/frontend/specialize.c src/frontend/tokenizer.c
-    src/backend/build-target-wasm.c src/backend/build-target-x64.c src/backend/wasm-text.c
+    src/backend/build-target-wasm.c src/backend/build-target-x64.c src/backend/node-table.c
+    src/backend/wasm-text.c
     src/backend/x64-text.c)
 add_executable(mialuc ${MIALUC_SOURCES})
 
