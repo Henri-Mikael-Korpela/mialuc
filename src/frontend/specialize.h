@@ -123,6 +123,28 @@ typedef struct {
     size_t entry_count_max;
 } Specialize_Texts;
 
+enum {
+    /**
+     * The most copies of polymorphic definitions, which is as many procedures as a target builds,
+     * see `X64_CONSTANT_COUNT_MAX`.
+     */
+    SPECIALIZE_REQUEST_MAX = 1024,
+};
+
+/**
+ * A copy of a polymorphic definition that the program needs: the origin of the definition, see
+ * `Specialize_Result`, the types that its type parameters are, as one text of canonical types
+ * separated by `, `, in the order that the type parameters are declared, and the name of the copy,
+ * which is the name of the definition and the types between parentheses. Both texts are in the
+ * texts of the specialization. A copy is made once, in the round that first needs it.
+ */
+typedef struct {
+    Str arguments;
+    Str name;
+    Ast_Node_Index generic;
+    bool is_emitted;
+} Specialize_Request;
+
 /**
  * The memory that the specialization works in, which the caller allocates once. Each holds as many
  * elements as the node buffer that the program was parsed into: `nodes` and `spare_nodes` are
@@ -131,8 +153,9 @@ typedef struct {
  * same name, `bindings` and `constants` are the `Semantic_Binding` and `Constant_Value` elements of
  * the analysis of each round, `text` holds the text of the strings that `++` makes in it,
  * `positions`, `ends` and `marks` are `Ast_Node_Index`, `Ast_Node_Index` and `uint32_t` elements,
- * one more than the nodes, for the copying of a tree, and `rewrites` holds `Str` elements, one for
- * each node.
+ * one more than the nodes, for the copying of a tree, `rewrites` holds `Str` elements, one for
+ * each node, and `requests` holds `SPECIALIZE_REQUEST_MAX` `Specialize_Request` elements, one for
+ * each copy that the program needs.
  */
 typedef struct {
     Array_Slice nodes;
@@ -146,6 +169,7 @@ typedef struct {
     Array_Slice ends;
     Array_Slice marks;
     Array_Slice rewrites;
+    Array_Slice requests;
 } Specialize_Buffers;
 
 /**

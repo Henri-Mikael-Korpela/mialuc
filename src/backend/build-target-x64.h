@@ -361,7 +361,8 @@ enum {
     /**
      * The number of constants, the procedures, foreign ones too, and the strings, that a program
      * can have.
-     * The build keeps one record for each in a fixed array, so that it needs no allocation.
+     * The build keeps one record for each in a buffer of the caller, so that it needs no
+     * allocation.
      */
     X64_CONSTANT_COUNT_MAX = 1024,
     /**
@@ -556,6 +557,56 @@ typedef struct {
     X64_Build_Status status;
 } X64_Build_Result;
 
+// What a constant of the module is, which decides what the build makes of it. Alphabetical, because
+// nothing depends on the order.
+typedef enum {
+    /**
+     * A procedure of a `foreign libc ->` block, which is imported and has no code.
+     */
+    X64_CONSTANT_KIND_FOREIGN,
+    /**
+     * The member of an enum, such as `DEFAULT :: Color.RED`, which has no code:
+     * a use of it is the number of the member.
+     */
+    X64_CONSTANT_KIND_MEMBER,
+    /**
+     * A procedure with a body, which has code.
+     */
+    X64_CONSTANT_KIND_PROCEDURE,
+    /**
+     * A string, such as `greeting :: "Hello"`, whose bytes are in `.rdata` with the other string
+     * literals.
+     * It has no code, and it is used where a `C_Str` is wanted, or as the argument of
+     * `str_to_c_str`, like a string literal.
+     */
+    X64_CONSTANT_KIND_STRING,
+    /**
+     * A number or a truth value, such as `LIMIT :: 100`.
+     * It has no code either:
+     * a use of it is its value, like a literal.
+     */
+    X64_CONSTANT_KIND_VALUE,
+} X64_Constant_Kind;
+
+/**
+ * What the build knows about a constant of the module, kept at the position of the constant among
+ * the constant definitions, which is what the analysis binds a name or a call to.
+ */
+typedef struct {
+    Ast_Node_Index definition;
+    // Where the code of the procedure starts, counted from the start of the code. Only set for a
+    // procedure with a body, because nothing else has code.
+    size_t offset;
+    // The place of the import of a foreign procedure in the table of imports, see
+    // `x64_layout_make`. Not set for any other constant.
+    uint32_t import_slot;
+    // Which library a foreign procedure is imported from, the place of its name among the
+    // libraries of the build. Zero, which is the C library, for
+    // any other constant.
+    uint32_t library;
+    X64_Constant_Kind kind;
+} X64_Constant;
+
 /**
  * Builds an executable for Windows on x64 (a PE32+ file for the console) from the syntax tree below
  * `root`, which must be the `AST_NODE_TYPE_MODULE` node of a successful `parse`. `nodes` holds
@@ -564,7 +615,8 @@ typedef struct {
  * an `X64_Node_Layout` for each node, which the build fills. The file is written to
  * `output_buffer`, which holds `byte` elements. The symbols are written to `symbol_buffer`, which
  * holds at least `X64_CONSTANT_COUNT_MAX` `X64_Symbol` elements, so that the code can be shown with
- * the names of its procedures.
+ * the names of its procedures. `constant_buffer` holds at least `X64_CONSTANT_COUNT_MAX`
+ * `X64_Constant` elements, which the build keeps what it knows about the constants in.
  *
  * Every procedure is machine code that follows the calling convention of Windows on x64, so that
  * the C library can be called with it: the first four words of the arguments are in `rcx`, `rdx`,
@@ -607,7 +659,7 @@ typedef struct {
 X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
                            Ast_Node_Index root, Array_Slice layout_buffer,
                            Array_Slice output_buffer, Array_Slice symbol_buffer,
-                           X64_Debug const *debug);
+                           Array_Slice constant_buffer, X64_Debug const *debug);
 
 // The alignment of a struct in memory, which is the size of a word, since every field is made of
 // whole words and a struct has no padding.

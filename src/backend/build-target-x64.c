@@ -393,37 +393,6 @@ static uint32_t const X64_JUMP_NONE = UINT32_MAX;
 // `x64_struct_word_count`.
 static size_t const X64_WORD_COUNT_INVALID = SIZE_MAX;
 
-// What a constant of the module is, which decides what the build makes of it. Alphabetical, because
-// nothing depends on the order.
-typedef enum {
-    /**
-     * A procedure of a `foreign libc ->` block, which is imported and has no code.
-     */
-    X64_CONSTANT_KIND_FOREIGN,
-    /**
-     * The member of an enum, such as `DEFAULT :: Color.RED`, which has no code:
-     * a use of it is the number of the member.
-     */
-    X64_CONSTANT_KIND_MEMBER,
-    /**
-     * A procedure with a body, which has code.
-     */
-    X64_CONSTANT_KIND_PROCEDURE,
-    /**
-     * A string, such as `greeting :: "Hello"`, whose bytes are in `.rdata` with the other string
-     * literals.
-     * It has no code, and it is used where a `C_Str` is wanted, or as the argument of
-     * `str_to_c_str`, like a string literal.
-     */
-    X64_CONSTANT_KIND_STRING,
-    /**
-     * A number or a truth value, such as `LIMIT :: 100`.
-     * It has no code either:
-     * a use of it is its value, like a literal.
-     */
-    X64_CONSTANT_KIND_VALUE,
-} X64_Constant_Kind;
-
 // How an expression is wanted by what it is part of. Alphabetical, because nothing depends on the
 // order.
 typedef enum {
@@ -457,25 +426,6 @@ typedef struct {
     size_t length;
     bool is_overflowed;
 } X64_Writer;
-
-/**
- * What the build knows about a constant of the module, kept at the position of the constant among
- * the constant definitions, which is what the analysis binds a name or a call to.
- */
-typedef struct {
-    Ast_Node_Index definition;
-    // Where the code of the procedure starts, counted from the start of the code. Only set for a
-    // procedure with a body, because nothing else has code.
-    size_t offset;
-    // The place of the import of a foreign procedure in the table of imports, see
-    // `x64_layout_make`. Not set for any other constant.
-    uint32_t import_slot;
-    // Which library a foreign procedure is imported from, the place of its name among the
-    // libraries of the build, see `X64_Builder.library_stems`. Zero, which is the C library, for
-    // any other constant.
-    uint32_t library;
-    X64_Constant_Kind kind;
-} X64_Constant;
 
 /**
  * Where the parts of `.rdata` are, counted from its start, and how big the sections are. It is made
@@ -683,7 +633,9 @@ typedef struct {
     // the source text.
     Str library_stems[X64_LIBRARY_COUNT_MAX];
     size_t library_count;
-    X64_Constant constants[X64_CONSTANT_COUNT_MAX];
+    // What the build knows about the constants, which are `constant_count` of the
+    // `X64_CONSTANT_COUNT_MAX` that the caller has room for.
+    X64_Constant *constants;
 } X64_Builder;
 
 static int          x64_ascii_compare            (char const *left, char const *right,
@@ -1273,7 +1225,7 @@ STATIC_ASSERT(sizeof(X64_MEMORY_IMPORT_NAMES) / sizeof(X64_MEMORY_IMPORT_NAMES[0
 X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
                            Ast_Node_Index root, Array_Slice layout_buffer,
                            Array_Slice output_buffer, Array_Slice symbol_buffer,
-                           X64_Debug const *debug) {
+                           Array_Slice constant_buffer, X64_Debug const *debug) {
     assert(nodes.elements != NULL);
     assert(bindings.elements != NULL);
     assert(constants.elements != NULL);
@@ -1284,6 +1236,8 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
     assert(symbol_buffer.elements != NULL);
     // One symbol for each procedure fits, because the build has room for no more procedures.
     assert(symbol_buffer.length >= X64_CONSTANT_COUNT_MAX);
+    assert(constant_buffer.elements != NULL);
+    assert(constant_buffer.length >= X64_CONSTANT_COUNT_MAX);
     assert(root < nodes.length);
     // The bindings are of this tree, one for each node.
     assert(bindings.length == nodes.length);
@@ -1368,7 +1322,7 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
         .has_memory_imports = false,
         .library_stems = {{0}},
         .library_count = 0,
-        .constants = {{0}},
+        .constants = constant_buffer.elements,
     };
 
     bool is_ok = x64_structs_check(&builder);

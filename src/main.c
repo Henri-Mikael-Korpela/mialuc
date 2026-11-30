@@ -118,6 +118,8 @@ typedef struct {
     Array_Slice layouts;
     // The procedures of the program that the x64 target builds, which name its assembly.
     Array_Slice symbols;
+    // What the x64 target knows about each constant of the program while it builds it.
+    Array_Slice x64_constants;
     // The places of the code that the debug information of the x64 target is about, and the
     // absolute path of the source file that it names.
     Array_Slice debug_rows;
@@ -307,6 +309,8 @@ int main(int argc, char *argv[]) {
                                     TOKEN_COUNT_MAX),
         .symbols = array_slice_make(malloc(X64_CONSTANT_COUNT_MAX * sizeof(X64_Symbol)),
                                     X64_CONSTANT_COUNT_MAX),
+        .x64_constants = array_slice_make(malloc(X64_CONSTANT_COUNT_MAX * sizeof(X64_Constant)),
+                                          X64_CONSTANT_COUNT_MAX),
         // As many nodes as tokens, see above, and the most rows that the build notes for each.
         .debug_rows = array_slice_make(
             malloc(X64_DEBUG_ROWS_PER_NODE * TOKEN_COUNT_MAX * sizeof(X64_Debug_Row)),
@@ -339,6 +343,9 @@ int main(int argc, char *argv[]) {
                                           TOKEN_COUNT_MAX + 1),
                 .rewrites = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Str)),
                                              TOKEN_COUNT_MAX),
+                .requests = array_slice_make(
+                    malloc(SPECIALIZE_REQUEST_MAX * sizeof(Specialize_Request)),
+                    SPECIALIZE_REQUEST_MAX),
             },
         .specialize_text = array_slice_make(malloc(SPECIALIZE_TEXT_SIZE_BYTES_MAX * sizeof(char)),
                                             SPECIALIZE_TEXT_SIZE_BYTES_MAX),
@@ -357,6 +364,7 @@ int main(int argc, char *argv[]) {
         buffers.specialize.text.elements != NULL && buffers.specialize.positions.elements != NULL &&
         buffers.specialize.ends.elements != NULL && buffers.specialize.marks.elements != NULL &&
         buffers.specialize.rewrites.elements != NULL &&
+        buffers.specialize.requests.elements != NULL &&
         buffers.specialize_text.elements != NULL && buffers.specialize_entries.elements != NULL;
     if (not is_specialize_allocated || buffers.source.elements == NULL ||
         buffers.tokens.elements == NULL ||
@@ -366,6 +374,7 @@ int main(int argc, char *argv[]) {
         buffers.output.elements == NULL || buffers.output_text.elements == NULL ||
         buffers.labels.elements == NULL ||
         buffers.layouts.elements == NULL || buffers.symbols.elements == NULL ||
+        buffers.x64_constants.elements == NULL ||
         buffers.debug_rows.elements == NULL ||
         buffers.source_path.elements == NULL) {
         report_general(&command.reporter, ERROR_CODE_OUT_OF_MEMORY, NULL, 0);
@@ -375,6 +384,7 @@ int main(int argc, char *argv[]) {
 
     free(buffers.specialize_entries.elements);
     free(buffers.specialize_text.elements);
+    free(buffers.specialize.requests.elements);
     free(buffers.specialize.rewrites.elements);
     free(buffers.specialize.marks.elements);
     free(buffers.specialize.ends.elements);
@@ -388,6 +398,7 @@ int main(int argc, char *argv[]) {
     free(buffers.specialize.nodes.elements);
     free(buffers.source_path.elements);
     free(buffers.debug_rows.elements);
+    free(buffers.x64_constants.elements);
     free(buffers.symbols.elements);
     free(buffers.layouts.elements);
     free(buffers.labels.elements);
@@ -2449,7 +2460,7 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
     X64_Build_Result build_result =
         x64_build(parse_result.nodes, semantic_result.bindings, semantic_result.constants,
                   parse_result.root, buffers->layouts, buffers->output, buffers->symbols,
-                  build_debug);
+                  buffers->x64_constants, build_debug);
     if (build_result.status != X64_BUILD_STATUS_OK) {
         report_x64_error(&command.reporter, path, source, build_result);
         return 1;

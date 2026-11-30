@@ -17,11 +17,6 @@ enum {
      */
     SPECIALIZE_ROUND_MAX = 32,
     /**
-     * The most copies of polymorphic definitions, which is as many procedures as a target builds,
-     * see `X64_CONSTANT_COUNT_MAX`.
-     */
-    SPECIALIZE_REQUEST_MAX = 1024,
-    /**
      * The most type parameters of one procedure or struct, see
      * `AST_STRUCT_TYPE_PARAMETER_COUNT_MAX`.
      */
@@ -73,20 +68,6 @@ typedef struct {
     size_t length;
     bool is_overflowed;
 } Specialize_Type_Text;
-
-/**
- * A copy of a polymorphic definition that the program needs: the origin of the definition, see
- * `Specialize_Result`, the types that its type parameters are, as one text of canonical types
- * separated by `, `, in the order that the type parameters are declared, and the name of the copy,
- * which is the name of the definition and the types between parentheses. Both texts are in the
- * texts of the specialization. A copy is made once, in the round that first needs it.
- */
-typedef struct {
-    Str arguments;
-    Str name;
-    Ast_Node_Index generic;
-    bool is_emitted;
-} Specialize_Request;
 
 /**
  * The type parameters of a polymorphic definition and what a copy of it makes of them: the names,
@@ -144,7 +125,9 @@ typedef struct {
     Specialize_Texts *texts;
     uint32_t generation;
     uint32_t round_generation;
-    Specialize_Request requests[SPECIALIZE_REQUEST_MAX];
+    // The copies that are requested, `request_count` of the `SPECIALIZE_REQUEST_MAX` that the
+    // caller has room for.
+    Specialize_Request *requests;
     size_t request_count;
     // What the round found: the nodes whose copies are not the same, and the calls whose types are
     // not known yet, with the first of them and its type parameter that is not known, for the error
@@ -179,6 +162,9 @@ static bool             specialize_copy_tree           (Specializer *specializer
 static Ast_Node_Index   specialize_definition_end      (Specializer const *specializer,
                                                         Ast_Node_Index definition);
 static Ast_Node_Index   specialize_definition_find     (Specializer const *specializer, Str name);
+static void             specialize_definition_link     (Specializer *specializer,
+                                                        Ast_Node_Index definitions[2],
+                                                        Ast_Node_Index copy);
 static bool             specialize_built_in_result_text(Str name, size_t result_index,
                                                        Specialize_Type_Text *text);
 static bool             specialize_definition_type     (Specializer const *specializer,
@@ -237,6 +223,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
     assert(buffers.ends.length > nodes.length);
     assert(buffers.marks.length > nodes.length);
     assert(buffers.rewrites.length >= nodes.length);
+    assert(buffers.requests.length >= SPECIALIZE_REQUEST_MAX);
 
     Specializer specializer_state;
     Specializer *specializer = &specializer_state;
@@ -259,6 +246,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .texts = texts,
         .generation = 1,
         .round_generation = 1,
+        .requests = buffers.requests.elements,
         .request_count = 0,
         .change_count = 0,
         .pending_count = 0,
@@ -1118,6 +1106,20 @@ static bool specialize_request(Specializer *specializer, Ast_Node_Index generic,
 }
 
 /**
+ * Links `copy`, a definition of the next tree, after the ones that are linked, whose first and last
+ * are `definitions`.
+ */
+static void specialize_definition_link(Specializer *specializer, Ast_Node_Index definitions[2],
+                                       Ast_Node_Index copy) {
+    if (definitions[0] == AST_NODE_INDEX_NONE) {
+        definitions[0] = copy;
+    } else {
+        specializer->target[definitions[1]].next_sibling = copy;
+    }
+    definitions[1] = copy;
+}
+
+/**
  * Makes the next tree of the tree of the round: the definitions in the order of the module, each
  * copied with what the round noted, see `specialize_round_scan`, and after each polymorphic
  * definition, the copies of it that were requested and are not in the tree yet. The module is
@@ -1150,14 +1152,13 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
 
         bool is_polymorphic = ast_definition_is_polymorphic(nodes, definition);
         Ast_Node_Index end = specialize_definition_end(specializer, definition);
-        size_t copy_count = 0;
-        Ast_Node_Index copies[SPECIALIZE_REQUEST_MAX + 1];
+        // The copies are linked as the children of the module, in the order that they are made.
+        Ast_Node_Index copy = AST_NODE_INDEX_NONE;
         if (not (is_final && is_polymorphic)) {
-            if (not specialize_copy_range(specializer, definition, end, NULL,
-                                          &copies[copy_count])) {
+            if (not specialize_copy_range(specializer, definition, end, NULL, &copy)) {
                 return false;
             }
-            copy_count += 1;
+            specialize_definition_link(specializer, definitions, copy);
         }
         if (is_polymorphic && not is_final) {
             Ast_Node_Index origin = specialize_origin(specializer, definition);
@@ -1193,21 +1194,12 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
                 assert(argument == substitution.count);
                 substitution.name = request->name;
                 if (not specialize_copy_range(specializer, definition, end, &substitution,
-                                              &copies[copy_count])) {
+                                              &copy)) {
                     return false;
                 }
-                copy_count += 1;
+                specialize_definition_link(specializer, definitions, copy);
                 request->is_emitted = true;
             }
-        }
-        // The copies are linked as the children of the module, in the order that they are made.
-        for (size_t i = 0; i < copy_count; i += 1) {
-            if (definitions[0] == AST_NODE_INDEX_NONE) {
-                definitions[0] = copies[i];
-            } else {
-                specializer->target[definitions[1]].next_sibling = copies[i];
-            }
-            definitions[1] = copies[i];
         }
         definition = nodes[definition].next_sibling;
     }
