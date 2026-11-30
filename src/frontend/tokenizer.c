@@ -1159,9 +1159,19 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
             result.tokens.length += 1;
             offset += 1;
         }
+        // `&~` is one token, and is looked for before `&`, which it starts with.
+        else if (character == (char)TOKEN_KIND_AMPERSAND && offset + 1 < source.length &&
+                 source.bytes[offset + 1] == (char)TOKEN_KIND_TILDE) {
+            token_elements[result.tokens.length] = (Token){
+                .kind = TOKEN_KIND_AMPERSAND_TILDE,
+                .source_offset = (uint32_t)offset,
+            };
+            result.tokens.length += 1;
+            offset += 2;
+        }
         // The brackets, the braces, the caret, the percent sign, the ampersand, the bar and the
-        // tilde are single tokens that mean the same everywhere: none of them starts a longer
-        // token.
+        // tilde are single tokens that mean the same everywhere: only `&` starts a longer token,
+        // `&~`, which was looked for above.
         else if (character == (char)TOKEN_KIND_BRACE_LEFT ||
                  character == (char)TOKEN_KIND_BRACE_RIGHT ||
                  character == (char)TOKEN_KIND_BRACKET_LEFT ||

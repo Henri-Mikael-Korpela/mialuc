@@ -217,9 +217,49 @@ check_and :: proc() Int ->
     wrong += check("5 & 4 == 0 is %lld", has_none(5, 4), 0)
     return wrong
 
+// `&~` has the bits that are set in the first operand and not in the second one.
+
+AND_NOT_MASK :: 0xFF &~ 0x3C
+
+and_not_int :: proc(a: Int, b: Int) Int ->
+    return a &~ b
+
+and_not_i32 :: proc(a: I32, b: I32) Int ->
+    return cast(Int)(a &~ b)
+
+and_not_u32 :: proc(a: U32) Int ->
+    return cast(Int)(a &~ 0xFFFF)
+
+and_not_u64 :: proc(a: U64, b: U64) Int ->
+    return cast(Int)(a &~ b)
+
+and_not_byte :: proc(a: Byte) Int ->
+    return cast(Int)(a &~ 0x0F)
+
+and_not_permission :: proc(a: Permission, b: Permission) Permission ->
+    return a &~ b
+
+/// It is on a level with `&`, from the left: this is `(a &~ b) & c`.
+and_not_then_and :: proc(a: Int, b: Int, c: Int) Int ->
+    return a &~ b & c
+
+check_and_not :: proc() Int ->
+    wrong := 0
+    wrong += check("12 &~ 10 is %lld", and_not_int(12, 10), 4)
+    wrong += check("-1 &~ 5 is %lld", and_not_int(-1, 5), -6)
+    wrong += check("the I32 -6 &~ -3 is %lld", and_not_i32(-6, -3), 2)
+    wrong += check("the high half of the U32 0xABCD1234 is %lld", and_not_u32(0xABCD_1234), 2882338816)
+    wrong += check("the U64 255 &~ 12 is %lld", and_not_u64(255, 12), 243)
+    wrong += check("the high half of the Byte 0xA7 is %lld", and_not_byte(0xA7), 160)
+    wrong += check("READ_WRITE &~ WRITE is READ: %lld", is_permission(and_not_permission(.READ_WRITE, .WRITE), .READ), 1)
+    wrong += check("the constant 0xFF &~ 0x3C is %lld", AND_NOT_MASK, 195)
+    wrong += check("15 &~ 1 & 6 is %lld", and_not_then_and(15, 1, 6), 6)
+    return wrong
+
 main :: proc() Int ->
     wrong := 0
     wrong += check_or()
     wrong += check_xor()
     wrong += check_and()
+    wrong += check_and_not()
     return wrong

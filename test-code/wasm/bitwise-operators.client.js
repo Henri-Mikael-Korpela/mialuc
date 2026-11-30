@@ -33,3 +33,11 @@ console.log("2 + 3 & 1, 3:", add_of_and(2n, 3n, 1n));
 console.log("6 & 3 * 2, 4:", and_then_multiply(6n, 3n, 2n));
 console.log("5 & 2 == 0 and 5 & 4 == 0, true false:", Boolean(has_none(5n, 2n)),
     Boolean(has_none(5n, 4n)));
+console.log("12 &~ 10, 4:", and_not_int(12n, 10n));
+console.log("The I32 -6 &~ -3, 2:", and_not_i32(-6n, -3n));
+console.log("The high half of the U32 without the byte 15, 4294901760:", and_not_u32(15));
+console.log("The U64 255 &~ 12, 243:", and_not_u64(255n, 12n));
+console.log("The high half of the Byte 167, 160:", and_not_byte(167n));
+console.log("READ_WRITE &~ WRITE is READ, 1:", and_not_read_write());
+console.log("The constant 0xFF &~ 0x3C, 195:", and_not_constant());
+console.log("15 &~ 1 & 6, 6:", and_not_then_and(15n, 1n, 6n));

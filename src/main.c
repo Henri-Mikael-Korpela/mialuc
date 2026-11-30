@@ -2562,6 +2562,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
         Token token = token_elements[i];
 
         switch (token.kind) {
+        case TOKEN_KIND_AMPERSAND_TILDE:
+            printf("AMPERSAND_TILDE\n");
+            break;
         case TOKEN_KIND_ARROW:
             printf("ARROW\n");
             break;

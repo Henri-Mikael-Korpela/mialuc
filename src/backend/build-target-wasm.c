@@ -4793,6 +4793,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
         return wasm_arithmetic_type(builder, expression);
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return wasm_bitwise_type(builder, expression);
     case AST_NODE_TYPE_FLOAT_LITERAL:
@@ -6201,6 +6202,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MULTIPLICATION:
@@ -6241,6 +6243,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         break;
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         wasm_bitwise_write(builder, current);
         break;
@@ -6927,6 +6930,20 @@ static void wasm_bitwise_write(Wasm_Builder *builder, Ast_Node_Index operation) 
     switch (builder->nodes[operation].node_type) {
     case AST_NODE_TYPE_BITWISE_AND:
         wasm_write_byte(&builder->writer, is_32 ? WASM_OPCODE_I32_AND : WASM_OPCODE_I64_AND);
+        break;
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
+        // The bits of the second operand, which is on top, are flipped with an xor of -1, whose
+        // bits are all set, and then the two are an and.
+        if (is_32) {
+            wasm_write_i32_const(&builder->writer, -1);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I32_XOR);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I32_AND);
+        } else {
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_CONST);
+            wasm_write_signed(&builder->writer, -1);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_XOR);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_AND);
+        }
         break;
     case AST_NODE_TYPE_BITWISE_OR:
         wasm_write_byte(&builder->writer, is_32 ? WASM_OPCODE_I32_OR : WASM_OPCODE_I64_OR);
@@ -8295,6 +8312,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_ATTRIBUTE:
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -8960,6 +8978,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
         break;
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         // An untyped operand and a member of an enum take the type of the operation.
         expected = wasm_bitwise_type(builder, parent);

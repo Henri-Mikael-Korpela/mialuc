@@ -157,3 +157,36 @@ and_then_multiply :: proc(a: Int, b: Int, c: Int) Int ->
 /// A comparison binds looser: this is `(flags & mask) == 0`.
 has_none :: proc(flags: Int, mask: Int) Bool ->
     return flags & mask == 0
+
+// `&~` has the bits that are set in the first operand and not in the second one.
+
+AND_NOT_MASK :: 0xFF &~ 0x3C
+
+and_not_int :: proc(a: Int, b: Int) Int ->
+    return a &~ b
+
+and_not_i32 :: proc(a: Int, b: Int) Int ->
+    return cast(Int)(int_to_i32(a) &~ int_to_i32(b))
+
+and_not_u32 :: proc(low: Byte) Int ->
+    return cast(Int)((cast(U32)low ~ 0xFFFF_FFFF) &~ 0xFFFF)
+
+and_not_u64 :: proc(a: Int, b: Int) Int ->
+    return cast(Int)(cast(U64)a &~ cast(U64)b)
+
+/// The high half of the `Byte` that the number is, or -1 when it is none.
+and_not_byte :: proc(number: Int) Int ->
+    byte, is_byte := try_int_to_byte(number)
+    if not is_byte ->
+        return -1
+    return cast(Int)(byte &~ 0x0F)
+
+and_not_read_write :: proc() Int ->
+    return number_of(Permission.READ_WRITE &~ Permission.WRITE)
+
+and_not_constant :: proc() Int ->
+    return AND_NOT_MASK
+
+/// It is on a level with `&`, from the left: this is `(a &~ b) & c`.
+and_not_then_and :: proc(a: Int, b: Int, c: Int) Int ->
+    return a &~ b & c

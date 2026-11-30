@@ -896,8 +896,10 @@ static bool x64_text_format_operands(X64_Text_Formatter *formatter, X64_Text_Cur
         x64_text_write(writer, STR(", "));
         x64_text_write_immediate(writer, (int64_t)x64_text_read_byte(cursor));
     } else if (opcode == 0xF7) {
-        // `neg` and `idiv`, which the middle bits tell apart.
-        if (operand.field == 3) {
+        // `not`, `neg` and `idiv`, which the middle bits tell apart.
+        if (operand.field == 2) {
+            x64_text_write(writer, STR("not "));
+        } else if (operand.field == 3) {
             x64_text_write(writer, STR("neg "));
         } else if (operand.field == 7) {
             x64_text_write(writer, STR("idiv "));

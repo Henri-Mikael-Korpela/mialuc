@@ -1057,6 +1057,7 @@ static void         x64_write_memory_two_byte    (X64_Builder *builder, byte opc
                                                   byte register_number, byte base,
                                                   int32_t displacement);
 static void         x64_write_move_from_r10      (X64_Builder *builder, byte register_number);
+static void         x64_write_not                (X64_Builder *builder, byte register_number);
 static void         x64_write_multiply           (X64_Builder *builder, byte target, byte source);
 static void         x64_write_registers          (X64_Builder *builder, byte opcode, byte source,
                                                   byte target);
@@ -4333,6 +4334,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_CALL:
     case AST_NODE_TYPE_CAST:
@@ -4377,6 +4379,7 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
         return x64_arithmetic_type(builder, parent->node);
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, parent->node);
     case AST_NODE_TYPE_AND:
@@ -4475,6 +4478,7 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
         return x64_operation_write(builder, frame);
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_write(builder, frame);
     case AST_NODE_TYPE_ADDRESS_OF:
@@ -5904,6 +5908,12 @@ static bool x64_bitwise_write(X64_Builder *builder, X64_Expression_Frame const *
                      x64_stack_displacement(builder, frame->stack_start + 1, 1));
     switch (builder->nodes[node].node_type) {
     case AST_NODE_TYPE_BITWISE_AND:
+        x64_write_registers(builder, X64_OPCODE_AND, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        break;
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
+        // The bits of the second operand are flipped, and then the ones that are left are the
+        // ones that it does not have.
+        x64_write_not(builder, X64_REGISTER_RCX);
         x64_write_registers(builder, X64_OPCODE_AND, X64_REGISTER_RCX, X64_REGISTER_RAX);
         break;
     case AST_NODE_TYPE_BITWISE_OR:
@@ -7404,6 +7414,7 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
         return x64_arithmetic_type(builder, expression);
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
+    case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, expression);
     case AST_NODE_TYPE_AND:
@@ -9139,6 +9150,18 @@ static void x64_write_registers(X64_Builder *builder, byte opcode, byte source, 
                    (byte)(X64_REX_WIDE | ((source >> 3) << 2) | (target >> 3)));
     x64_write_byte(&builder->writer, opcode);
     x64_write_byte(&builder->writer, (byte)(0xC0 | ((source & 7) << 3) | (target & 7)));
+}
+
+/**
+ * Writes `not register`, which flips each of its 64 bits.
+ */
+static void x64_write_not(X64_Builder *builder, byte register_number) {
+    assert(register_number < 16);
+
+    x64_write_byte(&builder->writer, (byte)(X64_REX_WIDE | (register_number >> 3)));
+    x64_write_byte(&builder->writer, 0xF7);
+    // The middle bits are 2, which say that the instruction is `not`.
+    x64_write_byte(&builder->writer, (byte)(0xC0 | (2 << 3) | (register_number & 7)));
 }
 
 /**

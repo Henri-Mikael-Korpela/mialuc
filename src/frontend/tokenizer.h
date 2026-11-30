@@ -66,6 +66,10 @@ typedef enum {
      * above the ASCII range so that it cannot be the value of a single-character token:
      */
     TOKEN_KIND_ARROW = 256,
+    /**
+     * `&~`, the bitwise and-not, as in `a &~ b`.
+     */
+    TOKEN_KIND_AMPERSAND_TILDE,
     TOKEN_KIND_ASTERISK_EQUALS,
     /**
      * `//` and the rest of the line, which can follow code on the same line or stand alone.
