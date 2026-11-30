@@ -4791,6 +4791,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return wasm_arithmetic_type(builder, expression);
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
         return wasm_bitwise_type(builder, expression);
     case AST_NODE_TYPE_FLOAT_LITERAL:
@@ -6197,6 +6198,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     // types are known and are checked here.
     switch (node->node_type) {
     case AST_NODE_TYPE_ADDITION:
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MULTIPLICATION:
@@ -6235,6 +6237,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
                             ? WASM_OPCODE_I32_ADD
                             : WASM_OPCODE_I64_ADD);
         break;
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
         wasm_bitwise_write(builder, current);
         break;
@@ -6918,7 +6921,17 @@ static void wasm_bitwise_write(Wasm_Builder *builder, Ast_Node_Index operation) 
 
     Wasm_Type type = wasm_bitwise_type(builder, operation);
     bool is_32 = type.kind == WASM_VALUE_TYPE_BYTE || wasm_type_is_32_bit_integer(type);
-    wasm_write_byte(&builder->writer, is_32 ? WASM_OPCODE_I32_OR : WASM_OPCODE_I64_OR);
+    switch (builder->nodes[operation].node_type) {
+    case AST_NODE_TYPE_BITWISE_OR:
+        wasm_write_byte(&builder->writer, is_32 ? WASM_OPCODE_I32_OR : WASM_OPCODE_I64_OR);
+        break;
+    case AST_NODE_TYPE_BITWISE_XOR:
+        wasm_write_byte(&builder->writer, is_32 ? WASM_OPCODE_I32_XOR : WASM_OPCODE_I64_XOR);
+        break;
+    default:
+        assert(false);
+        break;
+    }
 }
 
 /**
@@ -8274,6 +8287,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ASSIGNMENT:
     case AST_NODE_TYPE_ATTRIBUTE:
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -8937,6 +8951,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
         // nothing, so the literal has its own type then, as the operation does.
         expected = wasm_arithmetic_type(builder, parent);
         break;
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
         // An untyped operand and a member of an enum take the type of the operation.
         expected = wasm_bitwise_type(builder, parent);

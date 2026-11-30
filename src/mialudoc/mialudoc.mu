@@ -1683,7 +1683,7 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []By
             category := "Other"
             if list_has("ARRAY_TYPE ENUM_TYPE POINTER_TYPE PROCEDURE_TYPE STRUCT_TYPE TYPE_NAME", name) ->
                 category = "Type"
-            else if list_has("ADDITION AND BITWISE_OR CAST COMPARISON CONCATENATION DIVISION MULTIPLICATION NOT OR SUBTRACTION ADDRESS_OF DEREFERENCE", name) ->
+            else if list_has("ADDITION AND BITWISE_OR BITWISE_XOR CAST COMPARISON CONCATENATION DIVISION MULTIPLICATION NOT OR SUBTRACTION ADDRESS_OF DEREFERENCE", name) ->
                 category = "Operator"
             else if list_has("CALL FIELD_ACCESS IDENTIFIER SLICE SUBSCRIPT TYPE_INFO_OF", name) ->
                 category = "Expression"
@@ -1815,7 +1815,7 @@ emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
 /// The group of an operator, which is told by its symbol for a bitwise one, and by its precedence
 /// for the others.
 operator_category :: proc(symbol: []Byte, precedence: Int) Str ->
-    if list_has("|", symbol) ->
+    if list_has("| ~", symbol) ->
         return "Bitwise"
     if precedence == 0 ->
         return "Definition and assignment"

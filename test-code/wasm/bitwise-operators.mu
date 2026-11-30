@@ -77,3 +77,37 @@ or_then_add :: proc(a: Int, b: Int, c: Int) Int ->
 /// `*` binds tighter: this is `a | (b * c)`.
 or_and_multiply :: proc(a: Int, b: Int, c: Int) Int ->
     return a | b * c
+
+// `~` has the bits that are set in exactly one operand.
+
+XOR_MASK :: 0xFF ~ 0x0F
+
+xor_int :: proc(a: Int, b: Int) Int ->
+    return a ~ b
+
+xor_i32 :: proc(a: Int, b: Int) Int ->
+    return cast(Int)(int_to_i32(a) ~ int_to_i32(b))
+
+/// Flips every bit of a `U32` that is made of a byte.
+xor_u32 :: proc(low: Byte) Int ->
+    return cast(Int)(cast(U32)low ~ 0xFFFF_FFFF)
+
+xor_u64 :: proc(a: Int, b: Int) Int ->
+    return cast(Int)(cast(U64)a ~ cast(U64)b)
+
+/// Flips every bit of the `Byte` that the number is, or gives -1 when it is none.
+xor_byte :: proc(number: Int) Int ->
+    byte, is_byte := try_int_to_byte(number)
+    if not is_byte ->
+        return -1
+    return cast(Int)(byte ~ 0xFF)
+
+xor_read_write :: proc() Int ->
+    return number_of(Permission.READ_WRITE ~ Permission.WRITE)
+
+xor_constant :: proc() Int ->
+    return XOR_MASK
+
+/// `~` and `|` are on one level, from the left: this is `(a ~ b) | c`.
+xor_then_or :: proc(a: Int, b: Int, c: Int) Int ->
+    return a ~ b | c

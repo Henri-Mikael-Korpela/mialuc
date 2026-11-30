@@ -147,7 +147,7 @@
      - A deferred if, for, loop or scope statement cannot have a `return` or a `defer` in it, and a
        `break` or a `continue` in it must not leave it, because it runs while its block is being
        left. The names in a deferred statement are looked up where the `defer` is.
-     - The operands of `|` are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64`
+     - The operands of `|` and `~` are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64`
        or `Byte`, or an untyped integer that fits in the type of the other one, or two members of
        one enum, at least one of which names the enum. The result has their type.
      - The condition of an if statement must be a `Bool`, so a number or a string is not one, and
@@ -689,7 +689,7 @@ assignment = name , { ws , postfix } , ws , ( "+=" | "-=" | "*=" | "/=" | "=" ) 
 return_statement = "return" , [ required_space , expression , { ws , "," , ws , expression } ] ;
 
 (* The operators from the loosest to the tightest are `or`, `and`, `not`, a comparison, the
-   additive ones, `+`, `-`, `++` and `|`, and the multiplicative ones, `*` and `/`. `or` and `and` are left associative, so `a or b or c` is
+   additive ones, `+`, `-`, `++`, `|` and `~`, and the multiplicative ones, `*` and `/`. `or` and `and` are left associative, so `a or b or c` is
    `(a or b) or c`, and `not` may be repeated. `and`, `or` and `not` take `Bool` values, which the
    grammar cannot tell. They are words, so a space must separate them from what is next to them,
    unlike the symbols, also from a parenthesis, as in `a and (b or c)`. An expression in
@@ -707,11 +707,11 @@ negation = { "not" , required_space } , comparison ;
    is not. A comparison has the type `Bool`. *)
 comparison = sum , [ ws , comparison_operator , ws , sum ] ;
 
-(* Terms joined by `+`, `-`, `++` or `|`, which have the same precedence. The compiler reads `a - b + c`
+(* Terms joined by `+`, `-`, `++`, `|` or `~`, which have the same precedence. The compiler reads `a - b + c`
    as `(a - b) + c`, which a grammar that only accepts or rejects text does not show. Spaces around
    the operator are optional. `++` joins strings and runes into one string, and takes constants
    only, which the grammar cannot tell. *)
-sum = term , { ws , ( "++" | "+" | "-" | "|" ) , ws , term } ;
+sum = term , { ws , ( "++" | "+" | "-" | "|" | "~" ) , ws , term } ;
 
 (* Operands joined by `*` or `/`, which have the same precedence and bind tighter than `+` and `-`:
    the compiler reads `a + b * c` as `a + (b * c)`, which the grammar does not show either. *)

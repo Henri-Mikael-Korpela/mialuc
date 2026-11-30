@@ -4331,6 +4331,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_ADDRESS_OF:
     case AST_NODE_TYPE_AND:
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_CALL:
     case AST_NODE_TYPE_CAST:
@@ -4373,6 +4374,7 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_arithmetic_type(builder, parent->node);
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, parent->node);
     case AST_NODE_TYPE_AND:
@@ -4469,6 +4471,7 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_operation_write(builder, frame);
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_write(builder, frame);
     case AST_NODE_TYPE_ADDRESS_OF:
@@ -5896,7 +5899,17 @@ static bool x64_bitwise_write(X64_Builder *builder, X64_Expression_Frame const *
     x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, first);
     x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
                      x64_stack_displacement(builder, frame->stack_start + 1, 1));
-    x64_write_registers(builder, X64_OPCODE_OR, X64_REGISTER_RCX, X64_REGISTER_RAX);
+    switch (builder->nodes[node].node_type) {
+    case AST_NODE_TYPE_BITWISE_OR:
+        x64_write_registers(builder, X64_OPCODE_OR, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        break;
+    case AST_NODE_TYPE_BITWISE_XOR:
+        x64_write_registers(builder, X64_OPCODE_XOR, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        break;
+    default:
+        assert(false);
+        break;
+    }
 
     x64_stack_pop(builder, builder->stack_words - frame->stack_start);
     int32_t target = x64_stack_push(builder, 1);
@@ -7383,6 +7396,7 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_arithmetic_type(builder, expression);
+    case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, expression);
     case AST_NODE_TYPE_AND:

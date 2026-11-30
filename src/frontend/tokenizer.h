@@ -51,6 +51,10 @@ typedef enum {
     TOKEN_KIND_PIPE = '|',
     TOKEN_KIND_PLUS = '+',
     TOKEN_KIND_SLASH = '/',
+    /**
+     * The bitwise xor, as in `a ~ b`.
+     */
+    TOKEN_KIND_TILDE = '~',
     TOKEN_KIND_TYPE_SEPARATOR = ':',
 
     /**

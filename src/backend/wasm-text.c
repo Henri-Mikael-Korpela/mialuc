@@ -800,6 +800,9 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
         case WASM_OPCODE_I32_OR:
             wasm_text_write_instruction(&formatter->writer, STR("i32.or"));
             break;
+        case WASM_OPCODE_I32_XOR:
+            wasm_text_write_instruction(&formatter->writer, STR("i32.xor"));
+            break;
         case WASM_OPCODE_I32_EQ:
             wasm_text_write_instruction(&formatter->writer, STR("i32.eq"));
             break;
@@ -823,6 +826,9 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
             break;
         case WASM_OPCODE_I64_NE:
             wasm_text_write_instruction(&formatter->writer, STR("i64.ne"));
+            break;
+        case WASM_OPCODE_I64_XOR:
+            wasm_text_write_instruction(&formatter->writer, STR("i64.xor"));
             break;
         case WASM_OPCODE_I64_OR:
             wasm_text_write_instruction(&formatter->writer, STR("i64.or"));

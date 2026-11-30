@@ -2785,6 +2785,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             printf("TYPE_PARAMETER %.*s\n", (int)token.payload.identifier.text.length,
                    token.payload.identifier.text.bytes);
             break;
+        case TOKEN_KIND_TILDE:
+            printf("TILDE\n");
+            break;
         case TOKEN_KIND_TYPE_SEPARATOR:
             printf("TYPE_SEPARATOR\n");
             break;

@@ -102,7 +102,58 @@ check_or :: proc() Int ->
     wrong += check("1 | 2 == 3 is %lld", or_is(1, 2, 3), 1)
     return wrong
 
+// `~` has the bits that are set in exactly one operand.
+
+XOR_MASK :: 0xFF ~ 0x0F
+
+xor_int :: proc(a: Int, b: Int) Int ->
+    return a ~ b
+
+xor_i32 :: proc(a: I32, b: I32) Int ->
+    return cast(Int)(a ~ b)
+
+xor_u32 :: proc(a: U32) Int ->
+    return cast(Int)(a ~ 0xFFFF_FFFF)
+
+xor_u64 :: proc(a: U64, b: U64) Int ->
+    return cast(Int)(a ~ b)
+
+/// Flips every bit of a byte.
+xor_byte :: proc(a: Byte) Int ->
+    return cast(Int)(a ~ 0xFF)
+
+xor_permission :: proc(a: Permission, b: Permission) Permission ->
+    return a ~ b
+
+/// Two values are swapped with three of them.
+swapped :: proc(a: Int, b: Int) Int ->
+    first := a
+    second := b
+    first = first ~ second
+    second = first ~ second
+    first = first ~ second
+    return first * 1000 + second
+
+/// `~` and `|` are on one level, from the left: this is `(a ~ b) | c`.
+xor_then_or :: proc(a: Int, b: Int, c: Int) Int ->
+    return a ~ b | c
+
+check_xor :: proc() Int ->
+    wrong := 0
+    wrong += check("12 ~ 10 is %lld", xor_int(12, 10), 6)
+    wrong += check("-1 ~ 5 is %lld", xor_int(-1, 5), -6)
+    wrong += check("the I32 -2147483647 ~ -1 is %lld", xor_i32(-2147483647, -1), 2147483646)
+    wrong += check("the U32 0x0F0F with every bit flipped is %lld", xor_u32(0x0F0F), 4294963440)
+    wrong += check("the U64 255 ~ 15 is %lld", xor_u64(255, 15), 240)
+    wrong += check("the Byte 0x0F with every bit flipped is %lld", xor_byte(0x0F), 240)
+    wrong += check("READ_WRITE ~ WRITE is READ: %lld", is_permission(xor_permission(.READ_WRITE, .WRITE), .READ), 1)
+    wrong += check("the constant 0xFF ~ 0x0F is %lld", XOR_MASK, 240)
+    wrong += check("3 and 9 swapped are %lld", swapped(3, 9), 9003)
+    wrong += check("5 ~ 3 | 1 is %lld", xor_then_or(5, 3, 1), 7)
+    return wrong
+
 main :: proc() Int ->
     wrong := 0
     wrong += check_or()
+    wrong += check_xor()
     return wrong

@@ -609,6 +609,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `-`      | Subtraction. | 5 | `x := 5 - 1` makes `x` 4 |
 | `++`     | Joins strings. It joins two strings, or a string and a rune, into one string when the program is compiled. See [Joining strings](#strings). | 5 | `"Hello" ++ '!'` is `"Hello!"` |
 | `\|`     | Bitwise or. See [Bitwise operators](#bitwise-operators). | 5 | `x := 12 \| 10` makes `x` 14 |
+| `~`      | Bitwise xor. See [Bitwise operators](#bitwise-operators). | 5 | `x := 12 ~ 10` makes `x` 6 |
 | `*`      | Multiplication. | 6 | `x := 2 + 3 * 4` makes `x` 14 |
 | `/`      | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
@@ -817,6 +818,7 @@ A bitwise operator works on the bits of its two operands, and gives each bit of 
 | Operator | Result | Precedence |
 |----------|--------|------------|
 | `a \| b` | the bits that are set in `a`, in `b` or in both | 5, like `+` and `-` |
+| `a ~ b` | the bits that are set in exactly one of `a` and `b` | 5, like `+` and `-` |
 
 Both operands are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64` or [`Byte`](#bytes), or members of one [enum](#enumerations), and the result is of that type. Nothing is converted, so `x | y` is an error when `x` is an `Int` and `y` a `U32`. An untyped integer takes the type of the other operand, which it must fit in: for a `Byte` `b`, `b | 0x80` is a `Byte`, and `b | 256` is an error. A signed integer is the bits of its two's complement, so `-1` has every bit set. A float, a `Rune` and a `Bool` have no bitwise operators, and [`and`, `or` and `not`](#logical-operators) are the operators of truth values.
 
@@ -829,7 +831,12 @@ open_flags :: proc() Int ->
 
 with_high_bit :: proc(value: Byte) Byte ->
     return value | 0x80
+
+flipped :: proc(value: Byte) Byte ->
+    return value ~ 0xFF
 ```
+
+There is no operator of one operand that flips every bit. An xor with a number of ones does: `x ~ -1` for an `Int`, `b ~ 0xFF` for a `Byte` and `n ~ 0xFFFF_FFFF` for a `U32`.
 
 The operators are left associative, and a bitwise operator binds tighter than a comparison, so `flags | mask == all` means `(flags | mask) == all`. The ones of precedence 5 are on a level with `+` and `-`, so `a | b + c` means `(a | b) + c`. [Parentheses](#grouping-with-parentheses) group in another order.
 

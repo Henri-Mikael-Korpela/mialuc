@@ -2416,7 +2416,7 @@ static bool parse_line_end_expect(Parser *parser) {
 }
 
 /**
- * Parses terms separated by `+`, `-`, `++` or `|`, which have the same precedence. They are left
+ * Parses terms separated by `+`, `-`, `++`, `|` or `~`, which have the same precedence. They are left
  * associative, so `a - b + c` is `(a - b) + c`: each operator makes a node that takes the
  * expression so far as its left operand. The operands of these operators are terms, see `parse_term`, so the
  * operators of a term bind tighter: `a + b * c` is `a + (b * c)`.
@@ -2435,7 +2435,8 @@ static Ast_Node_Index parse_sum(Parser *parser) {
     for (size_t i = 0; i < parser->token_count; i += 1) {
         Token_Kind operator = parse_token_current(parser)->kind;
         if (operator != TOKEN_KIND_PLUS && operator != TOKEN_KIND_MINUS &&
-            operator != TOKEN_KIND_PLUS_PLUS && operator != TOKEN_KIND_PIPE) {
+            operator != TOKEN_KIND_PLUS_PLUS && operator != TOKEN_KIND_PIPE &&
+            operator != TOKEN_KIND_TILDE) {
             break;
         }
         parse_token_advance(parser);
@@ -2452,6 +2453,8 @@ static Ast_Node_Index parse_sum(Parser *parser) {
             node_type = AST_NODE_TYPE_CONCATENATION;
         } else if (operator == TOKEN_KIND_PIPE) {
             node_type = AST_NODE_TYPE_BITWISE_OR;
+        } else if (operator == TOKEN_KIND_TILDE) {
+            node_type = AST_NODE_TYPE_BITWISE_XOR;
         }
         Ast_Node_Index arithmetic = parse_node_make(parser, node_type);
         if (arithmetic == AST_NODE_INDEX_NONE) {
