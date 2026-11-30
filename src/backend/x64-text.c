@@ -836,7 +836,7 @@ static bool x64_text_format_operands(X64_Text_Formatter *formatter, X64_Text_Cur
         // register.
         static Str const GROUP[8] = {
             {.bytes = "add ", .length = 4}, {.bytes = "or ", .length = 3},
-            {.bytes = NULL, .length = 0},   {.bytes = NULL, .length = 0},
+            {.bytes = "adc ", .length = 4}, {.bytes = NULL, .length = 0},
             {.bytes = "and ", .length = 4}, {.bytes = "sub ", .length = 4},
             {.bytes = NULL, .length = 0},   {.bytes = "cmp ", .length = 4},
         };
