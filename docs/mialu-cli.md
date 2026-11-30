@@ -275,3 +275,5 @@ frame (x64-win32)              512 KiB for a procedure, half of the stack of 1 M
 ```
 
 A source file or a program that is larger is an error that says so.
+
+The memory for the largest program is reserved when the compiler starts: about 500 MiB, 550 MiB for a build with `--debug` and 800 MiB for the `wat` target and `dump-asm`. What is used of it grows with the program: a few MiB for a small one, and about 100 MiB for one of 80,000 lines. The time to compile grows about linearly with the number of lines: 80,000 lines of small procedures build in about half a second with a release build of the compiler. A single procedure with thousands of variables takes longer, because each name is looked for among them one by one.
