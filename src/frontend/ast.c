@@ -53,6 +53,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_DEREFERENCE:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_ENUM_LITERAL:
     case AST_NODE_TYPE_ENUM_MEMBER:
     case AST_NODE_TYPE_ENUM_TYPE:
@@ -103,6 +104,10 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     // Unreachable: every node type is handled above.
     assert(false);
     return false;
+}
+
+bool ast_node_type_is_remainder(Ast_Node_Type node_type) {
+    return node_type == AST_NODE_TYPE_MODULO || node_type == AST_NODE_TYPE_REMAINDER;
 }
 
 bool ast_node_type_is_shift(Ast_Node_Type node_type) {
@@ -702,6 +707,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
             break;
         case AST_NODE_TYPE_RANGE:
             printf("RANGE %s\n", node.payload.range.is_inclusive ? "inclusive" : "exclusive");
+            break;
+        case AST_NODE_TYPE_REMAINDER:
+            printf("REMAINDER\n");
             break;
         case AST_NODE_TYPE_RETURN_STATEMENT:
             printf("RETURN_STATEMENT\n");

@@ -1650,6 +1650,7 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION: {
         // The operands have one type, which an untyped constant takes from the other, as a member

@@ -57,7 +57,7 @@ A global variable is in the data of the program, `.data`, after the temporary st
 
 `+`, `-` and `*` are the instructions `add`, `sub` and `imul` of two 64-bit registers, which wrap around on overflow, as the language says, because the low 64 bits of a sum or a product are the same for signed and unsigned numbers. `/` is `cqo`, which widens the dividend with its sign, and `idiv`, which truncates toward zero. `idiv` traps when the divisor is zero or when the smallest `Int` is divided by -1, which stops the program with an exception of Windows. The assignments `+=`, `-=`, `*=` and `/=` load the variable, work out the operator with the value and store the result.
 
-`mod` takes the remainder that the division leaves in `rdx`, of `idiv`, or of `div` for a `U32` and a `U64`. Before `idiv` a divisor of -1 clears the dividend, because the smallest `Int` divided by -1 would trap, and nothing is left of any number divided by it.
+`mod` takes the remainder that the division leaves in `rdx`, of `idiv`, or of `div` for a `U32` and a `U64`. Before `idiv` a divisor of -1 clears the dividend, because the smallest `Int` divided by -1 would trap, and nothing is left of any number divided by it. `rem` of a signed type does the same, and then adds the divisor to a remainder that is not zero and whose sign is not the one of the divisor.
 
 A bitwise operator loads its operands into `rax` and `rcx` and is one instruction between them: `and` for `&`, `or` for `|` and `xor` for `~`, and `not` of `rcx` before `and` for `&~`. The word of a number of a smaller type has its sign filled in, or zeros above it, which the operator of two such words keeps, so nothing follows it, also for an `I32`, a `U32`, a `Byte` and an enum.
 

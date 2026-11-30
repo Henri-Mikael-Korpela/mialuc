@@ -509,6 +509,9 @@ static byte            wasm_comparison_opcode_i32             (Ast_Comparison_Op
 static byte            wasm_comparison_opcode_u64             (Ast_Comparison_Operator operator);
 static byte            wasm_division_opcode                   (Wasm_Type type);
 static byte            wasm_modulo_opcode                     (Wasm_Type type);
+static void            wasm_remainder_write                   (Wasm_Builder *builder,
+                                                               Ast_Node_Index procedure,
+                                                               Ast_Node_Index operation);
 static bool            wasm_type_is_32_bit_integer            (Wasm_Type type);
 static bool            wasm_is_ascii_rune_constant            (Wasm_Builder const *builder,
                                                                Ast_Node_Index expression);
@@ -4796,6 +4799,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return wasm_arithmetic_type(builder, expression);
@@ -5276,9 +5280,9 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
         // constant is accepted when it fits in it, so `x + 1.5` is an `F32` and `n + 1.5` is an
         // error.
         Wasm_Type operation_type = wasm_arithmetic_type(builder, operation);
-        // A modulo is of integers only, so floats are not what it takes.
+        // A modulo and a remainder are of integers only, so floats are not what they take.
         if (not wasm_value_is_accepted(builder, operation_type, left) ||
-            (node->node_type == AST_NODE_TYPE_MODULO && wasm_type_is_float(operation_type))) {
+            (ast_node_type_is_remainder(node->node_type) && wasm_type_is_float(operation_type))) {
             return wasm_fail(builder, WASM_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID,
                              wasm_expression_subject(builder, definition, left));
         }
@@ -6256,6 +6260,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
     case AST_NODE_TYPE_COMPARISON:
@@ -6503,6 +6508,9 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_MODULO:
         wasm_write_byte(&builder->writer,
                         wasm_modulo_opcode(wasm_arithmetic_type(builder, current)));
+        break;
+    case AST_NODE_TYPE_REMAINDER:
+        wasm_remainder_write(builder, procedure, current);
         break;
     case AST_NODE_TYPE_MULTIPLICATION:
         if (wasm_type_is_float(wasm_arithmetic_type(builder, current))) {
@@ -7136,6 +7144,64 @@ static byte wasm_modulo_opcode(Wasm_Type type) {
 }
 
 /**
+ * Writes the instructions of the remainder `operation` of `procedure`, whose operands are on the
+ * stack: what is left of the division that rounds down. For the unsigned types it is the modulo.
+ * For a signed one the divisor and the modulo are kept in locals, and `select` takes their sum
+ * when the modulo is not zero and the sign of the two differs, and the modulo otherwise.
+ */
+static void wasm_remainder_write(Wasm_Builder *builder, Ast_Node_Index procedure,
+                                 Ast_Node_Index operation) {
+    assert(builder->nodes[operation].node_type == AST_NODE_TYPE_REMAINDER);
+
+    Wasm_Writer *writer = &builder->writer;
+    Wasm_Type type = wasm_arithmetic_type(builder, operation);
+    byte modulo = wasm_modulo_opcode(type);
+    if (type.kind == WASM_VALUE_TYPE_U32 || type.kind == WASM_VALUE_TYPE_U64) {
+        wasm_write_byte(writer, modulo);
+        return;
+    }
+
+    bool is_32 = type.kind == WASM_VALUE_TYPE_I32;
+    size_t divisor = wasm_scratch_local_index(builder, procedure,
+                                              is_32 ? WASM_SCRATCH_FIRST : WASM_SCRATCH_LOW);
+    size_t left = wasm_scratch_local_index(builder, procedure,
+                                           is_32 ? WASM_SCRATCH_SECOND : WASM_SCRATCH_HIGH);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, divisor);
+    wasm_write_byte(writer, modulo);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, left);
+    // The two values that `select` chooses from: the sum, and the modulo.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, left);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, divisor);
+    wasm_write_byte(writer, is_32 ? WASM_OPCODE_I32_ADD : WASM_OPCODE_I64_ADD);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, left);
+    // The condition: the modulo is not zero, and an xor of it and the divisor is below zero,
+    // which it is when their signs differ.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, left);
+    if (is_32) {
+        wasm_write_i32_const(writer, 0);
+        wasm_write_byte(writer, WASM_OPCODE_I32_NE);
+    } else {
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, 0);
+        wasm_write_byte(writer, WASM_OPCODE_I64_NE);
+    }
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, left);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, divisor);
+    if (is_32) {
+        wasm_write_byte(writer, WASM_OPCODE_I32_XOR);
+        wasm_write_i32_const(writer, 0);
+        wasm_write_byte(writer, WASM_OPCODE_I32_LT_S);
+    } else {
+        wasm_write_byte(writer, WASM_OPCODE_I64_XOR);
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, 0);
+        wasm_write_byte(writer, WASM_OPCODE_I64_LT_S);
+    }
+    wasm_write_byte(writer, WASM_OPCODE_I32_AND);
+    wasm_write_byte(writer, WASM_OPCODE_SELECT);
+}
+
+/**
  * Returns the instruction that applies the operator of the assignment `node_type`, such as `-=`, to
  * two values of `type`, which is `Int` or a float type.
  */
@@ -7314,8 +7380,8 @@ static bool wasm_procedure_uses_arrays(Wasm_Builder const *builder, Ast_Node_Ind
             node_type == AST_NODE_TYPE_DEREFERENCE || wasm_cast_is_array(builder, node)) {
             return true;
         }
-        // A shift keeps its count in a scratch local.
-        if (ast_node_type_is_shift(node_type)) {
+        // A shift keeps its count in a scratch local, and a remainder its divisor.
+        if (ast_node_type_is_shift(node_type) || node_type == AST_NODE_TYPE_REMAINDER) {
             return true;
         }
         // `length_of` keeps the length of its argument in a scratch local.
@@ -8510,6 +8576,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_MATCH_STATEMENT:
     case AST_NODE_TYPE_MODULE:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
     case AST_NODE_TYPE_NIL_LITERAL:
@@ -9139,6 +9206,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         // A float literal is of the type of the operation. Another operand that is a constant says

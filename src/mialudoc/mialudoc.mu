@@ -1343,7 +1343,7 @@ has_lower_case :: proc(word: []Byte) Bool ->
 /// for a literal word and `t` for a type, which starts with a letter in upper case and is not all of
 /// them. It is empty for a word that has no style, such as the name of a variable.
 word_kind :: proc(word: []Byte) Str ->
-    if list_has("and break case cast const continue defer dynamic else enum for foreign if import in match mod not or package proc return struct type_id type_info_of union", word) ->
+    if list_has("and break case cast const continue defer dynamic else enum for foreign if import in match mod not or package proc rem return struct type_id type_info_of union", word) ->
         return "k"
     if list_has("false nil true", word) ->
         return "n"
@@ -1683,7 +1683,7 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []By
             category := "Other"
             if list_has("ARRAY_TYPE ENUM_TYPE POINTER_TYPE PROCEDURE_TYPE STRUCT_TYPE TYPE_NAME", name) ->
                 category = "Type"
-            else if list_has("ADDITION AND BITWISE_OR BITWISE_XOR BITWISE_AND BITWISE_AND_NOT SHIFT_LEFT SHIFT_RIGHT MODULO CAST COMPARISON CONCATENATION DIVISION MULTIPLICATION NOT OR SUBTRACTION ADDRESS_OF DEREFERENCE", name) ->
+            else if list_has("ADDITION AND BITWISE_OR BITWISE_XOR BITWISE_AND BITWISE_AND_NOT SHIFT_LEFT SHIFT_RIGHT MODULO REMAINDER CAST COMPARISON CONCATENATION DIVISION MULTIPLICATION NOT OR SUBTRACTION ADDRESS_OF DEREFERENCE", name) ->
                 category = "Operator"
             else if list_has("CALL FIELD_ACCESS IDENTIFIER SLICE SUBSCRIPT TYPE_INFO_OF", name) ->
                 category = "Expression"
@@ -1726,7 +1726,7 @@ keyword_category :: proc(word: []Byte, is_unused: Bool) Str ->
         return "Control flow"
     if list_has("cast", word) ->
         return "Conversions"
-    if list_has("mod", word) ->
+    if list_has("mod rem", word) ->
         return "Arithmetic"
     if list_has("const dynamic enum foreign import package proc struct type_id union", word) ->
         return "Definitions"

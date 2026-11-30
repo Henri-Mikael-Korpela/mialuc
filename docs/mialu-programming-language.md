@@ -181,7 +181,7 @@ match mod
 not
 or
 package proc
-return
+rem return
 struct
 type_id type_info_of
 union
@@ -618,6 +618,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `<<`     | Left shift. See [Shift operators](#shift-operators). | 6 | `x := 1 << 4` makes `x` 16 |
 | `>>`     | Right shift. See [Shift operators](#shift-operators). | 6 | `x := 16 >> 2` makes `x` 4 |
 | `mod`    | Modulo. What is left of the division that truncates, see [Arithmetic operators](#arithmetic-operators). | 6 | `x := 7 mod 3` makes `x` 1 |
+| `rem`    | Remainder. What is left of the division that rounds down, see [Arithmetic operators](#arithmetic-operators). | 6 | `x := -7 rem 3` makes `x` 2 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
 | `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `%`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
@@ -672,8 +673,9 @@ Addition, subtraction, multiplication and division are defined for [`Int`](#inte
 | `a * b`  | Multiplication. | 6 | `x := 2 + 3 * 4` makes `x` 14 |
 | `a / b`  | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
 | `a mod b` | Modulo, what is left of the division that truncates. Integers only. | 6 | `x := -7 mod 3` makes `x` -1 |
+| `a rem b` | Remainder, what is left of the division that rounds down. Integers only. | 6 | `x := -7 rem 3` makes `x` 2 |
 
-`+` and `-` have the same precedence, and so do `*`, `/` and `mod`, and operators of the same precedence are left associative. So `a + b + c` means `(a + b) + c`, `a - b + c` means `(a - b) + c`, `5 - 1 + 2` is 6 and not 2, and `8 / 2 * 3` is 12 and not 1. An operator of a higher precedence binds tighter, so `2 + 3 * 4` means `2 + (3 * 4)`, which is 14 and not 20, and `20 - 12 / 4` means `20 - (12 / 4)`, which is 17 and not 2. [Parentheses](#grouping-with-parentheses) change the order, so `(2 + 3) * 4` is 20.
+`+` and `-` have the same precedence, and so do `*`, `/`, `mod` and `rem`, and operators of the same precedence are left associative. So `a + b + c` means `(a + b) + c`, `a - b + c` means `(a - b) + c`, `5 - 1 + 2` is 6 and not 2, and `8 / 2 * 3` is 12 and not 1. An operator of a higher precedence binds tighter, so `2 + 3 * 4` means `2 + (3 * 4)`, which is 14 and not 20, and `20 - 12 / 4` means `20 - (12 / 4)`, which is 17 and not 2. [Parentheses](#grouping-with-parentheses) change the order, so `(2 + 3) * 4` is 20.
 
 Division of `Int` values truncates toward zero, as described in [Integers](#integers), while division of floats is not truncated, so `7.0 / 2.0` is 3.5. Dividing by zero is an error at compile-time when both operands are constants, see [Constants](#constants).
 
@@ -687,7 +689,23 @@ last_digit :: proc(n: Int) Int ->
     return n mod 10
 ```
 
-The arithmetic can be combined with an assignment, see [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators), but `mod` has no assignment operator of its own.
+The arithmetic can be combined with an assignment, see [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators), but `mod` and `rem` have no assignment operators of their own.
+
+`a rem b` is what is left of `a` when the quotient is rounded down, toward the smaller number, instead of toward zero. It takes the operands that `mod` does and has the sign of `b`: `7 rem 3` and `-7 rem -3` give 1 and -1, `-7 rem 3` is 2 and `7 rem -3` is -2. So for a `b` above zero it is from 0 to `b - 1` for every `a`, which is what an index that goes around the elements of an array needs. The two are the same when the signs of `a` and `b` are the same, when nothing is left, and for the unsigned types, which have no sign. A division by zero is handled as for `mod`.
+
+| `a` | `b` | `a / b` | `a mod b` | `a rem b` |
+|-----|-----|---------|-----------|-----------|
+| 7 | 3 | 2 | 1 | 1 |
+| -7 | 3 | -2 | -1 | 2 |
+| 7 | -3 | -2 | 1 | -2 |
+| -7 | -3 | 2 | -1 | -1 |
+
+```mialu
+previous_index :: proc(index: Int, count: Int) Int ->
+    return (index - 1) rem count
+```
+
+> **Lessons learnt from C** In C, `%` is the remainder of the division that truncates, so `(index - 1) % count` is -1 for the index 0, and reads outside of an array. Mialu has both operators, and the one that is written says which is meant. Languages do not agree on the names: Ada and Haskell call the truncated one `rem` and the floored one `mod`, the other way round from Mialu.
 
 ### Assignment and compound assignment operators
 

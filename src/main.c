@@ -953,7 +953,7 @@ static Ast_Node_Index main_enum_of_access(Ast_Node const *nodes, Semantic_Bindin
 static bool main_node_type_is_arithmetic(Ast_Node_Type node_type) {
     return node_type == AST_NODE_TYPE_ADDITION || node_type == AST_NODE_TYPE_SUBTRACTION ||
            node_type == AST_NODE_TYPE_MULTIPLICATION || node_type == AST_NODE_TYPE_DIVISION ||
-           node_type == AST_NODE_TYPE_MODULO ||
+           ast_node_type_is_remainder(node_type) ||
            ast_node_type_is_bitwise(node_type) || ast_node_type_is_shift(node_type);
 }
 
@@ -2716,6 +2716,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_KEYWORD_PROC:
             printf("KEYWORD_PROC\n");
+            break;
+        case TOKEN_KIND_KEYWORD_REM:
+            printf("KEYWORD_REM\n");
             break;
         case TOKEN_KIND_KEYWORD_RETURN:
             printf("KEYWORD_RETURN\n");

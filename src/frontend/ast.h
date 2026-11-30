@@ -68,6 +68,7 @@ typedef enum {
     AST_NODE_TYPE_PROCEDURE,
     AST_NODE_TYPE_PROCEDURE_TYPE,
     AST_NODE_TYPE_RANGE,
+    AST_NODE_TYPE_REMAINDER,
     AST_NODE_TYPE_RETURN_STATEMENT,
     AST_NODE_TYPE_RUNE_LITERAL,
     AST_NODE_TYPE_SCOPE_STATEMENT,
@@ -456,6 +457,8 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   the subject). Whether the end is part of the range is in the payload. It is the child of an
  *   `AST_NODE_TYPE_FOR_STATEMENT` or the pattern of an `AST_NODE_TYPE_MATCH_CASE`, and not an
  *   expression itself.
+ * - `AST_NODE_TYPE_REMAINDER`: two children, the dividend and the divisor of `rem`, in that
+ *   order. Like `AST_NODE_TYPE_MODULO`, but of the division that rounds down.
  * - `AST_NODE_TYPE_RETURN_STATEMENT`: one child for each returned value, in the order of the
  *   source, each one an expression: one value, or as many as the procedure has return types,
  *   separated by commas in the source, as in `return a / b, a - b`. A `return` of a procedure that
@@ -763,6 +766,12 @@ bool ast_node_type_is_bitwise(Ast_Node_Type node_type);
  * integer, and whose right operand is the count of places, an integer of any type.
  */
 bool ast_node_type_is_shift(Ast_Node_Type node_type);
+
+/**
+ * Returns whether `node_type` is `mod` or `rem`, the operators of what is left of a division of
+ * two integers.
+ */
+bool ast_node_type_is_remainder(Ast_Node_Type node_type);
 
 /**
  * Returns the subject of `match`, an `AST_NODE_TYPE_MATCH_STATEMENT`, which is its first child

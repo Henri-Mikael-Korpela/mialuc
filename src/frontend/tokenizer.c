@@ -693,6 +693,8 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_ELSE;
     } else if (str_equals(text, STR("enum"))) {
         return TOKEN_KIND_KEYWORD_ENUM;
+    } else if (str_equals(text, STR("rem"))) {
+        return TOKEN_KIND_KEYWORD_REM;
     } else if (str_equals(text, STR("return"))) {
         return TOKEN_KIND_KEYWORD_RETURN;
     } else if (str_equals(text, STR("struct"))) {

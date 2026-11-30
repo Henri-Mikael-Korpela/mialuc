@@ -144,6 +144,10 @@ typedef enum {
      */
     TOKEN_KIND_KEYWORD_PACKAGE,
     TOKEN_KIND_KEYWORD_PROC,
+    /**
+     * `rem`, the remainder of a division that rounds down, as in `a rem b`.
+     */
+    TOKEN_KIND_KEYWORD_REM,
     TOKEN_KIND_KEYWORD_RETURN,
     TOKEN_KIND_KEYWORD_STRUCT,
     TOKEN_KIND_KEYWORD_TRUE,

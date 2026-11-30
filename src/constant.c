@@ -82,6 +82,8 @@ static Constant_Step  constant_step            (Constant_Evaluation const *evalu
                                                 Ast_Node_Index node);
 static Constant_Step  constant_step_done       (Constant_Value value);
 static Constant_Step  constant_step_down       (Ast_Node_Index child);
+static Constant_Value constant_remainder       (Constant_Value left, Constant_Value right,
+                                                Ast_Node_Index operation);
 static size_t         constant_rune_encode     (uint32_t code_point, char *bytes);
 static Constant_Value constant_shift           (Ast_Node const *nodes, Ast_Node_Index operation,
                                                 Constant_Value left, Constant_Value count);
@@ -397,6 +399,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_CONCATENATION:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MODULO:
+    case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_OR:
     case AST_NODE_TYPE_SUBTRACTION: {
@@ -999,8 +1002,8 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
     assert(right.status == CONSTANT_STATUS_OK);
 
     if (constant_type_is_float(left.type) && constant_type_is_float(right.type)) {
-        // A modulo is of integers only.
-        if (nodes[operation].node_type == AST_NODE_TYPE_MODULO) {
+        // A modulo and a remainder are of integers only.
+        if (ast_node_type_is_remainder(nodes[operation].node_type)) {
             return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
         }
         return constant_float_arithmetic(nodes, operation, left, right);
@@ -1025,6 +1028,8 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
         result = constant_divide(left, right, operation);
     } else if (operator == AST_NODE_TYPE_MODULO) {
         result = constant_modulo(left, right, operation);
+    } else if (operator == AST_NODE_TYPE_REMAINDER) {
+        result = constant_remainder(left, right, operation);
     } else if (operator == AST_NODE_TYPE_MULTIPLICATION) {
         result = constant_multiply(left, right, operation);
     } else {
@@ -1219,6 +1224,24 @@ static Constant_Value constant_modulo(Constant_Value left, Constant_Value right,
         return constant_make(CONSTANT_TYPE_UNTYPED_INTEGER, 0);
     }
     return constant_make(CONSTANT_TYPE_UNTYPED_INTEGER, a % b);
+}
+
+/**
+ * Returns `left rem right`, which is what is left of the division that rounds down, so it has the
+ * sign of `right`: the modulo, and `right` added to it when the signs of the two differ. Dividing
+ * by zero has no result.
+ */
+static Constant_Value constant_remainder(Constant_Value left, Constant_Value right,
+                                         Ast_Node_Index operation) {
+    Constant_Value result = constant_modulo(left, right, operation);
+    if (result.status != CONSTANT_STATUS_OK) {
+        return result;
+    }
+    // The sum of two numbers of signs that differ always fits.
+    if (result.integer != 0 && (result.integer < 0) != (right.integer < 0)) {
+        result.integer += right.integer;
+    }
+    return result;
 }
 
 /**
