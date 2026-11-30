@@ -746,6 +746,24 @@ is_table_separator :: proc(text: []Byte) Bool ->
             return false
     return true
 
+/// The most bytes of a cell of a table whose escaped bars are taken for bars.
+CELL_BYTES :: 4096
+
+/// Copies the text of a cell of a table to `buffer` without the backslash before each bar, which a
+/// table needs for a bar that does not end the cell, also in `code`, and gives the copy. A cell that
+/// does not fit in the buffer is given as it is.
+unescape_bars :: proc(cell: []Byte, buffer: []Byte) []Byte ->
+    if length_of(cell) > length_of(buffer) ->
+        return cell
+    length := 0
+    index := 0
+    for index < length_of(cell) ->
+        if cell[index] == '\\' and index + 1 < length_of(cell) and cell[index + 1] == '|' ->
+            index += 1
+        length = put_byte(buffer, length, cell[index])
+        index += 1
+    return buffer[0:length]
+
 /// Puts the cells of a row of a table, which are between the `|` of the line, but not those that are
 /// in `code` or have a backslash before them.
 render_table_row :: proc(out: ^Output, text: []Byte, is_head: Bool) ->
@@ -777,7 +795,8 @@ render_table_cell :: proc(out: ^Output, cell: []Byte, is_head: Bool) ->
         emit_text(out, "<th>")
     else ->
         emit_text(out, "<td>")
-    render_inline(out, trimmed)
+    unescaped := [CELL_BYTES]Byte { .. = 0 }
+    render_inline(out, unescape_bars(trimmed, unescaped[:]))
     if is_head ->
         emit_text(out, "</th>")
     else ->
@@ -1664,7 +1683,7 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []By
             category := "Other"
             if list_has("ARRAY_TYPE ENUM_TYPE POINTER_TYPE PROCEDURE_TYPE STRUCT_TYPE TYPE_NAME", name) ->
                 category = "Type"
-            else if list_has("ADDITION AND CAST COMPARISON CONCATENATION DIVISION MULTIPLICATION NOT OR SUBTRACTION ADDRESS_OF DEREFERENCE", name) ->
+            else if list_has("ADDITION AND BITWISE_OR CAST COMPARISON CONCATENATION DIVISION MULTIPLICATION NOT OR SUBTRACTION ADDRESS_OF DEREFERENCE", name) ->
                 category = "Operator"
             else if list_has("CALL FIELD_ACCESS IDENTIFIER SLICE SUBSCRIPT TYPE_INFO_OF", name) ->
                 category = "Expression"
@@ -1793,8 +1812,11 @@ emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
             emit_text(out, "}")
             start = end
 
-/// The group of an operator of the precedence.
-operator_category :: proc(precedence: Int) Str ->
+/// The group of an operator, which is told by its symbol for a bitwise one, and by its precedence
+/// for the others.
+operator_category :: proc(symbol: []Byte, precedence: Int) Str ->
+    if list_has("|", symbol) ->
+        return "Bitwise"
     if precedence == 0 ->
         return "Definition and assignment"
     if precedence <= 3 ->
@@ -1843,7 +1865,8 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
         bars := [6]Int { .. = 0 }
         count := 0
         for index in 0..<length_of(text) ->
-            if text[index] == '|' ->
+            // A bar with a backslash before it is a part of a cell.
+            if text[index] == '|' and (index == 0 or text[index - 1] not= '\\') ->
                 if count < 6 ->
                     bars[count] = index
                 count += 1
@@ -1881,16 +1904,19 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
             is_first^ = false
         else ->
             emit_text(out, ",")
+        operator_bytes := [64]Byte { .. = 0 }
+        symbol := unescape_bars(operator_text[operator_start:operator_end], operator_bytes[:])
         emit_text(out, "{\"operator\":")
-        emit_json_string(out, operator_text[operator_start:operator_end])
+        emit_json_string(out, symbol)
         emit_text(out, ",\"description\":\"")
         emit_json_bytes(out, description, true)
         emit_text(out, "\",\"precedence\":")
         emit_bytes_text(out, precedence_text)
         emit_text(out, ",\"example\":")
-        emit_json_string(out, example)
+        example_bytes := [CELL_BYTES]Byte { .. = 0 }
+        emit_json_string(out, unescape_bars(example, example_bytes[:]))
         emit_text(out, ",\"category\":\"")
-        emit_text(out, operator_category(precedence))
+        emit_text(out, operator_category(symbol, precedence))
         emit_text(out, "\"}")
 
 /// Puts the operators, from the one that binds loosest to the one that binds tightest, with the

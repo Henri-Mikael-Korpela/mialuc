@@ -45,6 +45,10 @@ typedef enum {
      * Written before an expression to take its address, as in `%x`.
      */
     TOKEN_KIND_PERCENT = '%',
+    /**
+     * The bitwise or, as in `a | b`.
+     */
+    TOKEN_KIND_PIPE = '|',
     TOKEN_KIND_PLUS = '+',
     TOKEN_KIND_SLASH = '/',
     TOKEN_KIND_TYPE_SEPARATOR = ':',

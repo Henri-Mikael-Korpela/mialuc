@@ -1159,14 +1159,15 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
             result.tokens.length += 1;
             offset += 1;
         }
-        // The brackets, the braces, the caret and the percent sign are single tokens that mean the
-        // same everywhere: `^` and `%` are never the start of a longer token.
+        // The brackets, the braces, the caret, the percent sign and the bar are single tokens that
+        // mean the same everywhere: `^`, `%` and `|` are never the start of a longer token.
         else if (character == (char)TOKEN_KIND_BRACE_LEFT ||
                  character == (char)TOKEN_KIND_BRACE_RIGHT ||
                  character == (char)TOKEN_KIND_BRACKET_LEFT ||
                  character == (char)TOKEN_KIND_BRACKET_RIGHT ||
                  character == (char)TOKEN_KIND_CARET ||
-                 character == (char)TOKEN_KIND_PERCENT) {
+                 character == (char)TOKEN_KIND_PERCENT ||
+                 character == (char)TOKEN_KIND_PIPE) {
             token_elements[result.tokens.length] = (Token){
                 .kind = (Token_Kind)character,
                 .source_offset = (uint32_t)offset,

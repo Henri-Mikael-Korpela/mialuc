@@ -48,6 +48,8 @@ static Constant_Value constant_add             (Constant_Value left, Constant_Va
                                                 Ast_Node_Index operation);
 static Constant_Value constant_arithmetic      (Ast_Node const *nodes, Ast_Node_Index operation,
                                                 Constant_Value left, Constant_Value right);
+static Constant_Value constant_bitwise         (Ast_Node const *nodes, Ast_Node_Index operation,
+                                                Constant_Value left, Constant_Value right);
 static Constant_Value constant_comparison      (Ast_Node const *nodes, Ast_Node_Index comparison,
                                                 Constant_Value left, Constant_Value right);
 static Constant_Value constant_concatenate     (Constant_Evaluation const *evaluation,
@@ -55,6 +57,8 @@ static Constant_Value constant_concatenate     (Constant_Evaluation const *evalu
                                                 Constant_Value left, Constant_Value right);
 static Constant_Value constant_int_to_str      (Constant_Evaluation const *evaluation,
                                                 Ast_Node_Index call, Constant_Value number);
+static Constant_Value constant_integer_type    (Ast_Node_Index operation, Constant_Value left,
+                                                Constant_Value right);
 static Constant_Value constant_convert         (Ast_Node const *nodes, Ast_Node_Index definition,
                                                 Constant_Value value);
 static Ast_Node_Index constant_definition_type (Ast_Node const *nodes,
@@ -376,6 +380,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     }
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_AND:
+    case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_CONCATENATION:
     case AST_NODE_TYPE_DIVISION:
@@ -411,6 +416,9 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         }
         if (current->node_type == AST_NODE_TYPE_AND || current->node_type == AST_NODE_TYPE_OR) {
             return constant_step_done(constant_logical(nodes, node, values[left], values[right]));
+        }
+        if (ast_node_type_is_bitwise(current->node_type)) {
+            return constant_step_done(constant_bitwise(nodes, node, values[left], values[right]));
         }
         return constant_step_done(constant_arithmetic(nodes, node, values[left], values[right]));
     }
@@ -773,9 +781,98 @@ static Constant_Value constant_int_to_str(Constant_Evaluation const *evaluation,
 }
 
 /**
+ * Returns the type that `operation`, arithmetic or a bitwise operator of the two integers `left`
+ * and `right`, has, as an `OK` value of that type, whose number means nothing, or the failure of
+ * operands that it does not take. Two untyped integers give an untyped one, and an untyped one
+ * takes the type of the other, which it must fit in. Typed integers must have the same type,
+ * because nothing is converted. A `Byte` is only taken with `is_byte_taken`, which arithmetic
+ * does not set.
+ */
+static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_Value left,
+                                            Constant_Value right) {
+    assert(constant_type_is_integer(left.type));
+    assert(constant_type_is_integer(right.type));
+
+    // An `I32` is worked with another `I32`, or an untyped integer that fits in it, and not with
+    // an `Int`, because nothing is converted. The others are the same.
+    bool is_i32 = left.type == CONSTANT_TYPE_I32 || right.type == CONSTANT_TYPE_I32;
+    bool is_i64 = left.type == CONSTANT_TYPE_I64 || right.type == CONSTANT_TYPE_I64;
+    bool is_u32 = left.type == CONSTANT_TYPE_U32 || right.type == CONSTANT_TYPE_U32;
+    bool is_u64 = left.type == CONSTANT_TYPE_U64 || right.type == CONSTANT_TYPE_U64;
+    bool is_byte = left.type == CONSTANT_TYPE_BYTE || right.type == CONSTANT_TYPE_BYTE;
+    bool is_int = left.type == CONSTANT_TYPE_INT || right.type == CONSTANT_TYPE_INT;
+    // The sized types are not worked with each other, or with an `Int`.
+    size_t sized_count = (size_t)is_i32 + (size_t)is_i64 + (size_t)is_u32 + (size_t)is_u64 +
+                         (size_t)is_byte;
+    if (sized_count > 1 || (sized_count == 1 && is_int)) {
+        return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
+    }
+    // An untyped operand of an unsigned type, an `I32` or a `Byte` must be a number that the type
+    // holds.
+    Constant_Value const operands[2] = {left, right};
+    for (size_t i = 0; i < 2; i += 1) {
+        if (operands[i].type != CONSTANT_TYPE_UNTYPED_INTEGER) {
+            continue;
+        }
+        if ((is_byte && not constant_is_byte(operands[i])) ||
+            (is_i32 && not constant_is_i32(operands[i])) ||
+            (is_u32 && not constant_is_u32(operands[i])) ||
+            (is_u64 && not constant_is_u64(operands[i]))) {
+            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, operation);
+        }
+    }
+
+    Constant_Type type = CONSTANT_TYPE_UNTYPED_INTEGER;
+    if (is_int) {
+        type = CONSTANT_TYPE_INT;
+    } else if (is_i32) {
+        type = CONSTANT_TYPE_I32;
+    } else if (is_i64) {
+        type = CONSTANT_TYPE_I64;
+    } else if (is_u32) {
+        type = CONSTANT_TYPE_U32;
+    } else if (is_u64) {
+        type = CONSTANT_TYPE_U64;
+    } else if (is_byte) {
+        type = CONSTANT_TYPE_BYTE;
+    }
+    return constant_make(type, 0);
+}
+
+/**
+ * Returns the value of the bitwise `operation` of two constants, which are integers, see
+ * `constant_integer_type`. The bits of a signed number are those of its two's complement, and the
+ * result of two numbers of a type is a number of it, so nothing is checked after it.
+ */
+static Constant_Value constant_bitwise(Ast_Node const *nodes, Ast_Node_Index operation,
+                                       Constant_Value left, Constant_Value right) {
+    assert(left.status == CONSTANT_STATUS_OK);
+    assert(right.status == CONSTANT_STATUS_OK);
+
+    if (not constant_type_is_integer(left.type) || not constant_type_is_integer(right.type)) {
+        return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
+    }
+    Constant_Value typed = constant_integer_type(operation, left, right);
+    if (typed.status != CONSTANT_STATUS_OK) {
+        return typed;
+    }
+
+    int64_t result = 0;
+    switch (nodes[operation].node_type) {
+    case AST_NODE_TYPE_BITWISE_OR:
+        result = left.integer | right.integer;
+        break;
+    default:
+        assert(false);
+        break;
+    }
+    return constant_make(typed.type, result);
+}
+
+/**
  * Returns the value of the arithmetic `operation` of two constants. Both are integers, and not a
- * typed `Byte`, which has no arithmetic. Two untyped integers give an untyped one, and an untyped
- * one with an `Int` gives an `Int`.
+ * typed `Byte`, which has no arithmetic, or both are floats. The type of two integers is the one
+ * of `constant_integer_type`.
  */
 static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index operation,
                                           Constant_Value left, Constant_Value right) {
@@ -792,32 +889,9 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
     if (left.type == CONSTANT_TYPE_BYTE || right.type == CONSTANT_TYPE_BYTE) {
         return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
     }
-    // An `I32` is worked with another `I32`, or an untyped integer that fits in it, and not with
-    // an `Int`, because nothing is converted.
-    bool is_i32 = left.type == CONSTANT_TYPE_I32 || right.type == CONSTANT_TYPE_I32;
-    bool is_i64 = left.type == CONSTANT_TYPE_I64 || right.type == CONSTANT_TYPE_I64;
-    bool is_u32 = left.type == CONSTANT_TYPE_U32 || right.type == CONSTANT_TYPE_U32;
-    bool is_u64 = left.type == CONSTANT_TYPE_U64 || right.type == CONSTANT_TYPE_U64;
-    // The sized types are not worked with each other, or with an `Int`.
-    size_t sized_count = (size_t)is_i32 + (size_t)is_i64 + (size_t)is_u32 + (size_t)is_u64;
-    if (sized_count > 1 ||
-        (sized_count == 1 && (left.type == CONSTANT_TYPE_INT || right.type == CONSTANT_TYPE_INT))) {
-        return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
-    }
-    // An untyped operand of an unsigned type must be a number that the type holds.
-    if ((is_u32 && ((left.type == CONSTANT_TYPE_UNTYPED_INTEGER && not constant_is_u32(left)) ||
-                    (right.type == CONSTANT_TYPE_UNTYPED_INTEGER && not constant_is_u32(right)))) ||
-        (is_u64 && ((left.type == CONSTANT_TYPE_UNTYPED_INTEGER && not constant_is_u64(left)) ||
-                    (right.type == CONSTANT_TYPE_UNTYPED_INTEGER && not constant_is_u64(right))))) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, operation);
-    }
-    if (is_i32) {
-        if (left.type == CONSTANT_TYPE_UNTYPED_INTEGER && not constant_is_i32(left)) {
-            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, operation);
-        }
-        if (right.type == CONSTANT_TYPE_UNTYPED_INTEGER && not constant_is_i32(right)) {
-            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, operation);
-        }
+    Constant_Value typed = constant_integer_type(operation, left, right);
+    if (typed.status != CONSTANT_STATUS_OK) {
+        return typed;
     }
 
     Ast_Node_Type operator = nodes[operation].node_type;
@@ -836,35 +910,17 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
         return result;
     }
 
-    // The integers are untyped, `Int` or `I32`, and an untyped one takes the type of the other.
-    // The result of an `I32` must fit in it, because a constant does not wrap around.
-    result.type = CONSTANT_TYPE_UNTYPED_INTEGER;
-    if (left.type == CONSTANT_TYPE_INT || right.type == CONSTANT_TYPE_INT) {
-        result.type = CONSTANT_TYPE_INT;
+    // A result of a type that has a size must fit in it, because a constant does not wrap around:
+    // a number outside of the 32 bits of an `I32` or a `U32`, or below zero for an unsigned type,
+    // is an error.
+    if ((typed.type == CONSTANT_TYPE_I32 &&
+         (result.integer < INT32_MIN || result.integer > INT32_MAX)) ||
+        (typed.type == CONSTANT_TYPE_U32 &&
+         (result.integer < 0 || result.integer > UINT32_MAX)) ||
+        (typed.type == CONSTANT_TYPE_U64 && result.integer < 0)) {
+        return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
     }
-    if (is_i32) {
-        if (result.integer < INT32_MIN || result.integer > INT32_MAX) {
-            return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
-        }
-        result.type = CONSTANT_TYPE_I32;
-    }
-    if (is_i64) {
-        result.type = CONSTANT_TYPE_I64;
-    }
-    // An unsigned constant does not wrap around either: a result below zero, or above what the
-    // type holds, is an error.
-    if (is_u32) {
-        if (result.integer < 0 || result.integer > UINT32_MAX) {
-            return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
-        }
-        result.type = CONSTANT_TYPE_U32;
-    }
-    if (is_u64) {
-        if (result.integer < 0) {
-            return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
-        }
-        result.type = CONSTANT_TYPE_U64;
-    }
+    result.type = typed.type;
     return result;
 }
 

@@ -141,7 +141,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0451 | the constant 'name' is defined in terms of itself | Through any number of other constants. |
 | E0452 | the constant expression at 'name' divides by zero | Also for floats, which have an infinity for it in a running program but not in a constant. |
 | E0453 | the value of the constant 'name' is not known when the program is compiled | A variable or a call is in the value of a constant. |
-| E0454 | an operator of the constant expression at 'name' is given operands that it does not take | Such as `true + 1`, a typed `Byte` in arithmetic, or two strings in a comparison with `<`. |
+| E0454 | an operator of the constant expression at 'name' is given operands that it does not take | Such as `true + 1`, a typed `Byte` in arithmetic, `1 \| 1.5`, or two strings in a comparison with `<`. |
 | E0455 | the constant expression at 'name' has a value that does not fit | An Int overflows, or a float is infinite. Constant arithmetic does not wrap around. |
 | E0456 | the strings that '++' joins in the constants of the program, at 'name', are too long together | At most 1 MiB together. |
 | E0457 | the constant expression at 'name' has more than 1024 nested operators and constants | |
@@ -207,6 +207,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0546 | two arrays of different lengths cannot be compared: N elements and M elements | Each array is labeled with its length, which is known when the program is compiled and is worked out from a constant expression. Compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'. |
 | E0547 | 'make' makes an array slice, and the type at 'name' is not the type of one | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`. Write the type of an array slice, such as `[]Byte`. |
 | E0548 | an array and a string of different lengths cannot be compared: N elements and M bytes | The array of bytes and the string are labeled with their lengths. Compare a slice of the array that is as long as the string instead, as in 'a[0:2] == "if"'. |
+| E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. |
 
 ## E0601 - E0699: what the x64 target rejects
 

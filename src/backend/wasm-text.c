@@ -824,6 +824,9 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
         case WASM_OPCODE_I64_NE:
             wasm_text_write_instruction(&formatter->writer, STR("i64.ne"));
             break;
+        case WASM_OPCODE_I64_OR:
+            wasm_text_write_instruction(&formatter->writer, STR("i64.or"));
+            break;
         case WASM_OPCODE_IF: {
             // The compiler writes the block type that takes and leaves nothing, and the one that
             // leaves an `i32`, which is how `and` and `or` leave their value.

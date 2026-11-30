@@ -154,6 +154,7 @@ enum {
     WASM_OPCODE_I64_LT_U = 0x54,
     WASM_OPCODE_I64_MUL = 0x7E,
     WASM_OPCODE_I64_NE = 0x52,
+    WASM_OPCODE_I64_OR = 0x84,
     WASM_OPCODE_I64_STORE = 0x37,
     WASM_OPCODE_I64_SUB = 0x7D,
     WASM_OPCODE_I64_TRUNC_F32_S = 0xAE,
@@ -235,6 +236,11 @@ typedef enum {
      */
     WASM_BUILD_STATUS_ADDRESS_INVALID,
     WASM_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID,
+    /**
+     * An operand of a bitwise operator is not an integer or a member of an enum, or the two
+     * operands are of different types.
+     */
+    WASM_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
     /**
      * The first argument of `append` is not the address of a variable that is a dynamic array.
      */

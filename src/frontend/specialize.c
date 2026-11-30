@@ -1644,14 +1644,17 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
 
     switch (node->node_type) {
     case AST_NODE_TYPE_ADDITION:
+    case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION: {
-        // The operands have one type, which an untyped constant takes from the other.
+        // The operands have one type, which an untyped constant takes from the other, as a member
+        // of an enum that is written with a dot only does.
         Ast_Node_Index left = node->first_child;
         Ast_Node_Index right = nodes[left].next_sibling;
         Ast_Node_Index typed = left;
-        if (specializer->constants[left].status == CONSTANT_STATUS_OK) {
+        if (specializer->constants[left].status == CONSTANT_STATUS_OK ||
+            nodes[left].node_type == AST_NODE_TYPE_ENUM_LITERAL) {
             typed = right;
         }
         return specialize_expression_type(specializer, typed, depth + 1, text);

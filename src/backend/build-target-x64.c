@@ -696,6 +696,10 @@ static size_t       x64_align_up                 (size_t value, size_t alignment
 static size_t       x64_argument_word_offset     (X64_Builder const *builder,
                                                   Ast_Node_Index procedure, size_t position);
 static bool         x64_assignment_write         (X64_Builder *builder, Ast_Node_Index statement);
+static X64_Type     x64_bitwise_type             (X64_Builder const *builder,
+                                                  Ast_Node_Index operation);
+static bool         x64_bitwise_write            (X64_Builder *builder,
+                                                  X64_Expression_Frame const *frame);
 static void         x64_block_end                (X64_Builder *builder,
                                                   X64_Statement_Frame *frame,
                                                   Ast_Node_Index block);
@@ -4327,6 +4331,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_ADDRESS_OF:
     case AST_NODE_TYPE_AND:
+    case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_CALL:
     case AST_NODE_TYPE_CAST:
     case AST_NODE_TYPE_COMPARISON:
@@ -4368,6 +4373,8 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_arithmetic_type(builder, parent->node);
+    case AST_NODE_TYPE_BITWISE_OR:
+        return x64_bitwise_type(builder, parent->node);
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_OR:
@@ -4462,6 +4469,8 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_operation_write(builder, frame);
+    case AST_NODE_TYPE_BITWISE_OR:
+        return x64_bitwise_write(builder, frame);
     case AST_NODE_TYPE_ADDRESS_OF:
         // The operand left the address of its place, which is the value of the pointer.
         return true;
@@ -5851,6 +5860,43 @@ static bool x64_operation_write(X64_Builder *builder, X64_Expression_Frame const
     } else if (operand_type.kind == X64_TYPE_KIND_U32) {
         x64_write_zero_extend(builder);
     }
+
+    x64_stack_pop(builder, builder->stack_words - frame->stack_start);
+    int32_t target = x64_stack_push(builder, 1);
+    assert(target == first);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
+    return true;
+}
+
+/**
+ * Writes a bitwise operator, whose operands are on the stack of values: they are integers of one
+ * type or members of one enum, see `x64_bitwise_type`, and the result is in the place of the first
+ * one. A word holds a number of a smaller type with its sign filled in or with zeros above it,
+ * which the operator of two such words keeps, so nothing is done after it. Returns false after it
+ * recorded an error.
+ */
+static bool x64_bitwise_write(X64_Builder *builder, X64_Expression_Frame const *frame) {
+    Ast_Node_Index node = frame->node;
+    assert(ast_node_type_is_bitwise(builder->nodes[node].node_type));
+
+    X64_Type type = x64_bitwise_type(builder, node);
+    Ast_Node_Index left = builder->nodes[node].first_child;
+    Ast_Node_Index right = builder->nodes[left].next_sibling;
+    if (not x64_type_accepts(builder, type, left)) {
+        return x64_fail(builder, X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+                        x64_expression_subject(builder, left));
+    }
+    if (not x64_type_accepts(builder, type, right)) {
+        return x64_fail(builder, X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+                        x64_expression_subject(builder, right));
+    }
+
+    // The first operand goes to `rax` and the second to `rcx`, and the result is in `rax`.
+    int32_t first = x64_stack_displacement(builder, frame->stack_start, 1);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, first);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                     x64_stack_displacement(builder, frame->stack_start + 1, 1));
+    x64_write_registers(builder, X64_OPCODE_OR, X64_REGISTER_RCX, X64_REGISTER_RAX);
 
     x64_stack_pop(builder, builder->stack_words - frame->stack_start);
     int32_t target = x64_stack_push(builder, 1);
@@ -7337,6 +7383,8 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_arithmetic_type(builder, expression);
+    case AST_NODE_TYPE_BITWISE_OR:
+        return x64_bitwise_type(builder, expression);
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_NOT:
@@ -9447,6 +9495,31 @@ static X64_Type x64_arithmetic_type(X64_Builder const *builder, Ast_Node_Index o
         left_type.kind == X64_TYPE_KIND_I64 || left_type.kind == X64_TYPE_KIND_U32 ||
         left_type.kind == X64_TYPE_KIND_U64) {
         return left_type;
+    }
+    return x64_type_make(X64_TYPE_KIND_INT);
+}
+
+/**
+ * Returns the type of the bitwise `operation`, which is the type of its operands: an integer or an
+ * enum, and `Int` otherwise, which the check of the operands then finds wrong when they are not.
+ * An untyped operand and a member of an enum that is written with a dot only take the type of the
+ * other one, so the type is the one of the left operand, unless that is one of them and the right
+ * one is not a constant.
+ */
+static X64_Type x64_bitwise_type(X64_Builder const *builder, Ast_Node_Index operation) {
+    Ast_Node_Index left = builder->nodes[operation].first_child;
+    Ast_Node_Index right = builder->nodes[operation].last_child;
+    Ast_Node_Index typed = left;
+    bool is_left_untyped = x64_is_constant(builder, left) ||
+                           builder->nodes[left].node_type == AST_NODE_TYPE_ENUM_LITERAL;
+    if (is_left_untyped && not x64_is_constant(builder, right)) {
+        typed = right;
+    }
+    X64_Type type = x64_expression_type(builder, typed);
+    if (type.kind == X64_TYPE_KIND_BYTE || type.kind == X64_TYPE_KIND_ENUM ||
+        type.kind == X64_TYPE_KIND_I32 || type.kind == X64_TYPE_KIND_I64 ||
+        type.kind == X64_TYPE_KIND_U32 || type.kind == X64_TYPE_KIND_U64) {
+        return type;
     }
     return x64_type_make(X64_TYPE_KIND_INT);
 }

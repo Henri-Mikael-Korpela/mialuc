@@ -175,6 +175,11 @@
                     "match": "\\.\\.<=|\\.\\.<"
                 },
                 {
+                    "name": "keyword.operator.bitwise.mialu",
+                    "comment": "The bitwise operators. They come before the comparisons, so that the < and > of a shift are not taken for them.",
+                    "match": "\\|"
+                },
+                {
                     "name": "keyword.operator.comparison.mialu",
                     "match": "==|not=|<=|>=|<|>"
                 },

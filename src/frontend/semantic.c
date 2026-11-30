@@ -489,6 +489,7 @@ static bool semantic_constants_check(Semantic_Analyzer *analyzer) {
                 // stays unknown.
                 bool is_candidate = node_type == AST_NODE_TYPE_ADDITION ||
                                     node_type == AST_NODE_TYPE_AND ||
+                                    ast_node_type_is_bitwise(node_type) ||
                                     node_type == AST_NODE_TYPE_BOOL_LITERAL ||
                                     // The cast of a rune that is known to an integer type.
                                     node_type == AST_NODE_TYPE_CAST ||

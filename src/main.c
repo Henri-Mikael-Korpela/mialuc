@@ -947,11 +947,13 @@ static Ast_Node_Index main_enum_of_access(Ast_Node const *nodes, Semantic_Bindin
 }
 
 /**
- * Returns whether `node_type` is an operator of arithmetic, whose type is that of its operands.
+ * Returns whether `node_type` is an operator of arithmetic or a bitwise one, whose type is that
+ * of its operands.
  */
 static bool main_node_type_is_arithmetic(Ast_Node_Type node_type) {
     return node_type == AST_NODE_TYPE_ADDITION || node_type == AST_NODE_TYPE_SUBTRACTION ||
-           node_type == AST_NODE_TYPE_MULTIPLICATION || node_type == AST_NODE_TYPE_DIVISION;
+           node_type == AST_NODE_TYPE_MULTIPLICATION || node_type == AST_NODE_TYPE_DIVISION ||
+           ast_node_type_is_bitwise(node_type);
 }
 
 /**
@@ -1284,8 +1286,10 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
              depth += 1) {
             Ast_Node_Index left = nodes[value].first_child;
             Ast_Node_Index right = nodes[left].next_sibling;
-            bool is_left_literal = constants[left].status == CONSTANT_STATUS_OK &&
-                                   main_constant_type_is_untyped(constants[left].type);
+            // A member of an enum that is written with a dot only takes the enum of the other.
+            bool is_left_literal = (constants[left].status == CONSTANT_STATUS_OK &&
+                                    main_constant_type_is_untyped(constants[left].type)) ||
+                                   nodes[left].node_type == AST_NODE_TYPE_ENUM_LITERAL;
             value = is_left_literal ? right : left;
         }
         if (nodes[value].node_type == AST_NODE_TYPE_COMPARISON ||
@@ -2745,6 +2749,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_PERCENT:
             printf("PERCENT\n");
+            break;
+        case TOKEN_KIND_PIPE:
+            printf("PIPE\n");
             break;
         case TOKEN_KIND_PLUS:
             printf("PLUS\n");

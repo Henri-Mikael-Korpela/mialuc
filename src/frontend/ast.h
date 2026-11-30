@@ -18,6 +18,7 @@ typedef enum {
     AST_NODE_TYPE_ARRAY_TYPE,
     AST_NODE_TYPE_ASSIGNMENT,
     AST_NODE_TYPE_ATTRIBUTE,
+    AST_NODE_TYPE_BITWISE_OR,
     AST_NODE_TYPE_BLOCK,
     AST_NODE_TYPE_BOOL_LITERAL,
     AST_NODE_TYPE_BREAK_STATEMENT,
@@ -209,6 +210,9 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  * - `AST_NODE_TYPE_ATTRIBUTE`: no children. One attribute of a definition, such as `static` in
  *   `#(static)`, with the name between the parentheses in the payload. Which names are attributes
  *   that the language has is for the analysis to tell, not the parser.
+ * - `AST_NODE_TYPE_BITWISE_OR`: two children, the left and the right operand of `|`, in that
+ *   order. It is an expression, whose value has the bits that are set in either operand, of the
+ *   type of the operands, which is an integer or an enum, see `ast_node_type_is_bitwise`.
  * - `AST_NODE_TYPE_BLOCK`: one child per statement. It is the body of a branch of an
  *   `AST_NODE_TYPE_IF_STATEMENT`, of an `AST_NODE_TYPE_MATCH_CASE`, of a loop or of a scope
  *   statement, and it has its own scope: a variable defined in it cannot be used below it. Its
@@ -726,6 +730,12 @@ Ast_Node_Index ast_variable_leader(Ast_Node const *nodes, Ast_Node_Index definit
  * the children of each type above.
  */
 bool ast_node_type_is_assignment(Ast_Node_Type node_type);
+
+/**
+ * Returns whether `node_type` is a bitwise operator of two operands, which are integers of one
+ * type or members of one enum, and whose result has their type.
+ */
+bool ast_node_type_is_bitwise(Ast_Node_Type node_type);
 
 /**
  * Returns the subject of `match`, an `AST_NODE_TYPE_MATCH_STATEMENT`, which is its first child

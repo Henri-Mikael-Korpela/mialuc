@@ -550,7 +550,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "an operator of the constant expression at '{subject}' is given operands that it "
                  "does not take",
         .note = "arithmetic takes integers that are untyped or Int, I32 or I64, or floats, but "
-                "not both, 'and', 'or' and 'not' take truth values, a Byte is compared with a "
+                "not both, a bitwise operator takes integers of one type, also a Byte, "
+                "'and', 'or' and 'not' take truth values, a Byte is compared with a "
                 "Byte or a number from 0 to 255, a Rune with a Rune, strings are compared with "
                 "'==' and 'not=' only, '++' takes a string and a string or a rune, and "
                 "'int_to_str' takes one integer",
@@ -607,6 +608,12 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     },
 
     // What both targets reject.
+    [ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID] = {
+        .title = "an operand of a bitwise operator at '{subject}' is not of a type that it takes",
+        .note = "an operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte "
+                "or a member of an enum, and is of the type of the other operand",
+        .help = "use 'and', 'or' and 'not' for truth values",
+    },
     [ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID] = {
         .title = "an operand of arithmetic at '{subject}' is not of a type that it takes",
         .note = "an operand of arithmetic is an Int, an I32, an I64, a U32, a U64 or a float, and "
@@ -1133,6 +1140,7 @@ static Error_Code const REPORT_X64_CODES[] = {
     [X64_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH,
     [X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_LENGTH_MISMATCH,
     [X64_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH,
+    [X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID] = ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID] = ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH] = ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH,
     [X64_BUILD_STATUS_ARRAY_EXPECTED] = ERROR_CODE_ARRAY_EXPECTED,
@@ -1200,6 +1208,7 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH,
     [WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_LENGTH_MISMATCH,
     [WASM_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH,
+    [WASM_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID] = ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID,
     [WASM_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID] =
         ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID,
     [WASM_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH] = ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH,

@@ -23,6 +23,7 @@
   - [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators)
   - [Comparison operators](#comparison-operators)
   - [Logical operators](#logical-operators)
+  - [Bitwise operators](#bitwise-operators)
   - [Address of and dereference operators](#address-of-and-dereference-operators)
   - [Casts](#casts)
 - [Constants](#constants)
@@ -480,7 +481,7 @@ dot_index := mu.find_first_index_of(name, '.')
 
 Several characters are looked for at once by [comparing the bytes with a string](#comparing-bytes-with-a-string), as in `bytes[0:2] == "if"`, which is preferable to comparing the bytes one by one with runes.
 
-A `Byte` has no arithmetic: `a + b` for two bytes is an error, and the arithmetic is done on `Int` values, as in `cast(Int)a + cast(Int)b`.
+A `Byte` has no arithmetic: `a + b` for two bytes is an error, and the arithmetic is done on `Int` values, as in `cast(Int)a + cast(Int)b`. It does have the [bitwise operators](#bitwise-operators), such as `a | b`.
 
 ### Floating-point numbers
 
@@ -607,6 +608,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `+`      | Addition. | 5 | `x := 1 + 2` makes `x` 3 |
 | `-`      | Subtraction. | 5 | `x := 5 - 1` makes `x` 4 |
 | `++`     | Joins strings. It joins two strings, or a string and a rune, into one string when the program is compiled. See [Joining strings](#strings). | 5 | `"Hello" ++ '!'` is `"Hello!"` |
+| `\|`     | Bitwise or. See [Bitwise operators](#bitwise-operators). | 5 | `x := 12 \| 10` makes `x` 14 |
 | `*`      | Multiplication. | 6 | `x := 2 + 3 * 4` makes `x` 14 |
 | `/`      | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
@@ -628,7 +630,7 @@ A binary operator is written between its two operands, such as `a + b`. The oper
 
 > **Lessons learnt from C** In C, `a < b < c` is valid, and it does not mean what it means in mathematics: it compares the `0` or `1` of `a < b` with `c`. In Mialu the comparison of a comparison is an error unless parentheses say that it is meant, so the mistake is found at compile-time.
 
-Operators of the same precedence are left associative, see [Arithmetic operators](#arithmetic-operators). A comparison binds looser than `+` and `-`, and tighter than `not`, `and` and `or`, so `a + 1 > b * 2` means `(a + 1) > (b * 2)`. A comparison is an expression of type `Bool`, but without [parentheses](#grouping-with-parentheses) its operands are not comparisons, so `a < b < c` and `a == b == c` are errors.
+Operators of the same precedence are left associative, see [Arithmetic operators](#arithmetic-operators). A comparison binds looser than the arithmetic and [bitwise operators](#bitwise-operators), and tighter than `not`, `and` and `or`, so `a + 1 > b * 2` means `(a + 1) > (b * 2)`. A comparison is an expression of type `Bool`, but without [parentheses](#grouping-with-parentheses) its operands are not comparisons, so `a < b < c` and `a == b == c` are errors.
 
 The operators of precedence 0 define names or assign to them, and are not part of an expression. Each one is written after the name that it defines or assigns to, which can be followed by subscripts, fields and carets, as in `a[0] = 1`, `p.age = 1` and `p^ = 1`, and takes everything up to the end of the line as its right-hand side, so `x := a + b` means `x := (a + b)`, and `x += a * b` means `x += (a * b)`. Spaces may be written between the characters of `::` and `:=`, because they are separate tokens. An assignment operator such as `+=`, `-=`, `*=` or `/=` is one token, so no space may be written between its characters.
 
@@ -808,6 +810,43 @@ The operators are left associative, so in `a and b and c` the operand `c` is onl
 
 A word must be separated from what is next to it by whitespace, unlike a symbol, so `a and b` cannot be written `aandb`. `not=` is one token for the inequality, and the keyword `not` is a `not` that is not directly followed by `=`.
 
+### Bitwise operators
+
+A bitwise operator works on the bits of its two operands, and gives each bit of the result from the bits at the same place in them:
+
+| Operator | Result | Precedence |
+|----------|--------|------------|
+| `a \| b` | the bits that are set in `a`, in `b` or in both | 5, like `+` and `-` |
+
+Both operands are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64` or [`Byte`](#bytes), or members of one [enum](#enumerations), and the result is of that type. Nothing is converted, so `x | y` is an error when `x` is an `Int` and `y` a `U32`. An untyped integer takes the type of the other operand, which it must fit in: for a `Byte` `b`, `b | 0x80` is a `Byte`, and `b | 256` is an error. A signed integer is the bits of its two's complement, so `-1` has every bit set. A float, a `Rune` and a `Bool` have no bitwise operators, and [`and`, `or` and `not`](#logical-operators) are the operators of truth values.
+
+```mialu
+READ :: 1
+WRITE :: 2
+
+open_flags :: proc() Int ->
+    return READ | WRITE
+
+with_high_bit :: proc(value: Byte) Byte ->
+    return value | 0x80
+```
+
+The operators are left associative, and a bitwise operator binds tighter than a comparison, so `flags | mask == all` means `(flags | mask) == all`. The ones of precedence 5 are on a level with `+` and `-`, so `a | b + c` means `(a | b) + c`. [Parentheses](#grouping-with-parentheses) group in another order.
+
+An enum has the bitwise operators too, which is for flags: the result is a value of the enum whose number is the bits of the numbers of the members, and it is compared like any other. At least one operand names the enum, so `Permission.READ | .WRITE` is a `Permission`, and `.READ | .WRITE` is an error. The number need not be the one of a member. In the enum below `Permission.READ | Permission.WRITE` is 3, which is `Permission.READ_WRITE`, but `Permission.WRITE | Permission.EXECUTE` is 6, which no member has. A [match statement](#match-statements) runs none of its cases for such a value, and still needs a case for every member. A member of an enum is not a [constant expression](#constants), so these are worked out when the program runs.
+
+```mialu
+Permission :: enum Int ->
+    NOTHING
+    READ
+    WRITE
+    READ_WRITE
+    EXECUTE
+
+with_write :: proc(permission: Permission) Permission ->
+    return permission | .WRITE
+```
+
 ### Address of and dereference operators
 
 | Operator | Result |
@@ -929,7 +968,7 @@ GREETING :: "Hello, world"
 DEBUG :: true
 ```
 
-The value of such a constant is a constant expression: a literal, the name of another constant, or the arithmetic, comparison and logical operators applied to them, such as `DOUBLE_LIMIT :: LIMIT * 2` or `VERBOSE :: DEBUG and LIMIT > 50`, and `++` applied to strings and runes, such as `HELLO :: "Hello" ++ ' ' ++ NAME`, see [Strings](#strings), and the cast of a rune to an integer type, such as `SPACE :: cast(Int)' '`, see [Casts](#casts). The compiler works the value out, so a constant costs nothing when the program runs: a use of its name is its value, as if the literal were written there. A constant can be used above the line where it is defined, like any constant, and it can be defined in terms of constants below it, but not in terms of itself, so `A :: B` together with `B :: A + 1` is an error. A call, a variable, a parameter and a global variable have a value only when the program runs, so `START :: clock()` is an error.
+The value of such a constant is a constant expression: a literal, the name of another constant, or the arithmetic, comparison, logical and [bitwise](#bitwise-operators) operators applied to them, such as `DOUBLE_LIMIT :: LIMIT * 2` or `VERBOSE :: DEBUG and LIMIT > 50`, and `++` applied to strings and runes, such as `HELLO :: "Hello" ++ ' ' ++ NAME`, see [Strings](#strings), and the cast of a rune to an integer type, such as `SPACE :: cast(Int)' '`, see [Casts](#casts). The compiler works the value out, so a constant costs nothing when the program runs: a use of its name is its value, as if the literal were written there. A constant can be used above the line where it is defined, like any constant, and it can be defined in terms of constants below it, but not in terms of itself, so `A :: B` together with `B :: A + 1` is an error. A call, a variable, a parameter and a global variable have a value only when the program runs, so `START :: clock()` is an error.
 
 Arithmetic in a constant expression is exact. A step whose result does not fit in an `Int`, such as `0x7FFF_FFFF_FFFF_FFFF + 1`, is an error, and so is a division by zero, such as `1 / 0`, where the same operation on variables would wrap around or trap when the program runs. That goes for the parts of any expression that are constants, so `x + 1 / 0` is an error as well.
 
@@ -1849,7 +1888,7 @@ For convenience, the name of the enum can be automatically deduced and therefore
 - In a struct object initialization:
     - Example: `car_model := Car_Model { color = .RED, }`
 
-> **Lessons learnt from C** In C, an enum is an integer in disguise: any `int` can be given to a variable of an enum type, members of different enums can be compared and mixed, and a member can be used in arithmetic. So the type says very little about what a value can be. In Mialu, an enum is a type of its own that is not converted to or from an `Int`, so a value of an enum type is always one of its members.
+> **Lessons learnt from C** In C, an enum is an integer in disguise: any `int` can be given to a variable of an enum type, members of different enums can be compared and mixed, and a member can be used in arithmetic. So the type says very little about what a value can be. In Mialu, an enum is a type of its own that is not converted to or from an `Int`, so a value of an enum type is one of its members, unless it is the result of a [bitwise operator](#bitwise-operators), which combines their numbers where the program says so.
 
 Enum members don't have any order, so comparing enum values with `<`, `<=`, `>` and `>=` results in an error.
 

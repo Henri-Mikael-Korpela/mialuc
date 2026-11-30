@@ -58,6 +58,7 @@
                             "keyword.operator.arithmetic.mialu",
                             "keyword.operator.assignment.compound.mialu",
                             "keyword.operator.assignment.mialu",
+                            "keyword.operator.bitwise.mialu",
                             "keyword.operator.comparison.mialu",
                             "keyword.operator.ellipsis.mialu",
                             "keyword.operator.pointer.mialu",

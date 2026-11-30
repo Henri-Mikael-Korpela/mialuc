@@ -26,6 +26,13 @@ typedef enum {
      */
     X64_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID,
     /**
+     * An operand of a bitwise operator, such as `|`, is not an integer or a member of an enum, or
+     * the two operands are of different types.
+     * The subject is the first name or string of the operand, or the name of the definition that it
+     * is in.
+     */
+    X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+    /**
      * The first argument of `append` is not the address of a variable that is a dynamic array.
      * The subject is `append`.
      */
