@@ -132,6 +132,10 @@ typedef enum {
      * match.
      */
     TOKEN_KIND_KEYWORD_MATCH,
+    /**
+     * `mod`, the modulo of a division that truncates, as in `a mod b`.
+     */
+    TOKEN_KIND_KEYWORD_MOD,
     TOKEN_KIND_KEYWORD_NIL,
     TOKEN_KIND_KEYWORD_NOT,
     TOKEN_KIND_KEYWORD_OR,

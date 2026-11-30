@@ -160,7 +160,7 @@ These are found when a target builds the program, and are the same mistake in th
 
 | Code | Title | Details |
 |---|---|---|
-| E0501 | an operand of arithmetic at 'name' is not of a type that it takes | An operand of arithmetic is an Int, an I32, an I64, a U32, a U64 or a float, and is of the type of the other operand. |
+| E0501 | an operand of arithmetic at 'name' is not of a type that it takes | An operand of arithmetic is an Int, an I32, an I64, a U32, a U64 or a float, and is of the type of the other operand. `mod` takes integers only. |
 | E0502 | the element at 'name' is not of the type of the elements of the array |  |
 | E0503 | 'name' is not an array or an array slice | Not an array or an array slice. |
 | E0504 | the array 'name' must be given an array literal | An array is not copied, so it is defined with an array literal and is not assigned to as a whole. Write an array literal, such as [const]Int { 1, 2 }. |

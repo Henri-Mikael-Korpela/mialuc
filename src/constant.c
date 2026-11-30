@@ -73,6 +73,8 @@ static Constant_Value constant_float_arithmetic(Ast_Node const *nodes, Ast_Node_
 static Constant_Type  constant_float_type      (Constant_Value left, Constant_Value right);
 static Constant_Value constant_float_make      (Constant_Type type, double floating);
 static Constant_Value constant_make            (Constant_Type type, int64_t integer);
+static Constant_Value constant_modulo          (Constant_Value left, Constant_Value right,
+                                                Ast_Node_Index operation);
 static Constant_Value constant_multiply        (Constant_Value left, Constant_Value right,
                                                 Ast_Node_Index operation);
 static Constant_Value constant_operand_failure (Constant_Value operand);
@@ -394,6 +396,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_CONCATENATION:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_OR:
     case AST_NODE_TYPE_SUBTRACTION: {
@@ -996,6 +999,10 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
     assert(right.status == CONSTANT_STATUS_OK);
 
     if (constant_type_is_float(left.type) && constant_type_is_float(right.type)) {
+        // A modulo is of integers only.
+        if (nodes[operation].node_type == AST_NODE_TYPE_MODULO) {
+            return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
+        }
         return constant_float_arithmetic(nodes, operation, left, right);
     }
     if (not constant_type_is_integer(left.type) ||
@@ -1016,6 +1023,8 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
         result = constant_add(left, right, operation);
     } else if (operator == AST_NODE_TYPE_DIVISION) {
         result = constant_divide(left, right, operation);
+    } else if (operator == AST_NODE_TYPE_MODULO) {
+        result = constant_modulo(left, right, operation);
     } else if (operator == AST_NODE_TYPE_MULTIPLICATION) {
         result = constant_multiply(left, right, operation);
     } else {
@@ -1191,6 +1200,25 @@ static Constant_Value constant_divide(Constant_Value left, Constant_Value right,
         return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
     }
     return constant_make(CONSTANT_TYPE_UNTYPED_INTEGER, a / b);
+}
+
+/**
+ * Returns `left mod right`, which is what is left of the division that truncates toward zero, so
+ * it has the sign of `left`. Dividing by zero has no result, and the smallest number divided by -1
+ * leaves nothing, though the quotient does not fit.
+ */
+static Constant_Value constant_modulo(Constant_Value left, Constant_Value right,
+                                      Ast_Node_Index operation) {
+    int64_t a = left.integer;
+    int64_t b = right.integer;
+    if (b == 0) {
+        return constant_fail(CONSTANT_STATUS_DIVISION_BY_ZERO, operation);
+    }
+    // C leaves the smallest number divided by -1 undefined, also for the remainder.
+    if (b == -1) {
+        return constant_make(CONSTANT_TYPE_UNTYPED_INTEGER, 0);
+    }
+    return constant_make(CONSTANT_TYPE_UNTYPED_INTEGER, a % b);
 }
 
 /**

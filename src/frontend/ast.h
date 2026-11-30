@@ -57,6 +57,7 @@ typedef enum {
     AST_NODE_TYPE_MATCH_CASE,
     AST_NODE_TYPE_MATCH_STATEMENT,
     AST_NODE_TYPE_MODULE,
+    AST_NODE_TYPE_MODULO,
     AST_NODE_TYPE_MULTIPLICATION,
     AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT,
     AST_NODE_TYPE_NIL_LITERAL,
@@ -409,6 +410,9 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   per `import foreign`, which is an `AST_NODE_TYPE_FOREIGN_IMPORT`. A procedure that a
  *   `foreign js ->` block declares is a constant definition of the module like any other, so the
  *   block itself has no node. It is the root of the tree.
+ * - `AST_NODE_TYPE_MODULO`: two children, the dividend and the divisor of `mod`, in that order.
+ *   It is an expression, whose value is what is left of the division that truncates, and its
+ *   type is that of the operands, which are integers.
  * - `AST_NODE_TYPE_MULTIPLICATION`: two children, the left and the right operand, in that order.
  * - `AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT`: two children, the `AST_NODE_TYPE_IDENTIFIER` of the
  *   variable that gets the product, and the factor that it is multiplied by, in that order. It

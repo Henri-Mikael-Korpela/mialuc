@@ -52,6 +52,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_DEFER_STATEMENT:
     case AST_NODE_TYPE_DEREFERENCE:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_ENUM_LITERAL:
     case AST_NODE_TYPE_ENUM_MEMBER:
     case AST_NODE_TYPE_ENUM_TYPE:
@@ -656,6 +657,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
         case AST_NODE_TYPE_MODULE:
             printf("MODULE package %.*s\n", (int)node.payload.module.package_name.length,
                    node.payload.module.package_name.bytes);
+            break;
+        case AST_NODE_TYPE_MODULO:
+            printf("MODULO\n");
             break;
         case AST_NODE_TYPE_MULTIPLICATION:
             printf("MULTIPLICATION\n");

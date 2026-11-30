@@ -897,6 +897,7 @@ static bool         x64_node_enter               (X64_Builder *builder,
 static bool         x64_node_type_is_jump        (Ast_Node_Type node_type);
 static bool         x64_cast_write               (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame);
+static void         x64_modulo_write             (X64_Builder *builder, X64_Type type);
 static bool         x64_operation_write          (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame);
 static bool         x64_short_circuit_write      (X64_Builder *builder,
@@ -4354,6 +4355,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_DEREFERENCE:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_OR:
@@ -4387,6 +4389,7 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     switch (node->node_type) {
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_arithmetic_type(builder, parent->node);
@@ -4492,6 +4495,7 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
         return x64_short_circuit_end(builder, frame);
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_SUBTRACTION:
@@ -5837,7 +5841,9 @@ static bool x64_operation_write(X64_Builder *builder, X64_Expression_Frame const
     }
     Ast_Node_Index left = builder->nodes[node].first_child;
     Ast_Node_Index right = builder->nodes[left].next_sibling;
-    if (not x64_type_accepts(builder, operand_type, left)) {
+    // A modulo is of integers only, so floats are not what it takes.
+    if (not x64_type_accepts(builder, operand_type, left) ||
+        (node_type == AST_NODE_TYPE_MODULO && x64_type_is_float(operand_type))) {
         return x64_fail(builder, status, x64_expression_subject(builder, left));
     }
     if (right != AST_NODE_INDEX_NONE && not x64_type_accepts(builder, operand_type, right)) {
@@ -5874,6 +5880,9 @@ static bool x64_operation_write(X64_Builder *builder, X64_Expression_Frame const
         } else {
             x64_write_divide(builder, X64_REGISTER_RCX);
         }
+        break;
+    case AST_NODE_TYPE_MODULO:
+        x64_modulo_write(builder, operand_type);
         break;
     case AST_NODE_TYPE_MULTIPLICATION:
         x64_write_multiply(builder, X64_REGISTER_RAX, X64_REGISTER_RCX);
@@ -6016,6 +6025,27 @@ static bool x64_shift_write(X64_Builder *builder, X64_Expression_Frame const *fr
     assert(target == first);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
     return true;
+}
+
+/**
+ * Writes the modulo of `rax` by `rcx`, two integers of `type`, which leaves it in `rax`: what is
+ * left of the division that truncates, which `div` and `idiv` leave in `rdx`. A division by zero
+ * traps, as `/` does.
+ */
+static void x64_modulo_write(X64_Builder *builder, X64_Type type) {
+    // A `U32` and a `U64` are divided without a sign.
+    if (type.kind == X64_TYPE_KIND_U32 || type.kind == X64_TYPE_KIND_U64) {
+        x64_write_divide_unsigned(builder, X64_REGISTER_RCX);
+    } else {
+        // Nothing is left of a division by -1, but `idiv` traps for the smallest `Int` divided by
+        // it, because the quotient does not fit. A dividend of 0 gives the same answer for every
+        // number, so it is used: `cmp rcx, -1`, `jne` over `xor eax, eax`.
+        x64_write_compare_immediate(builder, X64_REGISTER_RCX, -1);
+        static byte const CLEAR_IF_EQUAL[] = {0x75, 0x02, 0x31, 0xC0};
+        x64_write_bytes(&builder->writer, CLEAR_IF_EQUAL, sizeof(CLEAR_IF_EQUAL));
+        x64_write_divide(builder, X64_REGISTER_RCX);
+    }
+    x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RDX, X64_REGISTER_RAX);
 }
 
 /**
@@ -7493,6 +7523,7 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
     switch (node->node_type) {
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return x64_arithmetic_type(builder, expression);

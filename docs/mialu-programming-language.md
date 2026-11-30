@@ -177,7 +177,7 @@ defer dynamic
 else enum
 for foreign
 if import in
-match
+match mod
 not
 or
 package proc
@@ -617,6 +617,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `&~`     | Bitwise and-not. See [Bitwise operators](#bitwise-operators). | 6 | `x := 12 &~ 10` makes `x` 4 |
 | `<<`     | Left shift. See [Shift operators](#shift-operators). | 6 | `x := 1 << 4` makes `x` 16 |
 | `>>`     | Right shift. See [Shift operators](#shift-operators). | 6 | `x := 16 >> 2` makes `x` 4 |
+| `mod`    | Modulo. What is left of the division that truncates, see [Arithmetic operators](#arithmetic-operators). | 6 | `x := 7 mod 3` makes `x` 1 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
 | `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `%`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
@@ -670,10 +671,23 @@ Addition, subtraction, multiplication and division are defined for [`Int`](#inte
 | `a - b`  | Subtraction. | 5 | `x := 5 - 1` makes `x` 4 |
 | `a * b`  | Multiplication. | 6 | `x := 2 + 3 * 4` makes `x` 14 |
 | `a / b`  | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
+| `a mod b` | Modulo, what is left of the division that truncates. Integers only. | 6 | `x := -7 mod 3` makes `x` -1 |
 
-`+` and `-` have the same precedence, and so do `*` and `/`, and operators of the same precedence are left associative. So `a + b + c` means `(a + b) + c`, `a - b + c` means `(a - b) + c`, `5 - 1 + 2` is 6 and not 2, and `8 / 2 * 3` is 12 and not 1. An operator of a higher precedence binds tighter, so `2 + 3 * 4` means `2 + (3 * 4)`, which is 14 and not 20, and `20 - 12 / 4` means `20 - (12 / 4)`, which is 17 and not 2. [Parentheses](#grouping-with-parentheses) change the order, so `(2 + 3) * 4` is 20.
+`+` and `-` have the same precedence, and so do `*`, `/` and `mod`, and operators of the same precedence are left associative. So `a + b + c` means `(a + b) + c`, `a - b + c` means `(a - b) + c`, `5 - 1 + 2` is 6 and not 2, and `8 / 2 * 3` is 12 and not 1. An operator of a higher precedence binds tighter, so `2 + 3 * 4` means `2 + (3 * 4)`, which is 14 and not 20, and `20 - 12 / 4` means `20 - (12 / 4)`, which is 17 and not 2. [Parentheses](#grouping-with-parentheses) change the order, so `(2 + 3) * 4` is 20.
 
-Division of `Int` values truncates toward zero, as described in [Integers](#integers), while division of floats is not truncated, so `7.0 / 2.0` is 3.5. Dividing by zero is an error at compile-time when both operands are constants, see [Constants](#constants). The arithmetic can be combined with an assignment, see [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators).
+Division of `Int` values truncates toward zero, as described in [Integers](#integers), while division of floats is not truncated, so `7.0 / 2.0` is 3.5. Dividing by zero is an error at compile-time when both operands are constants, see [Constants](#constants).
+
+`a mod b` is what is left of `a` when the division `a / b` has taken as many times `b` as it holds, so `a` is `(a / b) * b + a mod b` for every `b` that is not zero. Both operands are integers of one type, `Int`, `I32`, `I64`, `U32` or `U64`, and the result has it. A float and a [`Byte`](#bytes) have no modulo. Because the division truncates toward zero, the result has the sign of `a`: `7 mod 3` and `7 mod -3` are 1, and `-7 mod 3` and `-7 mod -3` are -1. A modulo by zero stops the program when it runs, and is an error when both operands are constants. The smallest integer of a signed type `mod -1` is 0, though the division of the two stops the program, because its quotient does not fit. `mod` is a word, so a space separates it from what is next to it.
+
+```mialu
+is_even :: proc(n: Int) Bool ->
+    return n mod 2 == 0
+
+last_digit :: proc(n: Int) Int ->
+    return n mod 10
+```
+
+The arithmetic can be combined with an assignment, see [Assignment and compound assignment operators](#assignment-and-compound-assignment-operators), but `mod` has no assignment operator of its own.
 
 ### Assignment and compound assignment operators
 

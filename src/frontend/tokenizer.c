@@ -707,6 +707,8 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_UNION;
     } else if (str_equals(text, STR("false"))) {
         return TOKEN_KIND_KEYWORD_FALSE;
+    } else if (str_equals(text, STR("mod"))) {
+        return TOKEN_KIND_KEYWORD_MOD;
     } else if (str_equals(text, STR("nil"))) {
         return TOKEN_KIND_KEYWORD_NIL;
     } else if (str_equals(text, STR("not"))) {

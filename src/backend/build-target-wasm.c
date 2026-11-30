@@ -508,6 +508,7 @@ static byte            wasm_comparison_opcode                 (Ast_Comparison_Op
 static byte            wasm_comparison_opcode_i32             (Ast_Comparison_Operator operator);
 static byte            wasm_comparison_opcode_u64             (Ast_Comparison_Operator operator);
 static byte            wasm_division_opcode                   (Wasm_Type type);
+static byte            wasm_modulo_opcode                     (Wasm_Type type);
 static bool            wasm_type_is_32_bit_integer            (Wasm_Type type);
 static bool            wasm_is_ascii_rune_constant            (Wasm_Builder const *builder,
                                                                Ast_Node_Index expression);
@@ -4794,6 +4795,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     switch (node->node_type) {
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         return wasm_arithmetic_type(builder, expression);
@@ -5274,7 +5276,9 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
         // constant is accepted when it fits in it, so `x + 1.5` is an `F32` and `n + 1.5` is an
         // error.
         Wasm_Type operation_type = wasm_arithmetic_type(builder, operation);
-        if (not wasm_value_is_accepted(builder, operation_type, left)) {
+        // A modulo is of integers only, so floats are not what it takes.
+        if (not wasm_value_is_accepted(builder, operation_type, left) ||
+            (node->node_type == AST_NODE_TYPE_MODULO && wasm_type_is_float(operation_type))) {
             return wasm_fail(builder, WASM_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID,
                              wasm_expression_subject(builder, definition, left));
         }
@@ -6251,6 +6255,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_SHIFT_RIGHT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
     case AST_NODE_TYPE_COMPARISON:
@@ -6494,6 +6499,10 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         }
         wasm_write_byte(&builder->writer,
                         wasm_division_opcode(wasm_arithmetic_type(builder, current)));
+        break;
+    case AST_NODE_TYPE_MODULO:
+        wasm_write_byte(&builder->writer,
+                        wasm_modulo_opcode(wasm_arithmetic_type(builder, current)));
         break;
     case AST_NODE_TYPE_MULTIPLICATION:
         if (wasm_type_is_float(wasm_arithmetic_type(builder, current))) {
@@ -7105,6 +7114,24 @@ static byte wasm_division_opcode(Wasm_Type type) {
         return WASM_OPCODE_I64_DIV_U;
     default:
         return WASM_OPCODE_I64_DIV_S;
+    }
+}
+
+/**
+ * Returns the instruction that gives the modulo of two integers of `type`, what is left of the
+ * division that truncates: signed for the types with a sign, and unsigned for a `U32` and a `U64`.
+ * It traps for a division by zero, and the smallest number modulo -1 is 0.
+ */
+static byte wasm_modulo_opcode(Wasm_Type type) {
+    switch (type.kind) {
+    case WASM_VALUE_TYPE_I32:
+        return WASM_OPCODE_I32_REM_S;
+    case WASM_VALUE_TYPE_U32:
+        return WASM_OPCODE_I32_REM_U;
+    case WASM_VALUE_TYPE_U64:
+        return WASM_OPCODE_I64_REM_U;
+    default:
+        return WASM_OPCODE_I64_REM_S;
     }
 }
 
@@ -8482,6 +8509,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_MATCH_CASE:
     case AST_NODE_TYPE_MATCH_STATEMENT:
     case AST_NODE_TYPE_MODULE:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
     case AST_NODE_TYPE_NIL_LITERAL:
@@ -9110,6 +9138,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
     }
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_DIVISION:
+    case AST_NODE_TYPE_MODULO:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_SUBTRACTION:
         // A float literal is of the type of the operation. Another operand that is a constant says

@@ -2479,7 +2479,7 @@ static Ast_Node_Index parse_sum(Parser *parser) {
 }
 
 /**
- * Parses operands separated by `*`, `/`, `&`, `&~`, `<<` or `>>`, which have the same precedence, a higher one than
+ * Parses operands separated by `*`, `/`, `mod`, `&`, `&~`, `<<` or `>>`, which have the same precedence, a higher one than
  * the operators of `parse_sum`. Like them, they are left associative, so `a / b * c` is
  * `(a / b) * c`.
  */
@@ -2498,7 +2498,8 @@ static Ast_Node_Index parse_term(Parser *parser) {
         Token_Kind operator = parse_token_current(parser)->kind;
         if (operator != TOKEN_KIND_ASTERISK && operator != TOKEN_KIND_SLASH &&
             operator != TOKEN_KIND_AMPERSAND && operator != TOKEN_KIND_AMPERSAND_TILDE &&
-            operator != TOKEN_KIND_SHIFT_LEFT && operator != TOKEN_KIND_SHIFT_RIGHT) {
+            operator != TOKEN_KIND_SHIFT_LEFT && operator != TOKEN_KIND_SHIFT_RIGHT &&
+            operator != TOKEN_KIND_KEYWORD_MOD) {
             break;
         }
         parse_token_advance(parser);
@@ -2519,6 +2520,8 @@ static Ast_Node_Index parse_term(Parser *parser) {
             node_type = AST_NODE_TYPE_SHIFT_LEFT;
         } else if (operator == TOKEN_KIND_SHIFT_RIGHT) {
             node_type = AST_NODE_TYPE_SHIFT_RIGHT;
+        } else if (operator == TOKEN_KIND_KEYWORD_MOD) {
+            node_type = AST_NODE_TYPE_MODULO;
         }
         Ast_Node_Index arithmetic = parse_node_make(parser, node_type);
         if (arithmetic == AST_NODE_INDEX_NONE) {
