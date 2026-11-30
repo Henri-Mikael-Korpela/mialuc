@@ -177,6 +177,10 @@ typedef enum {
      * See `AST_NODE_TYPE_RUNE_LITERAL`.
      */
     TOKEN_KIND_RUNE_LITERAL,
+    /**
+     * `<<`, which shifts the bits of a number toward its highest bit, as in `a << n`.
+     */
+    TOKEN_KIND_SHIFT_LEFT,
     TOKEN_KIND_SLASH_EQUALS,
     TOKEN_KIND_STRING_LITERAL,
     /**

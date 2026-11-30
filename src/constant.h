@@ -149,6 +149,11 @@ typedef enum {
      */
     CONSTANT_STATUS_OVERFLOW,
     /**
+     * A shift by a count that is below zero, which has no value.
+     * `error` is the count.
+     */
+    CONSTANT_STATUS_SHIFT_COUNT_NEGATIVE,
+    /**
      * The text of the strings that `++` joins does not fit in the `Constant_Text` any more.
      * `error` is the operator.
      */

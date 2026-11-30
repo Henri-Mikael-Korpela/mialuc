@@ -731,6 +731,12 @@ static Wasm_Type       wasm_bitwise_type                      (Wasm_Builder cons
                                                                Ast_Node_Index operation);
 static void            wasm_bitwise_write                     (Wasm_Builder *builder,
                                                                Ast_Node_Index operation);
+static Wasm_Type       wasm_shift_type                        (Wasm_Builder const *builder,
+                                                               Ast_Node_Index operation);
+static void            wasm_shift_write                       (Wasm_Builder *builder,
+                                                               Ast_Node_Index procedure,
+                                                               Ast_Node_Index operation);
+static bool            wasm_type_is_integer                   (Wasm_Type type);
 static Wasm_Type       wasm_cast_target                       (Wasm_Builder const *builder,
                                                                Ast_Node_Index cast);
 static bool            wasm_cast_is_array                     (Wasm_Builder const *builder,
@@ -4796,6 +4802,8 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return wasm_bitwise_type(builder, expression);
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        return wasm_shift_type(builder, expression);
     case AST_NODE_TYPE_FLOAT_LITERAL:
         return wasm_type_make(WASM_VALUE_TYPE_F64);
     case AST_NODE_TYPE_RUNE_LITERAL:
@@ -5032,6 +5040,29 @@ static Wasm_Type wasm_bitwise_type(Wasm_Builder const *builder, Ast_Node_Index o
 }
 
 /**
+ * Returns the type of the shift `operation`, which is the type of the number that is shifted: an
+ * integer, and `Int` otherwise, which the check of the operands then finds wrong when it is not.
+ */
+static Wasm_Type wasm_shift_type(Wasm_Builder const *builder, Ast_Node_Index operation) {
+    assert(operation < builder->node_count);
+
+    Wasm_Type type = wasm_expression_type(builder, builder->nodes[operation].first_child);
+    if (wasm_type_is_integer(type)) {
+        return type;
+    }
+    return wasm_type_make(WASM_VALUE_TYPE_INT);
+}
+
+/**
+ * Returns whether `type` is one of the integers, `Int`, `I32`, `I64`, `U32`, `U64` or `Byte`.
+ */
+static bool wasm_type_is_integer(Wasm_Type type) {
+    return type.kind == WASM_VALUE_TYPE_INT || type.kind == WASM_VALUE_TYPE_I32 ||
+           type.kind == WASM_VALUE_TYPE_I64 || type.kind == WASM_VALUE_TYPE_U32 ||
+           type.kind == WASM_VALUE_TYPE_U64 || type.kind == WASM_VALUE_TYPE_BYTE;
+}
+
+/**
  * Returns whether `type` is a float type, `F32` or `F64`.
  */
 static bool wasm_type_is_float(Wasm_Type type) {
@@ -5211,6 +5242,18 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
         return true;
     }
 
+    if (ast_node_type_is_shift(node->node_type)) {
+        // The number is an integer of the type of the shift, and the count an integer of any type.
+        if (not wasm_value_is_accepted(builder, wasm_shift_type(builder, operation), left)) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+                             wasm_expression_subject(builder, definition, left));
+        }
+        if (not wasm_type_is_integer(wasm_expression_type(builder, right))) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+                             wasm_expression_subject(builder, definition, right));
+        }
+        return true;
+    }
     if (ast_node_type_is_bitwise(node->node_type)) {
         // Both operands are integers of the type of the operation, or members of its enum.
         Wasm_Type bits_type = wasm_bitwise_type(builder, operation);
@@ -6203,6 +6246,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
+    case AST_NODE_TYPE_SHIFT_LEFT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MULTIPLICATION:
@@ -6246,6 +6290,9 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         wasm_bitwise_write(builder, current);
+        break;
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        wasm_shift_write(builder, procedure, current);
         break;
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_OR:
@@ -6958,6 +7005,65 @@ static void wasm_bitwise_write(Wasm_Builder *builder, Ast_Node_Index operation) 
 }
 
 /**
+ * Writes the instructions of the shift `operation` of `procedure`, whose number and count are on
+ * the stack. A `Byte`, an `I32` and a `U32` are 32-bit integers, and the others 64-bit ones, and
+ * the count is any integer, which is kept in a local as a 64-bit one. A count below zero traps.
+ * The shifts of WebAssembly take a count modulo the width, so a left shift by as much as the
+ * width or more, which moves every bit out, chooses 0 instead of its result with `select`.
+ */
+static void wasm_shift_write(Wasm_Builder *builder, Ast_Node_Index procedure,
+                             Ast_Node_Index operation) {
+    assert(ast_node_type_is_shift(builder->nodes[operation].node_type));
+
+    Wasm_Writer *writer = &builder->writer;
+    Wasm_Type type = wasm_shift_type(builder, operation);
+    bool is_32 = type.kind == WASM_VALUE_TYPE_BYTE || wasm_type_is_32_bit_integer(type);
+    Wasm_Type count_type =
+        wasm_expression_type(builder, builder->nodes[operation].last_child);
+    bool is_signed_count = count_type.kind == WASM_VALUE_TYPE_INT ||
+                           count_type.kind == WASM_VALUE_TYPE_I32 ||
+                           count_type.kind == WASM_VALUE_TYPE_I64;
+    if (count_type.kind == WASM_VALUE_TYPE_I32) {
+        wasm_write_byte(writer, WASM_OPCODE_I64_EXTEND_I32_S);
+    } else if (count_type.kind == WASM_VALUE_TYPE_U32 ||
+               count_type.kind == WASM_VALUE_TYPE_BYTE) {
+        wasm_write_byte(writer, WASM_OPCODE_I64_EXTEND_I32_U);
+    }
+    size_t count = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_64);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, count);
+    if (is_signed_count) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, 0);
+        wasm_write_byte(writer, WASM_OPCODE_I64_LT_S);
+        wasm_structured_trap(builder);
+    }
+
+    // The number is on the stack, and the count is put on it again, as wide as the number.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
+    if (is_32) {
+        wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+        wasm_write_byte(writer, WASM_OPCODE_I32_SHL);
+        wasm_write_i32_const(writer, 0);
+    } else {
+        wasm_write_byte(writer, WASM_OPCODE_I64_SHL);
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, 0);
+    }
+    // The result is chosen when the count is below the width, which a count is as an unsigned
+    // number, so that a huge `U64` is above it.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
+    wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(writer, is_32 ? 32 : 64);
+    wasm_write_byte(writer, WASM_OPCODE_I64_LT_U);
+    wasm_write_byte(writer, WASM_OPCODE_SELECT);
+    if (type.kind == WASM_VALUE_TYPE_BYTE) {
+        wasm_write_i32_const(writer, UINT8_MAX);
+        wasm_write_byte(writer, WASM_OPCODE_I32_AND);
+    }
+}
+
+/**
  * Returns the instruction that divides two integers of `type`: signed for the types with a sign,
  * and unsigned for a `U32` and a `U64`.
  */
@@ -7151,6 +7257,10 @@ static bool wasm_procedure_uses_arrays(Wasm_Builder const *builder, Ast_Node_Ind
         if (node_type == AST_NODE_TYPE_ARRAY_LITERAL || node_type == AST_NODE_TYPE_SLICE ||
             node_type == AST_NODE_TYPE_SUBSCRIPT || node_type == AST_NODE_TYPE_ADDRESS_OF ||
             node_type == AST_NODE_TYPE_DEREFERENCE || wasm_cast_is_array(builder, node)) {
+            return true;
+        }
+        // A shift keeps its count in a scratch local.
+        if (ast_node_type_is_shift(node_type)) {
             return true;
         }
         // `length_of` keeps the length of its argument in a scratch local.
@@ -8313,6 +8423,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
+    case AST_NODE_TYPE_SHIFT_LEFT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -8982,6 +9093,12 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
     case AST_NODE_TYPE_BITWISE_OR:
         // An untyped operand and a member of an enum take the type of the operation.
         expected = wasm_bitwise_type(builder, parent);
+        break;
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        // The number that is shifted has the type of the shift, and the count has its own.
+        if (parent_node->first_child == literal) {
+            expected = wasm_shift_type(builder, parent);
+        }
         break;
     case AST_NODE_TYPE_ADDITION_ASSIGNMENT:
     case AST_NODE_TYPE_DIVISION_ASSIGNMENT:

@@ -562,6 +562,10 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "be finite. Constant arithmetic does not wrap around as the arithmetic of a "
                 "running program does, because the number is wrong as soon as it would",
     },
+    [ERROR_CODE_CONSTANT_SHIFT_COUNT_NEGATIVE] = {
+        .title = "the shift count at '{subject}' is below zero",
+        .note = "a shift moves the bits of a number by a count of places that is not below zero",
+    },
     [ERROR_CODE_CONSTANT_TEXT_TOO_LONG] = {
         .title = "the strings that '++' joins in the constants of the program, at '{subject}', "
                  "are too long together",
@@ -611,7 +615,9 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID] = {
         .title = "an operand of a bitwise operator at '{subject}' is not of a type that it takes",
         .note = "an operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte "
-                "or a member of an enum, and is of the type of the other operand",
+                "or a member of an enum, and is of the type of the other operand. A shift takes "
+                "an integer that is not a member of an enum, and its count is an integer of any "
+                "of these types",
         .help = "use 'and', 'or' and 'not' for truth values",
     },
     [ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID] = {
@@ -1074,6 +1080,7 @@ static Error_Code const REPORT_SEMANTIC_CODES[] = {
     [SEMANTIC_STATUS_CONSTANT_NOT_CONSTANT] = ERROR_CODE_CONSTANT_NOT_CONSTANT,
     [SEMANTIC_STATUS_CONSTANT_OPERAND_TYPE_INVALID] = ERROR_CODE_CONSTANT_OPERAND_TYPE_INVALID,
     [SEMANTIC_STATUS_CONSTANT_OVERFLOW] = ERROR_CODE_CONSTANT_OVERFLOW,
+    [SEMANTIC_STATUS_CONSTANT_SHIFT_COUNT_NEGATIVE] = ERROR_CODE_CONSTANT_SHIFT_COUNT_NEGATIVE,
     [SEMANTIC_STATUS_CONSTANT_TEXT_TOO_LONG] = ERROR_CODE_CONSTANT_TEXT_TOO_LONG,
     [SEMANTIC_STATUS_CONSTANT_TOO_DEEP] = ERROR_CODE_CONSTANT_TOO_DEEP,
     [SEMANTIC_STATUS_CONSTANT_TYPE_INVALID] = ERROR_CODE_CONSTANT_TYPE_INVALID,

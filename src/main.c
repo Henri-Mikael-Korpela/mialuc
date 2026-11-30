@@ -947,13 +947,13 @@ static Ast_Node_Index main_enum_of_access(Ast_Node const *nodes, Semantic_Bindin
 }
 
 /**
- * Returns whether `node_type` is an operator of arithmetic or a bitwise one, whose type is that
- * of its operands.
+ * Returns whether `node_type` is an operator of arithmetic, a bitwise one or a shift, whose type
+ * is that of its operands, which for a shift is the left one.
  */
 static bool main_node_type_is_arithmetic(Ast_Node_Type node_type) {
     return node_type == AST_NODE_TYPE_ADDITION || node_type == AST_NODE_TYPE_SUBTRACTION ||
            node_type == AST_NODE_TYPE_MULTIPLICATION || node_type == AST_NODE_TYPE_DIVISION ||
-           ast_node_type_is_bitwise(node_type);
+           ast_node_type_is_bitwise(node_type) || ast_node_type_is_shift(node_type);
 }
 
 /**
@@ -1290,6 +1290,9 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
             bool is_left_literal = (constants[left].status == CONSTANT_STATUS_OK &&
                                     main_constant_type_is_untyped(constants[left].type)) ||
                                    nodes[left].node_type == AST_NODE_TYPE_ENUM_LITERAL;
+            if (ast_node_type_is_shift(nodes[value].node_type)) {
+                is_left_literal = false;
+            }
             value = is_left_literal ? right : left;
         }
         if (nodes[value].node_type == AST_NODE_TYPE_COMPARISON ||
@@ -2776,6 +2779,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_SLASH:
             printf("SLASH\n");
+            break;
+        case TOKEN_KIND_SHIFT_LEFT:
+            printf("SHIFT_LEFT\n");
             break;
         case TOKEN_KIND_SLASH_EQUALS:
             printf("SLASH_EQUALS\n");

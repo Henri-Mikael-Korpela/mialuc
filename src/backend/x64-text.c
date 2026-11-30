@@ -591,6 +591,7 @@ static size_t x64_text_format_instruction(X64_Text_Formatter *formatter,
         case 0x8B:
         case 0x8D:
         case 0xC1:
+        case 0xD3:
         case 0xF7:
         case 0xFF:
             is_known = x64_text_format_operands(formatter, cursor, opcode, rex);
@@ -895,6 +896,14 @@ static bool x64_text_format_operands(X64_Text_Formatter *formatter, X64_Text_Cur
         x64_text_write_operand(writer, operand, true);
         x64_text_write(writer, STR(", "));
         x64_text_write_immediate(writer, (int64_t)x64_text_read_byte(cursor));
+    } else if (opcode == 0xD3) {
+        // A shift of a register by the count in `cl`, which the middle bits say which one it is.
+        if (operand.field != 4 || not operand.is_register || not is_wide) {
+            return false;
+        }
+        x64_text_write(writer, STR("shl "));
+        x64_text_write_operand(writer, operand, true);
+        x64_text_write(writer, STR(", %cl"));
     } else if (opcode == 0xF7) {
         // `not`, `neg` and `idiv`, which the middle bits tell apart.
         if (operand.field == 2) {

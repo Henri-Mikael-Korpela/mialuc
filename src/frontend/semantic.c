@@ -490,6 +490,7 @@ static bool semantic_constants_check(Semantic_Analyzer *analyzer) {
                 bool is_candidate = node_type == AST_NODE_TYPE_ADDITION ||
                                     node_type == AST_NODE_TYPE_AND ||
                                     ast_node_type_is_bitwise(node_type) ||
+                                    ast_node_type_is_shift(node_type) ||
                                     node_type == AST_NODE_TYPE_BOOL_LITERAL ||
                                     // The cast of a rune that is known to an integer type.
                                     node_type == AST_NODE_TYPE_CAST ||
@@ -525,6 +526,23 @@ static bool semantic_constants_check(Semantic_Analyzer *analyzer) {
                     return semantic_fail(
                         analyzer, SEMANTIC_STATUS_INT_TO_STR_NOT_CONSTANT,
                         semantic_constant_subject(analyzer, current, definition));
+                }
+                // A count that is known is checked also where the number that it shifts is not,
+                // which is where the program would stop when it runs. The count is before the
+                // shift, so it was worked out above.
+                if (value.status == CONSTANT_STATUS_NOT_CONSTANT &&
+                    ast_node_type_is_shift(node_type)) {
+                    Ast_Node_Index count = nodes[current].last_child;
+                    if (analyzer->constants[count].status == CONSTANT_STATUS_OK &&
+                        analyzer->constants[count].integer < 0) {
+                        return semantic_constant_fail(
+                            analyzer,
+                            (Constant_Value){
+                                .status = CONSTANT_STATUS_SHIFT_COUNT_NEGATIVE,
+                                .error = count,
+                            },
+                            definition);
+                    }
                 }
                 if (value.status != CONSTANT_STATUS_OK &&
                     value.status != CONSTANT_STATUS_NOT_CONSTANT) {
@@ -565,6 +583,8 @@ static bool semantic_constant_fail(Semantic_Analyzer *analyzer, Constant_Value v
         return semantic_fail(analyzer, SEMANTIC_STATUS_CONSTANT_OPERAND_TYPE_INVALID, subject);
     case CONSTANT_STATUS_OVERFLOW:
         return semantic_fail(analyzer, SEMANTIC_STATUS_CONSTANT_OVERFLOW, subject);
+    case CONSTANT_STATUS_SHIFT_COUNT_NEGATIVE:
+        return semantic_fail(analyzer, SEMANTIC_STATUS_CONSTANT_SHIFT_COUNT_NEGATIVE, subject);
     case CONSTANT_STATUS_TEXT_TOO_LONG:
         return semantic_fail(analyzer, SEMANTIC_STATUS_CONSTANT_TEXT_TOO_LONG, subject);
     case CONSTANT_STATUS_TYPE_INVALID:

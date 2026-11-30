@@ -135,6 +135,11 @@ typedef enum {
      * text buffer has room for.
      * The subject is its first name or string, or the definition that it is in.
      */
+    /**
+     * A shift by a count that is a constant below zero, also when the number that is shifted is
+     * not a constant.
+     */
+    SEMANTIC_STATUS_CONSTANT_SHIFT_COUNT_NEGATIVE,
     SEMANTIC_STATUS_CONSTANT_TEXT_TOO_LONG,
     /**
      * A constant expression that is nested deeper than `CONSTANT_EXPRESSION_DEPTH_MAX`, with the

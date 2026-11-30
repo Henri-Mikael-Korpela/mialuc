@@ -1133,6 +1133,16 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
             result.tokens.length += 1;
             offset += 2;
         }
+        // `<<` is one token, and is looked for before `<`, which it starts with.
+        else if (character == (char)TOKEN_KIND_LESS && offset + 1 < source.length &&
+                 source.bytes[offset + 1] == (char)TOKEN_KIND_LESS) {
+            token_elements[result.tokens.length] = (Token){
+                .kind = TOKEN_KIND_SHIFT_LEFT,
+                .source_offset = (uint32_t)offset,
+            };
+            result.tokens.length += 1;
+            offset += 2;
+        }
         // An operator that is a single character, or that character with an `=` directly after it,
         // which is one token: `=` and `==`, `<` and `<=`, `>` and `>=`, `*` and `*=`, `+` and `+=`,
         // `/` and `/=`.

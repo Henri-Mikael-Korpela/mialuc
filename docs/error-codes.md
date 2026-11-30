@@ -152,6 +152,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0462 | the length of an array at 'name' is not known when the program is compiled | |
 | E0463 | the length of an array at 'name' must be an integer that is not below zero | |
 | E0464 | the argument of 'int_to_str' at 'name' is not known when the program is compiled | |
+| E0465 | the shift count at 'name' is below zero | A count that is a constant below zero, also of a number that is not a constant. |
 
 ## E0501 - E0599: what both targets reject
 
@@ -207,7 +208,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0546 | two arrays of different lengths cannot be compared: N elements and M elements | Each array is labeled with its length, which is known when the program is compiled and is worked out from a constant expression. Compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'. |
 | E0547 | 'make' makes an array slice, and the type at 'name' is not the type of one | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`. Write the type of an array slice, such as `[]Byte`. |
 | E0548 | an array and a string of different lengths cannot be compared: N elements and M bytes | The array of bytes and the string are labeled with their lengths. Compare a slice of the array that is as long as the string instead, as in 'a[0:2] == "if"'. |
-| E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. |
+| E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. A shift takes an integer that is not a member of an enum, and its count is an integer. |
 
 ## E0601 - E0699: what the x64 target rejects
 

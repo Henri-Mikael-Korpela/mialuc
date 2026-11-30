@@ -24,7 +24,8 @@
   - [Comparison operators](#comparison-operators)
   - [Logical operators](#logical-operators)
   - [Bitwise operators](#bitwise-operators)
-  - [Address of and dereference operators](#address-of-and-dereference-operators)
+  - [Shift operators](#shift-operators)
+  - [Address of and dereference operators### Address of and dereference operators](#address-of-and-dereference-operators-address-of-and-dereference-operators)
   - [Casts](#casts)
 - [Constants](#constants)
 - [Variables](#variables)
@@ -481,7 +482,7 @@ dot_index := mu.find_first_index_of(name, '.')
 
 Several characters are looked for at once by [comparing the bytes with a string](#comparing-bytes-with-a-string), as in `bytes[0:2] == "if"`, which is preferable to comparing the bytes one by one with runes.
 
-A `Byte` has no arithmetic: `a + b` for two bytes is an error, and the arithmetic is done on `Int` values, as in `cast(Int)a + cast(Int)b`. It does have the [bitwise operators](#bitwise-operators), such as `a | b`.
+A `Byte` has no arithmetic: `a + b` for two bytes is an error, and the arithmetic is done on `Int` values, as in `cast(Int)a + cast(Int)b`. It does have the [bitwise operators](#bitwise-operators), such as `a | b`, and the [shifts](#shift-operators), such as `a << 1`.
 
 ### Floating-point numbers
 
@@ -614,6 +615,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `/`      | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
 | `&`      | Bitwise and. See [Bitwise operators](#bitwise-operators). | 6 | `x := 12 & 10` makes `x` 8 |
 | `&~`     | Bitwise and-not. See [Bitwise operators](#bitwise-operators). | 6 | `x := 12 &~ 10` makes `x` 4 |
+| `<<`     | Left shift. See [Shift operators](#shift-operators). | 6 | `x := 1 << 4` makes `x` 16 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
 | `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `%`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
@@ -870,7 +872,30 @@ with_write :: proc(permission: Permission) Permission ->
     return permission | .WRITE
 ```
 
-### Address of and dereference operators
+### Shift operators
+
+A shift moves the bits of a number by a count of places:
+
+| Operator | Result | Precedence |
+|----------|--------|------------|
+| `a << n` | the bits of `a` moved `n` places toward the highest bit, with zeros in the places that they leave | 6, like `*` and `/` |
+
+The left operand is an integer, which is `Int`, `I32`, `I64`, `U32`, `U64` or [`Byte`](#bytes), and not a member of an enum, and the result has its type. The right operand, the count, is an integer of any of these types, which need not be the type of the left one. An untyped left operand takes the type `Int` when the count is not a constant, so a shift of a `U32` starts from one, such as a constant with the type:
+
+```mialu
+ONE : U32 : 1
+
+bit_of :: proc(position: Int) U32 ->
+    return ONE << position
+```
+
+A bit that is moved past the highest bit of the type is lost, as the arithmetic of integers wraps around, so for a `Byte` `b` of 129, `b << 1` is 2. A count that is the number of the bits of the type or more moves every bit out, and the result is 0: `x << 64` is 0 for an `Int` `x`. A count is not below zero. A count that is a constant below zero is an error when the program is compiled, and one that is below zero when the program runs stops it.
+
+A shift binds like `*` and `/`, so tighter than `+` and `-`: `1 << n - 1` means `(1 << n) - 1`, and `1 << (n - 1)` is written with [parentheses](#grouping-with-parentheses). In a [constant expression](#constants) a shift does not wrap around: a result that the type does not hold, such as `1 << 64`, is an error.
+
+> **Lessons learnt from C** In C, a shift by a count that is below zero, or as large as the width of the type, is undefined behavior, and `1 << n - 1` means `1 << (n - 1)`, because a shift binds looser than `-`. In Mialu every count that is not below zero has a result, and a shift binds like a multiplication, which it is.
+
+### Address of and dereference operators### Address of and dereference operators
 
 | Operator | Result |
 |----------|--------|
@@ -991,7 +1016,7 @@ GREETING :: "Hello, world"
 DEBUG :: true
 ```
 
-The value of such a constant is a constant expression: a literal, the name of another constant, or the arithmetic, comparison, logical and [bitwise](#bitwise-operators) operators applied to them, such as `DOUBLE_LIMIT :: LIMIT * 2` or `VERBOSE :: DEBUG and LIMIT > 50`, and `++` applied to strings and runes, such as `HELLO :: "Hello" ++ ' ' ++ NAME`, see [Strings](#strings), and the cast of a rune to an integer type, such as `SPACE :: cast(Int)' '`, see [Casts](#casts). The compiler works the value out, so a constant costs nothing when the program runs: a use of its name is its value, as if the literal were written there. A constant can be used above the line where it is defined, like any constant, and it can be defined in terms of constants below it, but not in terms of itself, so `A :: B` together with `B :: A + 1` is an error. A call, a variable, a parameter and a global variable have a value only when the program runs, so `START :: clock()` is an error.
+The value of such a constant is a constant expression: a literal, the name of another constant, or the arithmetic, comparison, logical, [bitwise](#bitwise-operators) and [shift](#shift-operators) operators applied to them, such as `DOUBLE_LIMIT :: LIMIT * 2` or `VERBOSE :: DEBUG and LIMIT > 50`, and `++` applied to strings and runes, such as `HELLO :: "Hello" ++ ' ' ++ NAME`, see [Strings](#strings), and the cast of a rune to an integer type, such as `SPACE :: cast(Int)' '`, see [Casts](#casts). The compiler works the value out, so a constant costs nothing when the program runs: a use of its name is its value, as if the literal were written there. A constant can be used above the line where it is defined, like any constant, and it can be defined in terms of constants below it, but not in terms of itself, so `A :: B` together with `B :: A + 1` is an error. A call, a variable, a parameter and a global variable have a value only when the program runs, so `START :: clock()` is an error.
 
 Arithmetic in a constant expression is exact. A step whose result does not fit in an `Int`, such as `0x7FFF_FFFF_FFFF_FFFF + 1`, is an error, and so is a division by zero, such as `1 / 0`, where the same operation on variables would wrap around or trap when the program runs. That goes for the parts of any expression that are constants, so `x + 1 / 0` is an error as well.
 

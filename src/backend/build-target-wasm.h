@@ -157,6 +157,7 @@ enum {
     WASM_OPCODE_I64_MUL = 0x7E,
     WASM_OPCODE_I64_NE = 0x52,
     WASM_OPCODE_I64_OR = 0x84,
+    WASM_OPCODE_I64_SHL = 0x86,
     WASM_OPCODE_I64_STORE = 0x37,
     WASM_OPCODE_I64_SUB = 0x7D,
     WASM_OPCODE_I64_TRUNC_F32_S = 0xAE,
@@ -185,6 +186,11 @@ enum {
     WASM_OPCODE_MISC_MEMORY_COPY = 0x0A,
     WASM_OPCODE_MISC_MEMORY_FILL = 0x0B,
     WASM_OPCODE_RETURN = 0x0F,
+    /**
+     * Takes two values and a condition, and gives the first value when the condition is not zero
+     * and the second one otherwise.
+     */
+    WASM_OPCODE_SELECT = 0x1B,
     WASM_OPCODE_UNREACHABLE = 0x00,
 
     /**

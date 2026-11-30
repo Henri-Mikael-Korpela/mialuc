@@ -159,6 +159,7 @@ enum {
      * opcodes.
      * The signed ones are used for an `Int`, whose order is signed.
      */
+    X64_CONDITION_NOT_SIGN = 0x9,
     X64_CONDITION_PARITY = 0xA,
     X64_CONDITION_NOT_PARITY = 0xB,
     X64_CONDITION_BELOW = 0x2,
@@ -197,6 +198,7 @@ enum {
      * It is also the size of a slot of the stack.
      */
     X64_WORD_SIZE_BYTES = 8,
+    X64_WORD_SIZE_BITS = 8 * X64_WORD_SIZE_BYTES,
     /**
      * The largest number that a `Byte` holds.
      */
@@ -698,6 +700,10 @@ static size_t       x64_argument_word_offset     (X64_Builder const *builder,
 static bool         x64_assignment_write         (X64_Builder *builder, Ast_Node_Index statement);
 static X64_Type     x64_bitwise_type             (X64_Builder const *builder,
                                                   Ast_Node_Index operation);
+static X64_Type     x64_shift_type               (X64_Builder const *builder,
+                                                  Ast_Node_Index operation);
+static bool         x64_shift_write              (X64_Builder *builder,
+                                                  X64_Expression_Frame const *frame);
 static bool         x64_bitwise_write            (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame);
 static void         x64_block_end                (X64_Builder *builder,
@@ -1043,9 +1049,13 @@ static void         x64_write_bytes              (X64_Writer *writer, byte const
 static void         x64_write_call_import        (X64_Builder *builder, uint32_t import_slot);
 static void         x64_write_call_local         (X64_Builder *builder, size_t target_offset);
 static void         x64_write_call_register      (X64_Builder *builder, byte register_number);
+static void         x64_write_compare_immediate  (X64_Builder *builder, byte register_number,
+                                                  int8_t number);
 static void         x64_write_divide             (X64_Builder *builder, byte divisor);
 static void         x64_write_divide_unsigned    (X64_Builder *builder, byte divisor);
+static void         x64_write_shift              (X64_Builder *builder, Ast_Node_Type node_type);
 static void         x64_write_zero_extend        (X64_Builder *builder);
+static void         x64_write_zero_extend_byte   (X64_Builder *builder);
 static void         x64_write_load_integer       (X64_Builder *builder, byte register_number,
                                                   int64_t number);
 static void         x64_write_memory             (X64_Builder *builder, byte opcode,
@@ -4335,6 +4345,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
+    case AST_NODE_TYPE_SHIFT_LEFT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_CALL:
     case AST_NODE_TYPE_CAST:
@@ -4382,6 +4393,12 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, parent->node);
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        // The number that is shifted has the type of the shift, and the count has its own.
+        if (index == 0) {
+            return x64_shift_type(builder, parent->node);
+        }
+        break;
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_OR:
@@ -4481,6 +4498,8 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_write(builder, frame);
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        return x64_shift_write(builder, frame);
     case AST_NODE_TYPE_ADDRESS_OF:
         // The operand left the address of its place, which is the value of the pointer.
         return true;
@@ -5925,6 +5944,64 @@ static bool x64_bitwise_write(X64_Builder *builder, X64_Expression_Frame const *
     default:
         assert(false);
         break;
+    }
+
+    x64_stack_pop(builder, builder->stack_words - frame->stack_start);
+    int32_t target = x64_stack_push(builder, 1);
+    assert(target == first);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
+    return true;
+}
+
+/**
+ * Writes a shift, whose number and count are on the stack of values: the number is an integer,
+ * which the result in its place has the type of, and the count is an integer of any type. A count
+ * that is below zero stops the program, and one that is 64 or more, which the processor would
+ * take only the lowest 6 bits of, moves every bit out. The shift is done on the 64 bits of the
+ * word, and the result is cut down to the type, so a count that is as large as the width of a
+ * smaller type gives 0 too. Returns false after it recorded an error.
+ */
+static bool x64_shift_write(X64_Builder *builder, X64_Expression_Frame const *frame) {
+    Ast_Node_Index node = frame->node;
+    Ast_Node_Type node_type = builder->nodes[node].node_type;
+    assert(ast_node_type_is_shift(node_type));
+
+    X64_Type type = x64_shift_type(builder, node);
+    Ast_Node_Index number = builder->nodes[node].first_child;
+    Ast_Node_Index count = builder->nodes[number].next_sibling;
+    if (not x64_type_accepts(builder, type, number)) {
+        return x64_fail(builder, X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+                        x64_expression_subject(builder, number));
+    }
+    X64_Type count_type = x64_expression_type(builder, count);
+    bool is_signed_count = count_type.kind == X64_TYPE_KIND_INT ||
+                           count_type.kind == X64_TYPE_KIND_I32 ||
+                           count_type.kind == X64_TYPE_KIND_I64;
+    if (not is_signed_count && count_type.kind != X64_TYPE_KIND_BYTE &&
+        count_type.kind != X64_TYPE_KIND_U32 && count_type.kind != X64_TYPE_KIND_U64) {
+        return x64_fail(builder, X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID,
+                        x64_expression_subject(builder, count));
+    }
+
+    // The number goes to `rax` and the count to `rcx`, whose lowest byte the shift takes.
+    int32_t first = x64_stack_displacement(builder, frame->stack_start, 1);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, first);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                     x64_stack_displacement(builder, frame->stack_start + 1, 1));
+    if (is_signed_count) {
+        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RCX, X64_REGISTER_RCX);
+        x64_write_trap_unless(builder, X64_CONDITION_NOT_SIGN);
+    }
+    // The comparison is unsigned, so that a huge `U64` is above 64 too.
+    x64_write_compare_immediate(builder, X64_REGISTER_RCX, X64_WORD_SIZE_BITS);
+    x64_write_shift(builder, node_type);
+
+    if (type.kind == X64_TYPE_KIND_I32) {
+        x64_i32_wrap_write(builder, false);
+    } else if (type.kind == X64_TYPE_KIND_U32) {
+        x64_write_zero_extend(builder);
+    } else if (type.kind == X64_TYPE_KIND_BYTE) {
+        x64_write_zero_extend_byte(builder);
     }
 
     x64_stack_pop(builder, builder->stack_words - frame->stack_start);
@@ -7417,6 +7494,8 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, expression);
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        return x64_shift_type(builder, expression);
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_NOT:
@@ -9165,6 +9244,51 @@ static void x64_write_not(X64_Builder *builder, byte register_number) {
 }
 
 /**
+ * Writes `cmp register, number`, with a number that fits in a byte, which the processor widens
+ * with its sign.
+ */
+static void x64_write_compare_immediate(X64_Builder *builder, byte register_number,
+                                        int8_t number) {
+    assert(register_number < 16);
+
+    x64_write_byte(&builder->writer, (byte)(X64_REX_WIDE | (register_number >> 3)));
+    x64_write_byte(&builder->writer, 0x83);
+    // The middle bits are 7, which say that the instruction is `cmp`.
+    x64_write_byte(&builder->writer, (byte)(0xC0 | (7 << 3) | (register_number & 7)));
+    x64_write_byte(&builder->writer, (byte)number);
+}
+
+/**
+ * Writes the shift `node_type` of `rax` by the count in `rcx`, after `cmp rcx, 64`. A count that
+ * is below 64 is taken by the instruction. A larger one moves every bit of a left shift out, so
+ * `rax` is made zero first, which stays zero: `jb` over `xor eax, eax`, and `shl rax, cl`.
+ */
+static void x64_write_shift(X64_Builder *builder, Ast_Node_Type node_type) {
+    // `jb` over the two bytes of `xor eax, eax`.
+    static byte const CLEAR_UNLESS_BELOW[] = {0x72, 0x02, 0x31, 0xC0};
+    static byte const SHIFT_LEFT[] = {0x48, 0xD3, 0xE0};
+
+    switch (node_type) {
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        x64_write_bytes(&builder->writer, CLEAR_UNLESS_BELOW, sizeof(CLEAR_UNLESS_BELOW));
+        x64_write_bytes(&builder->writer, SHIFT_LEFT, sizeof(SHIFT_LEFT));
+        break;
+    default:
+        assert(false);
+        break;
+    }
+}
+
+/**
+ * Writes `movzx eax, al`, which cuts `rax` down to its lowest byte and zeroes the rest, as a
+ * `Byte` is kept in a word.
+ */
+static void x64_write_zero_extend_byte(X64_Builder *builder) {
+    static byte const MOVE_BYTE[] = {0x0F, 0xB6, 0xC0};
+    x64_write_bytes(&builder->writer, MOVE_BYTE, sizeof(MOVE_BYTE));
+}
+
+/**
  * Writes `imul target, source`, which multiplies `target` by `source`. The low 64 bits of the
  * product are the same for signed and unsigned numbers, so it wraps around like the language says.
  */
@@ -9563,6 +9687,20 @@ static X64_Type x64_bitwise_type(X64_Builder const *builder, Ast_Node_Index oper
     if (type.kind == X64_TYPE_KIND_BYTE || type.kind == X64_TYPE_KIND_ENUM ||
         type.kind == X64_TYPE_KIND_I32 || type.kind == X64_TYPE_KIND_I64 ||
         type.kind == X64_TYPE_KIND_U32 || type.kind == X64_TYPE_KIND_U64) {
+        return type;
+    }
+    return x64_type_make(X64_TYPE_KIND_INT);
+}
+
+/**
+ * Returns the type of the shift `operation`, which is the type of the number that is shifted: an
+ * integer, and `Int` otherwise, which the check of the operands then finds wrong when it is not.
+ */
+static X64_Type x64_shift_type(X64_Builder const *builder, Ast_Node_Index operation) {
+    X64_Type type = x64_expression_type(builder, builder->nodes[operation].first_child);
+    if (type.kind == X64_TYPE_KIND_BYTE || type.kind == X64_TYPE_KIND_I32 ||
+        type.kind == X64_TYPE_KIND_I64 || type.kind == X64_TYPE_KIND_U32 ||
+        type.kind == X64_TYPE_KIND_U64) {
         return type;
     }
     return x64_type_make(X64_TYPE_KIND_INT);

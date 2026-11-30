@@ -81,6 +81,10 @@ static Constant_Step  constant_step            (Constant_Evaluation const *evalu
 static Constant_Step  constant_step_done       (Constant_Value value);
 static Constant_Step  constant_step_down       (Ast_Node_Index child);
 static size_t         constant_rune_encode     (uint32_t code_point, char *bytes);
+static Constant_Value constant_shift           (Ast_Node const *nodes, Ast_Node_Index operation,
+                                                Constant_Value left, Constant_Value count);
+static Constant_Value constant_shift_left      (Constant_Value left, int64_t count,
+                                                Ast_Node_Index operation);
 static Constant_Value constant_subtract        (Constant_Value left, Constant_Value right,
                                                 Ast_Node_Index operation);
 static bool           constant_type_is_bool    (Constant_Type type);
@@ -383,6 +387,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
+    case AST_NODE_TYPE_SHIFT_LEFT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_CONCATENATION:
@@ -422,6 +427,9 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         }
         if (ast_node_type_is_bitwise(current->node_type)) {
             return constant_step_done(constant_bitwise(nodes, node, values[left], values[right]));
+        }
+        if (ast_node_type_is_shift(current->node_type)) {
+            return constant_step_done(constant_shift(nodes, node, values[left], values[right]));
         }
         return constant_step_done(constant_arithmetic(nodes, node, values[left], values[right]));
     }
@@ -879,6 +887,71 @@ static Constant_Value constant_bitwise(Ast_Node const *nodes, Ast_Node_Index ope
         break;
     }
     return constant_make(typed.type, result);
+}
+
+/**
+ * Returns the value of the shift `operation` of the constant `left` by the constant `count`,
+ * which are integers, also of types that differ. The result has the type of `left`. A count below
+ * zero is an error, and so is a result of a left shift that the type does not hold, because a
+ * constant does not wrap around.
+ */
+static Constant_Value constant_shift(Ast_Node const *nodes, Ast_Node_Index operation,
+                                     Constant_Value left, Constant_Value count) {
+    assert(left.status == CONSTANT_STATUS_OK);
+    assert(count.status == CONSTANT_STATUS_OK);
+
+    if (not constant_type_is_integer(left.type) || not constant_type_is_integer(count.type)) {
+        return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
+    }
+    if (count.integer < 0) {
+        return constant_fail(CONSTANT_STATUS_SHIFT_COUNT_NEGATIVE, nodes[operation].last_child);
+    }
+
+    Constant_Value result = constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
+    switch (nodes[operation].node_type) {
+    case AST_NODE_TYPE_SHIFT_LEFT:
+        result = constant_shift_left(left, count.integer, operation);
+        break;
+    default:
+        assert(false);
+        break;
+    }
+    return result;
+}
+
+/**
+ * Returns `left << count`, whose count is not below zero, or an overflow when the type of `left`
+ * does not hold it. The shift is a multiplication by a power of two, whose bounds are found with
+ * a division, so that nothing overflows while it is checked.
+ */
+static Constant_Value constant_shift_left(Constant_Value left, int64_t count,
+                                          Ast_Node_Index operation) {
+    assert(count >= 0);
+
+    int64_t number = left.integer;
+    if (number == 0) {
+        return constant_make(left.type, 0);
+    }
+    if (count >= 63) {
+        // Only -1 is moved this far and still fits, to the smallest number of 64 bits.
+        if (count > 63 || number != -1) {
+            return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
+        }
+        number = INT64_MIN;
+    } else {
+        int64_t factor = (int64_t)1 << count;
+        if (number > INT64_MAX / factor || number < INT64_MIN / factor) {
+            return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
+        }
+        number *= factor;
+    }
+    if ((left.type == CONSTANT_TYPE_BYTE && (number < 0 || number > UINT8_MAX)) ||
+        (left.type == CONSTANT_TYPE_I32 && (number < INT32_MIN || number > INT32_MAX)) ||
+        (left.type == CONSTANT_TYPE_U32 && (number < 0 || number > UINT32_MAX)) ||
+        (left.type == CONSTANT_TYPE_U64 && number < 0)) {
+        return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
+    }
+    return constant_make(left.type, number);
 }
 
 /**

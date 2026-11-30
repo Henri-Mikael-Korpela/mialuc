@@ -70,6 +70,7 @@ typedef enum {
     AST_NODE_TYPE_RETURN_STATEMENT,
     AST_NODE_TYPE_RUNE_LITERAL,
     AST_NODE_TYPE_SCOPE_STATEMENT,
+    AST_NODE_TYPE_SHIFT_LEFT,
     AST_NODE_TYPE_SLICE,
     AST_NODE_TYPE_STRING_LITERAL,
     AST_NODE_TYPE_STRUCT_LITERAL,
@@ -459,6 +460,9 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  * - `AST_NODE_TYPE_SCOPE_STATEMENT`: an optional `AST_NODE_TYPE_LABEL`, and then the
  *   `AST_NODE_TYPE_BLOCK` that runs once, in a scope of its own. A `break` inside it leaves it.
  *   It is a statement of a procedure body.
+ * - `AST_NODE_TYPE_SHIFT_LEFT`: two children, the number whose bits are shifted and the count of
+ *   places, in that order. It is an expression, whose value has the type of the number, which is
+ *   an integer, and the count is an integer of any type, see `ast_node_type_is_shift`.
  * - `AST_NODE_TYPE_SLICE`: three children, the array or array slice that is sliced, the first index
  *   and the end index, in that order, each one an expression. `a[1:4]` has the elements of `a` from
  *   the one at index 1 up to the one at index 3. Either index can be left out: `a[:4]` starts at
@@ -746,6 +750,12 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type);
  * type or members of one enum, and whose result has their type.
  */
 bool ast_node_type_is_bitwise(Ast_Node_Type node_type);
+
+/**
+ * Returns whether `node_type` is a shift, whose result has the type of its left operand, an
+ * integer, and whose right operand is the count of places, an integer of any type.
+ */
+bool ast_node_type_is_shift(Ast_Node_Type node_type);
 
 /**
  * Returns the subject of `match`, an `AST_NODE_TYPE_MATCH_STATEMENT`, which is its first child
