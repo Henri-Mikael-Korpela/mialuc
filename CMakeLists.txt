@@ -21,7 +21,8 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 set(MIALUC_SOURCES
-    src/main.c src/array_slice.c src/constant.c src/diagnostic.c src/process.c src/report.c src/str.c
+    src/main.c src/array_slice.c src/constant.c src/diagnostic.c src/name_table.c src/process.c
+    src/report.c src/str.c
     src/frontend/ast.c src/frontend/package.c src/frontend/parser.c src/frontend/semantic.c
     src/frontend/specialize.c src/frontend/tokenizer.c
     src/backend/build-target-wasm.c src/backend/build-target-x64.c src/backend/wasm-text.c

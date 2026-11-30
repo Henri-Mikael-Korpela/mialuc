@@ -102,6 +102,8 @@ typedef struct {
     Ast_Node const *nodes;
     Semantic_Binding const *bindings;
     Constant_Value const *constants;
+    // The definitions of the tree of the round by their names, which its analysis made.
+    Name_Table definitions;
     // The origins of the nodes of the tree of the round, or NULL when it is the tree that was
     // given, whose nodes are their own origins.
     Ast_Node_Index const *origins;
@@ -231,6 +233,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .nodes = nodes.elements,
         .bindings = analyzed.bindings.elements,
         .constants = analyzed.constants.elements,
+        .definitions = analyzed.definitions,
         .origins = NULL,
         .node_count = nodes.length,
         .root = root,
@@ -317,7 +320,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         Semantic_Result semantic = semantic_analyze(
             array_slice_make(specializer->target, specializer->target_count),
             specializer->root, specializer->imported_end, buffers.bindings, buffers.constants,
-            buffers.text);
+            buffers.text, buffers.names);
         if (semantic.status != SEMANTIC_STATUS_OK) {
             result.semantic = semantic;
             result.status = SPECIALIZE_STATUS_SEMANTIC;
@@ -328,6 +331,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         specializer->node_count = specializer->target_count;
         specializer->bindings = semantic.bindings.elements;
         specializer->constants = semantic.constants.elements;
+        specializer->definitions = semantic.definitions;
         is_original = false;
         next = 1 - next;
     }
@@ -375,7 +379,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
     Array_Slice final_nodes = array_slice_make(specializer->target, specializer->target_count);
     Semantic_Result semantic =
         semantic_analyze(final_nodes, specializer->root, specializer->imported_end,
-                         buffers.bindings, buffers.constants, buffers.text);
+                         buffers.bindings, buffers.constants, buffers.text, buffers.names);
     result.nodes = final_nodes;
     result.origins = array_slice_make(specializer->target_origins, specializer->target_count);
     result.semantic = semantic;
@@ -2106,18 +2110,12 @@ static Specialize_Type_Text specialize_canonical(Specialize_Type_Tokens const *t
  * Returns the definition of the tree of the round that is called `name`, or `AST_NODE_INDEX_NONE`.
  */
 static Ast_Node_Index specialize_definition_find(Specializer const *specializer, Str name) {
-    Ast_Node const *nodes = specializer->nodes;
-    Ast_Node_Index definition = nodes[specializer->root].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < specializer->node_count && definition != AST_NODE_INDEX_NONE;
-         i += 1) {
-        if (nodes[definition].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            str_equals(nodes[definition].payload.constant_definition.name, name)) {
-            return definition;
-        }
-        definition = nodes[definition].next_sibling;
+    Name_Table_Entry const *entry = name_table_find(specializer->definitions, name);
+    if (entry == NULL ||
+        specializer->nodes[entry->value].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION) {
+        return AST_NODE_INDEX_NONE;
     }
-    return AST_NODE_INDEX_NONE;
+    return entry->value;
 }
 
 /**

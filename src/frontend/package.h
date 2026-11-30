@@ -31,6 +31,7 @@
 
 #include <mialu/array_slice.h>
 #include <mialu/ast.h>
+#include <mialu/name_table.h>
 #include <mialu/parser.h>
 #include <mialu/str.h>
 #include <mialu/tokenizer.h>
@@ -133,6 +134,9 @@ typedef struct {
     size_t order_count;
     char *names;
     size_t names_length;
+    // The places of the table of the names of the definitions of the file that is being given its
+    // names, which every file uses in turn.
+    Name_Table_Entry *definitions;
     // The directory of the library that is next to the compiler, and the one of this project, in
     // the order that they are looked in. The first is empty when the compiler cannot tell where it
     // is.

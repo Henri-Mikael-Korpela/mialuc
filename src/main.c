@@ -15,6 +15,7 @@
 #include <mialu/common_types.h>
 #include <mialu/constant.h>
 #include <mialu/limits.h>
+#include <mialu/name_table.h>
 #include <mialu/package.h>
 #include <mialu/parser.h>
 #include <mialu/process.h>
@@ -109,6 +110,8 @@ typedef struct {
     Array_Slice constants;
     // The text of the strings that `++` makes, which the syntax tree views.
     Array_Slice text;
+    // The table of the names of the definitions that the analysis makes.
+    Array_Slice names;
     Array_Slice output;
     Array_Slice output_text;
     // The places of the code of the x64 target that a jump goes to, one byte for each byte of the
@@ -318,6 +321,10 @@ int main(int argc, char *argv[]) {
                                       TOKEN_COUNT_MAX),
         .text = array_slice_make(malloc(CONSTANT_TEXT_SIZE_BYTES_MAX * sizeof(char)),
                                  CONSTANT_TEXT_SIZE_BYTES_MAX),
+        // A table of names has a power of two of places, at least two for each definition, and a
+        // definition takes at least two nodes, so as many places as nodes are enough.
+        .names = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Name_Table_Entry)),
+                                  TOKEN_COUNT_MAX),
         .output = array_slice_make(malloc(OUTPUT_SIZE_BYTES_MAX * sizeof(byte)),
                                    OUTPUT_SIZE_BYTES_MAX),
         .output_text = main_buffer_make(output_text_size_bytes, sizeof(byte)),
@@ -361,6 +368,8 @@ int main(int argc, char *argv[]) {
                 .requests = array_slice_make(
                     malloc(SPECIALIZE_REQUEST_MAX * sizeof(Specialize_Request)),
                     SPECIALIZE_REQUEST_MAX),
+                .names = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Name_Table_Entry)),
+                                          TOKEN_COUNT_MAX),
             },
         .specialize_text = array_slice_make(malloc(SPECIALIZE_TEXT_SIZE_BYTES_MAX * sizeof(char)),
                                             SPECIALIZE_TEXT_SIZE_BYTES_MAX),
@@ -380,12 +389,13 @@ int main(int argc, char *argv[]) {
         buffers.specialize.ends.elements != NULL && buffers.specialize.marks.elements != NULL &&
         buffers.specialize.rewrites.elements != NULL &&
         buffers.specialize.requests.elements != NULL &&
+        buffers.specialize.names.elements != NULL &&
         buffers.specialize_text.elements != NULL && buffers.specialize_entries.elements != NULL;
     if (not is_specialize_allocated || buffers.source.elements == NULL ||
         buffers.tokens.elements == NULL ||
         buffers.string_text.elements == NULL || buffers.code_tokens.elements == NULL || buffers.nodes.elements == NULL ||
         buffers.bindings.elements == NULL || buffers.constants.elements == NULL ||
-        buffers.text.elements == NULL ||
+        buffers.text.elements == NULL || buffers.names.elements == NULL ||
         buffers.output.elements == NULL || main_buffer_is_missing(buffers.output_text) ||
         main_buffer_is_missing(buffers.labels) ||
         buffers.layouts.elements == NULL || buffers.symbols.elements == NULL ||
@@ -399,6 +409,7 @@ int main(int argc, char *argv[]) {
 
     free(buffers.specialize_entries.elements);
     free(buffers.specialize_text.elements);
+    free(buffers.specialize.names.elements);
     free(buffers.specialize.requests.elements);
     free(buffers.specialize.rewrites.elements);
     free(buffers.specialize.marks.elements);
@@ -419,6 +430,7 @@ int main(int argc, char *argv[]) {
     free(buffers.labels.elements);
     free(buffers.output_text.elements);
     free(buffers.output.elements);
+    free(buffers.names.elements);
     free(buffers.text.elements);
     free(buffers.constants.elements);
     free(buffers.bindings.elements);
@@ -718,7 +730,8 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
 
     Semantic_Result semantic_result = semantic_analyze(parse_result.nodes, parse_result.root,
                                                        packages->imported_end, buffers->bindings,
-                                                       buffers->constants, buffers->text);
+                                                       buffers->constants, buffers->text,
+                                                       buffers->names);
     if (semantic_result.status != SEMANTIC_STATUS_OK) {
         report_semantic_error(&command.reporter, path, source, semantic_result);
         return 1;

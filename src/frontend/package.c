@@ -10,6 +10,7 @@
 #include <mialu/array_slice.h>
 #include <mialu/ast.h>
 #include <mialu/common_types.h>
+#include <mialu/name_table.h>
 #include <mialu/package.h>
 #include <mialu/parser.h>
 #include <mialu/process.h>
@@ -43,8 +44,7 @@ enum {
 typedef struct {
     Packages *packages;
     Str prefix;
-    Str *names;
-    size_t name_count;
+    Name_Table names;
     bool is_full;
 } Package_Mangling;
 
@@ -76,6 +76,7 @@ Packages packages_make(char const *library_directory) {
         .order_count = 0,
         .names = NULL,
         .names_length = 0,
+        .definitions = NULL,
         .library_directories = {NULL, library_directory},
         .executable_library = NULL,
         .imported_end = 0,
@@ -109,11 +110,13 @@ void packages_free(Packages *packages) {
         free(packages->files[i].text);
     }
     free(packages->names);
+    free(packages->definitions);
     free(packages->executable_library);
     free(packages->error_tokens);
     free(packages->error_code_tokens);
     packages->file_count = 0;
     packages->names = NULL;
+    packages->definitions = NULL;
     packages->executable_library = NULL;
     packages->error_tokens = NULL;
     packages->error_code_tokens = NULL;
@@ -541,10 +544,14 @@ static Str package_tokens_package_name(Token const *tokens, size_t count) {
  */
 static void package_tokens_qualify(Token *tokens, size_t *count, Str const *package_names,
                                    size_t package_name_count) {
+    // The tokens that stay are moved down as they are passed, so that each is moved once.
     size_t length = *count;
-    for (size_t i = 0; i + 2 < length; i += 1) {
-        if (tokens[i].kind != TOKEN_KIND_IDENTIFIER || tokens[i + 1].kind != TOKEN_KIND_DOT ||
-            tokens[i + 2].kind != TOKEN_KIND_IDENTIFIER) {
+    size_t kept = 0;
+    for (size_t i = 0; i < length; i += 1) {
+        tokens[kept] = tokens[i];
+        kept += 1;
+        if (i + 2 >= length || tokens[i].kind != TOKEN_KIND_IDENTIFIER ||
+            tokens[i + 1].kind != TOKEN_KIND_DOT || tokens[i + 2].kind != TOKEN_KIND_IDENTIFIER) {
             continue;
         }
         Str package = tokens[i].payload.identifier.text;
@@ -559,11 +566,12 @@ static void package_tokens_qualify(Token *tokens, size_t *count, Str const *pack
             tokens[i + 2].source_offset != tokens[i + 1].source_offset + 1) {
             continue;
         }
-        tokens[i].payload.identifier.text = str_make(package.bytes, package.length + 1 + name.length);
-        memmove(&tokens[i + 1], &tokens[i + 3], (length - i - 3) * sizeof(Token));
-        length -= 2;
+        tokens[kept - 1].payload.identifier.text =
+            str_make(package.bytes, package.length + 1 + name.length);
+        // The dot and the name of the definition are part of this token now.
+        i += 2;
     }
-    *count = length;
+    *count = kept;
 }
 
 /**
@@ -593,12 +601,8 @@ static Str package_name_write(Package_Mangling *mangling, Str first, Str second)
 }
 
 static bool package_names_has(Package_Mangling const *mangling, Str name) {
-    for (size_t i = 0; i < mangling->name_count; i += 1) {
-        if (str_equals(mangling->names[i], name)) {
-            return true;
-        }
-    }
-    return false;
+    // Some nodes have no name, such as a procedure that returns nothing.
+    return name.bytes != NULL && name_table_find(mangling->names, name) != NULL;
 }
 
 /**
@@ -709,25 +713,34 @@ static Package_Status package_mangle(Packages *packages, Ast_Node *nodes, size_t
         return PACKAGE_STATUS_OK;
     }
 
-    Str names[PACKAGE_DEFINITION_COUNT_MAX];
+    if (packages->definitions == NULL) {
+        packages->definitions = malloc(name_table_capacity(PACKAGE_DEFINITION_COUNT_MAX) *
+                                       sizeof(Name_Table_Entry));
+        if (packages->definitions == NULL) {
+            return PACKAGE_STATUS_OUT_OF_MEMORY;
+        }
+    }
     Package_Mangling mangling = {
         .packages = packages,
         .prefix = prefix,
-        .names = names,
-        .name_count = 0,
+        .names = name_table_make(
+            array_slice_make(packages->definitions,
+                             name_table_capacity(PACKAGE_DEFINITION_COUNT_MAX)),
+            PACKAGE_DEFINITION_COUNT_MAX),
         .is_full = false,
     };
+    size_t definition_count = 0;
     for (Ast_Node_Index child = nodes[start].first_child; child != AST_NODE_INDEX_NONE;
          child = nodes[child].next_sibling) {
         if (nodes[child].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION &&
             nodes[child].node_type != AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
             continue;
         }
-        if (mangling.name_count == PACKAGE_DEFINITION_COUNT_MAX) {
+        if (definition_count == PACKAGE_DEFINITION_COUNT_MAX) {
             return PACKAGE_STATUS_LIMIT;
         }
-        names[mangling.name_count] = ast_definition_name(&nodes[child]);
-        mangling.name_count += 1;
+        name_table_add(&mangling.names, ast_definition_name(&nodes[child]), child, 0);
+        definition_count += 1;
     }
 
     for (size_t i = start; i < end; i += 1) {

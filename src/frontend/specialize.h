@@ -154,8 +154,8 @@ typedef struct {
  * the analysis of each round, `text` holds the text of the strings that `++` makes in it,
  * `positions`, `ends` and `marks` are `Ast_Node_Index`, `Ast_Node_Index` and `uint32_t` elements,
  * one more than the nodes, for the copying of a tree, `rewrites` holds `Str` elements, one for
- * each node, and `requests` holds `SPECIALIZE_REQUEST_MAX` `Specialize_Request` elements, one for
- * each copy that the program needs.
+ * each node, `requests` holds `SPECIALIZE_REQUEST_MAX` `Specialize_Request` elements, one for
+ * each copy that the program needs, and `names` is the name buffer of the analysis of each round.
  */
 typedef struct {
     Array_Slice nodes;
@@ -170,6 +170,7 @@ typedef struct {
     Array_Slice marks;
     Array_Slice rewrites;
     Array_Slice requests;
+    Array_Slice names;
 } Specialize_Buffers;
 
 /**

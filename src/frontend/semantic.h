@@ -6,6 +6,7 @@
 
 #include <mialu/array_slice.h>
 #include <mialu/ast.h>
+#include <mialu/name_table.h>
 #include <mialu/str.h>
 
 // Alphabetical, because nothing depends on the order. `SEMANTIC_BINDING_KIND_NONE` is what every
@@ -279,6 +280,10 @@ typedef enum {
 typedef struct {
     Array_Slice bindings;
     Array_Slice constants;
+    // The definitions of the module by their names, the constants and the global variables, with
+    // the node of each as the value. It is in the buffer of the names, and has no names when the
+    // status is not `SEMANTIC_STATUS_OK`.
+    Name_Table definitions;
     Str subject;
     Semantic_Status status;
 } Semantic_Result;
@@ -390,7 +395,7 @@ typedef struct {
  */
 Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t imported_end,
                                  Array_Slice binding_buffer, Array_Slice constant_buffer,
-                                 Array_Slice text_buffer);
+                                 Array_Slice text_buffer, Array_Slice name_buffer);
 
 /**
  * Returns whether `name` is the name of a built-in procedure, which is called like any procedure

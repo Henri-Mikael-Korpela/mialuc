@@ -20,6 +20,8 @@ typedef struct {
     Constant_Value *constants;
     // Where the text of the strings that `++` makes is written, see `Constant_Text`.
     Constant_Text text;
+    // The definitions of the module by their names, see `semantic_definitions_collect`.
+    Name_Table definitions;
     Str subject;
     size_t node_count;
     // The nodes below this one are of imported files, whose parameters and variables are not
@@ -70,6 +72,8 @@ static bool             semantic_defer_check        (Semantic_Analyzer *analyzer
 static Ast_Node_Index   semantic_defer_end          (Semantic_Analyzer const *analyzer,
                                                      Ast_Node_Index defer);
 static Semantic_Binding semantic_definition_find    (Semantic_Analyzer const *analyzer, Str name);
+static void             semantic_definitions_collect(Semantic_Analyzer *analyzer,
+                                                     Array_Slice name_buffer);
 static bool             semantic_definitions_check  (Semantic_Analyzer *analyzer);
 static Ast_Node_Index   semantic_definition_end     (Semantic_Analyzer const *analyzer,
                                                      Ast_Node_Index definition);
@@ -110,7 +114,7 @@ static Semantic_Binding semantic_variable_find      (Semantic_Analyzer const *an
 
 Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t imported_end,
                                  Array_Slice binding_buffer, Array_Slice constant_buffer,
-                                 Array_Slice text_buffer) {
+                                 Array_Slice text_buffer, Array_Slice name_buffer) {
     assert(nodes.elements != NULL);
     assert(binding_buffer.elements != NULL);
     assert(binding_buffer.length >= nodes.length);
@@ -150,6 +154,7 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
         .bindings = binding_elements,
         .constants = constant_elements,
         .text = {.bytes = text_buffer.elements, .size_bytes = text_buffer.length, .length = 0},
+        .definitions = {.entries = NULL, .capacity = 0},
         .subject = STR_EMPTY,
         .node_count = nodes.length,
         .imported_end = imported_end,
@@ -157,8 +162,10 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
         .status = SEMANTIC_STATUS_OK,
     };
 
-    // The definitions are checked before any name is looked up, so that a procedure can use a
-    // constant that is defined below it, and so that a lookup finds the only definition of a name.
+    // The definitions are collected and checked before any name is looked up, so that a procedure
+    // can use a constant that is defined below it, and so that a lookup finds the only definition of
+    // a name.
+    semantic_definitions_collect(&analyzer, name_buffer);
     bool is_ok = semantic_definitions_check(&analyzer);
     if (is_ok) {
         is_ok = semantic_fields_check(&analyzer);
@@ -196,14 +203,17 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
 
     // Nothing is handed out when there was an error, because the tables are only partly filled.
     size_t length = 0;
+    Name_Table definitions = {.entries = NULL, .capacity = 0};
     if (is_ok) {
         length = nodes.length;
+        definitions = analyzer.definitions;
     }
 
     assert(is_ok == (analyzer.status == SEMANTIC_STATUS_OK));
     return (Semantic_Result){
         .bindings = array_slice_make(binding_elements, length),
         .constants = array_slice_make(constant_elements, length),
+        .definitions = definitions,
         .subject = analyzer.subject,
         .status = analyzer.status,
     };
@@ -393,6 +403,10 @@ static Ast_Node_Index semantic_definition_end(Semantic_Analyzer const *analyzer,
  * The length is an integer that is not below zero. Returns false after it recorded an error.
  */
 static bool semantic_array_lengths_resolve(Semantic_Analyzer *analyzer) {
+    // The last definition that starts at or before the node that is looked at. The definitions are
+    // in the order of their nodes, so it only moves forward.
+    Ast_Node_Index definition_before = analyzer->module;
+    Ast_Node_Index definition_after = analyzer->nodes[analyzer->module].first_child;
     for (Ast_Node_Index current = 0; current < analyzer->node_count; current += 1) {
         Ast_Node *node = &analyzer->nodes[current];
         if (node->node_type != AST_NODE_TYPE_ARRAY_TYPE ||
@@ -402,13 +416,15 @@ static bool semantic_array_lengths_resolve(Semantic_Analyzer *analyzer) {
 
         Ast_Node_Index expression = analyzer->nodes[node->first_child].next_sibling;
         assert(expression != AST_NODE_INDEX_NONE);
-        // The definition that the type is part of, which a message about a constant names.
-        Ast_Node_Index definition = analyzer->module;
-        for (Ast_Node_Index child = analyzer->nodes[analyzer->module].first_child;
-             child != AST_NODE_INDEX_NONE && child <= current;
-             child = analyzer->nodes[child].next_sibling) {
-            definition = child;
+        // The definition that the type is part of, which a message about a constant names. Every
+        // definition is a distinct node, so there cannot be more than there are nodes.
+        for (size_t i = 0; i < analyzer->node_count && definition_after != AST_NODE_INDEX_NONE &&
+                           definition_after <= current;
+             i += 1) {
+            definition_before = definition_after;
+            definition_after = analyzer->nodes[definition_after].next_sibling;
         }
+        Ast_Node_Index definition = definition_before;
         Constant_Value value = constant_evaluate(analyzer->nodes, analyzer->node_count,
                                                  analyzer->bindings, analyzer->constants,
                                                  &analyzer->text, expression);
@@ -1263,59 +1279,71 @@ static bool semantic_call_type_arguments_check(Semantic_Analyzer *analyzer, Ast_
 }
 
 /**
+ * Puts the definitions of the module in the table of their names, in `name_buffer`, the first of
+ * each name. The position of a definition counts the ones of the same kind above it, so the
+ * constants and the global variables are numbered apart.
+ */
+static void semantic_definitions_collect(Semantic_Analyzer *analyzer, Array_Slice name_buffer) {
+    assert(analyzer->nodes[analyzer->module].node_type == AST_NODE_TYPE_MODULE);
+
+    size_t definition_count = 0;
+    Ast_Node_Index definition = analyzer->nodes[analyzer->module].first_child;
+    // Every definition is a distinct node, so there cannot be more than there are nodes.
+    for (size_t i = 0; i < analyzer->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
+        definition_count += 1;
+        definition = analyzer->nodes[definition].next_sibling;
+    }
+    analyzer->definitions = name_table_make(name_buffer, definition_count);
+
+    uint32_t constant_count = 0;
+    uint32_t global_count = 0;
+    definition = analyzer->nodes[analyzer->module].first_child;
+    for (size_t i = 0; i < analyzer->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
+        Ast_Node const *node = &analyzer->nodes[definition];
+        Ast_Node_Index current = definition;
+        definition = node->next_sibling;
+        if (node->node_type == AST_NODE_TYPE_FOREIGN_IMPORT) {
+            continue;
+        }
+
+        if (node->node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
+            name_table_add(&analyzer->definitions, ast_definition_name(node), current,
+                           global_count);
+            global_count += 1;
+            continue;
+        }
+        name_table_add(&analyzer->definitions, ast_definition_name(node), current, constant_count);
+        // A struct and an enum are types and become no function, so they take no place among the
+        // constants.
+        Ast_Node_Type value_type = analyzer->nodes[node->first_child].node_type;
+        if (value_type != AST_NODE_TYPE_STRUCT_TYPE && value_type != AST_NODE_TYPE_ENUM_TYPE) {
+            constant_count += 1;
+        }
+    }
+}
+
+/**
  * Returns the first definition of the module that is called `name`, which is a constant or a global
  * variable, or a binding of the kind `SEMANTIC_BINDING_KIND_NONE` when there is none. The position
- * of the binding counts the definitions of the same kind above it, so the constants and the global
- * variables are numbered apart.
+ * of the binding counts the definitions of the same kind above it, see
+ * `semantic_definitions_collect`.
  */
 static Semantic_Binding semantic_definition_find(Semantic_Analyzer const *analyzer, Str name) {
     assert(name.bytes != NULL);
 
-    uint32_t constant_count = 0;
-    uint32_t global_count = 0;
-    Ast_Node_Index definition = analyzer->nodes[analyzer->module].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < analyzer->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
-        if (analyzer->nodes[definition].node_type == AST_NODE_TYPE_FOREIGN_IMPORT) {
-            definition = analyzer->nodes[definition].next_sibling;
-            continue;
-        }
-
-        bool is_global =
-            analyzer->nodes[definition].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION;
-        if (str_equals(ast_definition_name(&analyzer->nodes[definition]), name)) {
-            if (is_global) {
-                return (Semantic_Binding){
-                    .target = definition,
-                    .position = global_count,
-                    .kind = SEMANTIC_BINDING_KIND_GLOBAL,
-                };
-            }
-            return (Semantic_Binding){
-                .target = definition,
-                .position = constant_count,
-                .kind = SEMANTIC_BINDING_KIND_CONSTANT,
-            };
-        }
-
-        if (is_global) {
-            global_count += 1;
-        } else if (analyzer->nodes[analyzer->nodes[definition].first_child].node_type !=
-                       AST_NODE_TYPE_STRUCT_TYPE &&
-                   analyzer->nodes[analyzer->nodes[definition].first_child].node_type !=
-                       AST_NODE_TYPE_ENUM_TYPE) {
-            // A struct and an enum are types and become no function, so they take no place among
-            // the constants.
-            constant_count += 1;
-        }
-        definition = analyzer->nodes[definition].next_sibling;
+    Name_Table_Entry const *entry = name_table_find(analyzer->definitions, name);
+    if (entry == NULL) {
+        return (Semantic_Binding){
+            .target = AST_NODE_INDEX_NONE,
+            .position = 0,
+            .kind = SEMANTIC_BINDING_KIND_NONE,
+        };
     }
-
-    return (Semantic_Binding){
-        .target = AST_NODE_INDEX_NONE,
-        .position = 0,
-        .kind = SEMANTIC_BINDING_KIND_NONE,
-    };
+    Semantic_Binding_Kind kind = SEMANTIC_BINDING_KIND_CONSTANT;
+    if (analyzer->nodes[entry->value].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
+        kind = SEMANTIC_BINDING_KIND_GLOBAL;
+    }
+    return (Semantic_Binding){.target = entry->value, .position = entry->position, .kind = kind};
 }
 
 /**
