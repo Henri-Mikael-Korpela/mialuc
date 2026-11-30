@@ -2783,6 +2783,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
         case TOKEN_KIND_SHIFT_LEFT:
             printf("SHIFT_LEFT\n");
             break;
+        case TOKEN_KIND_SHIFT_RIGHT:
+            printf("SHIFT_RIGHT\n");
+            break;
         case TOKEN_KIND_SLASH_EQUALS:
             printf("SLASH_EQUALS\n");
             break;

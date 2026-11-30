@@ -150,7 +150,7 @@
      - The operands of `|`, `~`, `&` and `&~` are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64`
        or `Byte`, or an untyped integer that fits in the type of the other one, or two members of
        one enum, at least one of which names the enum. The result has their type.
-     - The left operand of `<<` is an integer, which the result has the type of, and the count on
+     - The left operand of `<<` and `>>` is an integer, which the result has the type of, and the count on
        the right an integer of any type that is not below zero.
      - The condition of an if statement must be a `Bool`, so a number or a string is not one, and
        the operands of a comparison must both be `Int`, or both floats of one type (or an untyped
@@ -692,7 +692,7 @@ return_statement = "return" , [ required_space , expression , { ws , "," , ws , 
 
 (* The operators from the loosest to the tightest are `or`, `and`, `not`, a comparison, the
    additive ones, `+`, `-`, `++`, `|` and `~`, and the multiplicative ones, `*`, `/`, `&`,
-   `&~` and `<<`. `or` and `and` are left associative, so `a or b or c` is
+   `&~`, `<<` and `>>`. `or` and `and` are left associative, so `a or b or c` is
    `(a or b) or c`, and `not` may be repeated. `and`, `or` and `not` take `Bool` values, which the
    grammar cannot tell. They are words, so a space must separate them from what is next to them,
    unlike the symbols, also from a parenthesis, as in `a and (b or c)`. An expression in
@@ -716,10 +716,10 @@ comparison = sum , [ ws , comparison_operator , ws , sum ] ;
    only, which the grammar cannot tell. *)
 sum = term , { ws , ( "++" | "+" | "-" | "|" | "~" ) , ws , term } ;
 
-(* Operands joined by `*`, `/`, `&`, `&~` or `<<`, which have the same precedence and bind tighter than the
+(* Operands joined by `*`, `/`, `&`, `&~`, `<<` or `>>`, which have the same precedence and bind tighter than the
    operators of a sum:
    the compiler reads `a + b * c` as `a + (b * c)`, which the grammar does not show either. *)
-term = operand , { ws , ( "*" | "/" | "&~" | "&" | "<<" ) , ws , operand } ;
+term = operand , { ws , ( "*" | "/" | "&~" | "&" | "<<" | ">>" ) , ws , operand } ;
 
 (* An operand, with any number of `%` before it, each of which takes the address of what follows. It
    binds tighter than every operator, but looser than the postfixes after a name, so `%p.x` is the

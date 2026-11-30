@@ -898,10 +898,18 @@ static bool x64_text_format_operands(X64_Text_Formatter *formatter, X64_Text_Cur
         x64_text_write_immediate(writer, (int64_t)x64_text_read_byte(cursor));
     } else if (opcode == 0xD3) {
         // A shift of a register by the count in `cl`, which the middle bits say which one it is.
-        if (operand.field != 4 || not operand.is_register || not is_wide) {
+        if (not operand.is_register || not is_wide) {
             return false;
         }
-        x64_text_write(writer, STR("shl "));
+        if (operand.field == 4) {
+            x64_text_write(writer, STR("shl "));
+        } else if (operand.field == 5) {
+            x64_text_write(writer, STR("shr "));
+        } else if (operand.field == 7) {
+            x64_text_write(writer, STR("sar "));
+        } else {
+            return false;
+        }
         x64_text_write_operand(writer, operand, true);
         x64_text_write(writer, STR(", %cl"));
     } else if (opcode == 0xF7) {

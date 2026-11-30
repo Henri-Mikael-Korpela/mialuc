@@ -52,3 +52,66 @@ add_of_shift :: proc(a: Int, b: Int, c: Int) Int ->
 /// It is on a level with `*`, from the left: this is `(a << b) * c`.
 shift_then_multiply :: proc(a: Int, b: Int, c: Int) Int ->
     return a << b * c
+
+// `>>` moves the bits toward the lowest one. A signed number keeps its sign, and an unsigned one
+// takes zeros at the top.
+
+NEGATIVE_HALF :: -7 >> 1
+
+shift_right :: proc(number: Int, count: Int) Int ->
+    return number >> count
+
+shift_right_i32 :: proc(number: Int, count: Int) Int ->
+    return cast(Int)(int_to_i32(number) >> count)
+
+/// The `U32` that is shifted has every bit set.
+shift_right_u32 :: proc(count: Int) Int ->
+    all : U32 = 0xFFFF_FFFF
+    return cast(Int)(all >> count)
+
+shift_right_u64 :: proc(number: Int, count: Int) Int ->
+    return cast(Int)(cast(U64)number >> count)
+
+shift_right_byte :: proc(number: Int, count: Int) Int ->
+    byte, is_byte := try_int_to_byte(number)
+    if not is_byte ->
+        return -1
+    return cast(Int)(byte >> count)
+
+shift_negative_constant :: proc() Int ->
+    return NEGATIVE_HALF
+
+/// `>>` binds tighter than `+`: this is `a + (b >> c)`.
+add_of_right_shift :: proc(a: Int, b: Int, c: Int) Int ->
+    return a + b >> c
+
+// Hashes and random numbers of 32 bits, which multiply, `~` and the shifts of a `U32` make. The
+// results are the ones that JavaScript gives for the same steps, see the client.
+
+FNV_PRIME : U32 : 16777619
+FNV_START : U32 : 2166136261
+MIX_FIRST : U32 : 0x85EBCA6B
+MIX_SECOND : U32 : 0xC2B2AE35
+
+/// The next number of the generator that is called xorshift32.
+next_random :: proc(state: U32) U32 ->
+    x := state ~ (state << 13)
+    x = x ~ (x >> 17)
+    return x ~ (x << 5)
+
+/// The hash FNV-1a of 32 bits of the bytes of a text that is written here.
+hash_of_name :: proc() U32 ->
+    // The bytes of mialu.
+    name := [5]Byte { 109, 105, 97, 108, 117 }
+    hash := FNV_START
+    for value in name ->
+        hash = (hash ~ cast(U32)value) * FNV_PRIME
+    return hash
+
+/// The last step of the hash MurmurHash3, which mixes the bits of a number.
+mix :: proc(number: U32) U32 ->
+    x := number ~ (number >> 16)
+    x = x * MIX_FIRST
+    x = x ~ (x >> 13)
+    x = x * MIX_SECOND
+    return x ~ (x >> 16)

@@ -4803,6 +4803,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_BITWISE_OR:
         return wasm_bitwise_type(builder, expression);
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         return wasm_shift_type(builder, expression);
     case AST_NODE_TYPE_FLOAT_LITERAL:
         return wasm_type_make(WASM_VALUE_TYPE_F64);
@@ -6247,6 +6248,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MULTIPLICATION:
@@ -6292,6 +6294,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         wasm_bitwise_write(builder, current);
         break;
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         wasm_shift_write(builder, procedure, current);
         break;
     case AST_NODE_TYPE_AND:
@@ -7008,8 +7011,10 @@ static void wasm_bitwise_write(Wasm_Builder *builder, Ast_Node_Index operation) 
  * Writes the instructions of the shift `operation` of `procedure`, whose number and count are on
  * the stack. A `Byte`, an `I32` and a `U32` are 32-bit integers, and the others 64-bit ones, and
  * the count is any integer, which is kept in a local as a 64-bit one. A count below zero traps.
- * The shifts of WebAssembly take a count modulo the width, so a left shift by as much as the
- * width or more, which moves every bit out, chooses 0 instead of its result with `select`.
+ * The shifts of WebAssembly take a count modulo the width, so a left shift and a right shift of an
+ * unsigned number by as much as the width or more, which moves every bit out, choose 0 instead of
+ * their result with `select`, and a right shift of a signed number takes the width less one
+ * instead of such a count, which leaves its sign.
  */
 static void wasm_shift_write(Wasm_Builder *builder, Ast_Node_Index procedure,
                              Ast_Node_Index operation) {
@@ -7039,14 +7044,37 @@ static void wasm_shift_write(Wasm_Builder *builder, Ast_Node_Index procedure,
         wasm_structured_trap(builder);
     }
 
+    int64_t width = is_32 ? 32 : 64;
+    bool is_signed = type.kind == WASM_VALUE_TYPE_INT || type.kind == WASM_VALUE_TYPE_I32 ||
+                     type.kind == WASM_VALUE_TYPE_I64;
+    if (builder->nodes[operation].node_type == AST_NODE_TYPE_SHIFT_RIGHT && is_signed) {
+        // The count when it is below the width, and the width less one otherwise.
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, width - 1);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, width);
+        wasm_write_byte(writer, WASM_OPCODE_I64_LT_U);
+        wasm_write_byte(writer, WASM_OPCODE_SELECT);
+        if (is_32) {
+            wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+            wasm_write_byte(writer, WASM_OPCODE_I32_SHR_S);
+        } else {
+            wasm_write_byte(writer, WASM_OPCODE_I64_SHR_S);
+        }
+        return;
+    }
+
     // The number is on the stack, and the count is put on it again, as wide as the number.
+    bool is_left = builder->nodes[operation].node_type == AST_NODE_TYPE_SHIFT_LEFT;
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
     if (is_32) {
         wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
-        wasm_write_byte(writer, WASM_OPCODE_I32_SHL);
+        wasm_write_byte(writer, is_left ? WASM_OPCODE_I32_SHL : WASM_OPCODE_I32_SHR_U);
         wasm_write_i32_const(writer, 0);
     } else {
-        wasm_write_byte(writer, WASM_OPCODE_I64_SHL);
+        wasm_write_byte(writer, is_left ? WASM_OPCODE_I64_SHL : WASM_OPCODE_I64_SHR_U);
         wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
         wasm_write_signed(writer, 0);
     }
@@ -7054,7 +7082,7 @@ static void wasm_shift_write(Wasm_Builder *builder, Ast_Node_Index procedure,
     // number, so that a huge `U64` is above it.
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
     wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
-    wasm_write_signed(writer, is_32 ? 32 : 64);
+    wasm_write_signed(writer, width);
     wasm_write_byte(writer, WASM_OPCODE_I64_LT_U);
     wasm_write_byte(writer, WASM_OPCODE_SELECT);
     if (type.kind == WASM_VALUE_TYPE_BYTE) {
@@ -8424,6 +8452,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -9095,6 +9124,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
         expected = wasm_bitwise_type(builder, parent);
         break;
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         // The number that is shifted has the type of the shift, and the count has its own.
         if (parent_node->first_child == literal) {
             expected = wasm_shift_type(builder, parent);

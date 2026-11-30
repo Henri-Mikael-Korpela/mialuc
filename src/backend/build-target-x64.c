@@ -1053,7 +1053,8 @@ static void         x64_write_compare_immediate  (X64_Builder *builder, byte reg
                                                   int8_t number);
 static void         x64_write_divide             (X64_Builder *builder, byte divisor);
 static void         x64_write_divide_unsigned    (X64_Builder *builder, byte divisor);
-static void         x64_write_shift              (X64_Builder *builder, Ast_Node_Type node_type);
+static void         x64_write_shift              (X64_Builder *builder, Ast_Node_Type node_type,
+                                                  bool is_signed);
 static void         x64_write_zero_extend        (X64_Builder *builder);
 static void         x64_write_zero_extend_byte   (X64_Builder *builder);
 static void         x64_write_load_integer       (X64_Builder *builder, byte register_number,
@@ -4346,6 +4347,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_CALL:
     case AST_NODE_TYPE_CAST:
@@ -4394,6 +4396,7 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, parent->node);
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         // The number that is shifted has the type of the shift, and the count has its own.
         if (index == 0) {
             return x64_shift_type(builder, parent->node);
@@ -4499,6 +4502,7 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_write(builder, frame);
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         return x64_shift_write(builder, frame);
     case AST_NODE_TYPE_ADDRESS_OF:
         // The operand left the address of its place, which is the value of the pointer.
@@ -5994,7 +5998,10 @@ static bool x64_shift_write(X64_Builder *builder, X64_Expression_Frame const *fr
     }
     // The comparison is unsigned, so that a huge `U64` is above 64 too.
     x64_write_compare_immediate(builder, X64_REGISTER_RCX, X64_WORD_SIZE_BITS);
-    x64_write_shift(builder, node_type);
+    // A signed number is shifted with its sign, which the word of an `I32` has filled in.
+    bool is_signed = type.kind == X64_TYPE_KIND_INT || type.kind == X64_TYPE_KIND_I32 ||
+                     type.kind == X64_TYPE_KIND_I64;
+    x64_write_shift(builder, node_type, is_signed);
 
     if (type.kind == X64_TYPE_KIND_I32) {
         x64_i32_wrap_write(builder, false);
@@ -7495,6 +7502,7 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
     case AST_NODE_TYPE_BITWISE_OR:
         return x64_bitwise_type(builder, expression);
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         return x64_shift_type(builder, expression);
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_COMPARISON:
@@ -9260,18 +9268,35 @@ static void x64_write_compare_immediate(X64_Builder *builder, byte register_numb
 
 /**
  * Writes the shift `node_type` of `rax` by the count in `rcx`, after `cmp rcx, 64`. A count that
- * is below 64 is taken by the instruction. A larger one moves every bit of a left shift out, so
- * `rax` is made zero first, which stays zero: `jb` over `xor eax, eax`, and `shl rax, cl`.
+ * is below 64 is taken by the instruction. A larger one moves every bit out. For a left shift, and
+ * for a right shift of an unsigned number, `rax` is made zero first, which stays zero: `jb` over
+ * `xor eax, eax`, and `shl rax, cl` or `shr rax, cl`. A right shift of a signed number leaves its
+ * sign, which a shift by 63 does, so the lowest bits of `rcx` are all set: `jb` over
+ * `or rcx, 63`, and `sar rax, cl`.
  */
-static void x64_write_shift(X64_Builder *builder, Ast_Node_Type node_type) {
+static void x64_write_shift(X64_Builder *builder, Ast_Node_Type node_type, bool is_signed) {
     // `jb` over the two bytes of `xor eax, eax`.
     static byte const CLEAR_UNLESS_BELOW[] = {0x72, 0x02, 0x31, 0xC0};
+    // `jb` over the four bytes of `or rcx, 63`.
+    static byte const FILL_UNLESS_BELOW[] = {0x72, 0x04, 0x48, 0x83, 0xC9, 0x3F};
     static byte const SHIFT_LEFT[] = {0x48, 0xD3, 0xE0};
+    static byte const SHIFT_RIGHT[] = {0x48, 0xD3, 0xE8};
+    static byte const SHIFT_RIGHT_WITH_SIGN[] = {0x48, 0xD3, 0xF8};
 
     switch (node_type) {
     case AST_NODE_TYPE_SHIFT_LEFT:
         x64_write_bytes(&builder->writer, CLEAR_UNLESS_BELOW, sizeof(CLEAR_UNLESS_BELOW));
         x64_write_bytes(&builder->writer, SHIFT_LEFT, sizeof(SHIFT_LEFT));
+        break;
+    case AST_NODE_TYPE_SHIFT_RIGHT:
+        if (is_signed) {
+            x64_write_bytes(&builder->writer, FILL_UNLESS_BELOW, sizeof(FILL_UNLESS_BELOW));
+            x64_write_bytes(&builder->writer, SHIFT_RIGHT_WITH_SIGN,
+                            sizeof(SHIFT_RIGHT_WITH_SIGN));
+        } else {
+            x64_write_bytes(&builder->writer, CLEAR_UNLESS_BELOW, sizeof(CLEAR_UNLESS_BELOW));
+            x64_write_bytes(&builder->writer, SHIFT_RIGHT, sizeof(SHIFT_RIGHT));
+        }
         break;
     default:
         assert(false);

@@ -85,6 +85,7 @@ static Constant_Value constant_shift           (Ast_Node const *nodes, Ast_Node_
                                                 Constant_Value left, Constant_Value count);
 static Constant_Value constant_shift_left      (Constant_Value left, int64_t count,
                                                 Ast_Node_Index operation);
+static Constant_Value constant_shift_right     (Constant_Value left, int64_t count);
 static Constant_Value constant_subtract        (Constant_Value left, Constant_Value right,
                                                 Ast_Node_Index operation);
 static bool           constant_type_is_bool    (Constant_Type type);
@@ -388,6 +389,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_CONCATENATION:
@@ -912,6 +914,9 @@ static Constant_Value constant_shift(Ast_Node const *nodes, Ast_Node_Index opera
     case AST_NODE_TYPE_SHIFT_LEFT:
         result = constant_shift_left(left, count.integer, operation);
         break;
+    case AST_NODE_TYPE_SHIFT_RIGHT:
+        result = constant_shift_right(left, count.integer);
+        break;
     default:
         assert(false);
         break;
@@ -950,6 +955,32 @@ static Constant_Value constant_shift_left(Constant_Value left, int64_t count,
         (left.type == CONSTANT_TYPE_U32 && (number < 0 || number > UINT32_MAX)) ||
         (left.type == CONSTANT_TYPE_U64 && number < 0)) {
         return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
+    }
+    return constant_make(left.type, number);
+}
+
+/**
+ * Returns `left >> count`, whose count is not below zero, which fills the places that the bits
+ * leave with the sign: zeros for a number that is not below zero, which every number of an
+ * unsigned type is, and ones for one that is. Every result is a number of the type.
+ */
+static Constant_Value constant_shift_right(Constant_Value left, int64_t count) {
+    assert(count >= 0);
+
+    int64_t number = left.integer;
+    // C leaves the shift of a number below zero to the compiler, so it is worked out from the
+    // number that is not below zero with every bit flipped.
+    bool is_negative = number < 0;
+    if (is_negative) {
+        number = -1 - number;
+    }
+    if (count >= 63) {
+        number = 0;
+    } else {
+        number >>= count;
+    }
+    if (is_negative) {
+        number = -1 - number;
     }
     return constant_make(left.type, number);
 }

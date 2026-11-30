@@ -836,6 +836,12 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
         case WASM_OPCODE_I64_SHL:
             wasm_text_write_instruction(&formatter->writer, STR("i64.shl"));
             break;
+        case WASM_OPCODE_I64_SHR_S:
+            wasm_text_write_instruction(&formatter->writer, STR("i64.shr_s"));
+            break;
+        case WASM_OPCODE_I64_SHR_U:
+            wasm_text_write_instruction(&formatter->writer, STR("i64.shr_u"));
+            break;
         case WASM_OPCODE_SELECT:
             wasm_text_write_instruction(&formatter->writer, STR("select"));
             break;
@@ -1060,6 +1066,9 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
             break;
         case WASM_OPCODE_I32_SHL:
             wasm_text_write_instruction(&formatter->writer, STR("i32.shl"));
+            break;
+        case WASM_OPCODE_I32_SHR_S:
+            wasm_text_write_instruction(&formatter->writer, STR("i32.shr_s"));
             break;
         case WASM_OPCODE_I32_SHR_U:
             wasm_text_write_instruction(&formatter->writer, STR("i32.shr_u"));

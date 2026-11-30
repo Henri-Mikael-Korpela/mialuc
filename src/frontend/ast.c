@@ -37,6 +37,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -104,7 +105,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
 }
 
 bool ast_node_type_is_shift(Ast_Node_Type node_type) {
-    return node_type == AST_NODE_TYPE_SHIFT_LEFT;
+    return node_type == AST_NODE_TYPE_SHIFT_LEFT || node_type == AST_NODE_TYPE_SHIFT_RIGHT;
 }
 
 bool ast_node_type_is_bitwise(Ast_Node_Type node_type) {
@@ -706,6 +707,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
             break;
         case AST_NODE_TYPE_SHIFT_LEFT:
             printf("SHIFT_LEFT\n");
+            break;
+        case AST_NODE_TYPE_SHIFT_RIGHT:
+            printf("SHIFT_RIGHT\n");
             break;
         case AST_NODE_TYPE_SLICE:
             printf("SLICE%s%s\n", node.payload.slice.is_first_omitted ? " first omitted" : "",

@@ -1663,6 +1663,7 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         return specialize_expression_type(specializer, typed, depth + 1, text);
     }
     case AST_NODE_TYPE_SHIFT_LEFT:
+    case AST_NODE_TYPE_SHIFT_RIGHT:
         // The number that is shifted gives the type, whatever the count is.
         return specialize_expression_type(specializer, node->first_child, depth + 1, text);
     case AST_NODE_TYPE_AND:

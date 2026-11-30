@@ -181,6 +181,10 @@ typedef enum {
      * `<<`, which shifts the bits of a number toward its highest bit, as in `a << n`.
      */
     TOKEN_KIND_SHIFT_LEFT,
+    /**
+     * `>>`, which shifts the bits of a number toward its lowest bit, as in `a >> n`.
+     */
+    TOKEN_KIND_SHIFT_RIGHT,
     TOKEN_KIND_SLASH_EQUALS,
     TOKEN_KIND_STRING_LITERAL,
     /**
