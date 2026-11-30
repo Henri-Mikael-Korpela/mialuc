@@ -2414,7 +2414,7 @@ A procedure can return several values. Its return types are written between pare
 
 ```mialu
 divide :: proc(a: Int, b: Int) (Int, Int) ->
-    return a / b, a - a / b * b
+    return a / b, a mod b
 
 describe :: proc(n: Int) (Bool, Str, Int) ->
     if n < 0 ->

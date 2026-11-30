@@ -402,9 +402,7 @@ find_entry_first :: proc(directory_path: Str, target_entry: Str) (Directory_Entr
         return nothing, file_error_from(GetLastError())
     FindClose(handle)
 
-    // The attribute of a directory is the bit 16 of the attributes, which is the lowest of what is
-    // left when the byte is divided by 16, and there is no operator for a bit yet.
-    sixteens := find_data_u32(data[:], FIND_DATA_ATTRIBUTES) / 16
-    is_directory := sixteens - sixteens / 2 * 2 == 1
+    // The attribute of a directory is the bit of 16 among the attributes.
+    is_directory := find_data_u32(data[:], FIND_DATA_ATTRIBUTES) & 16 not= 0
     size_bytes := find_data_u32(data[:], FIND_DATA_SIZE_HIGH) * 4294967296 + find_data_u32(data[:], FIND_DATA_SIZE_LOW)
     return Directory_Entry { is_directory = is_directory, size_bytes = size_bytes }, .NONE

@@ -36,14 +36,14 @@ NOT_A_NUMBER :: -2
 /// seconds of the clock, kept below a million so that it fits in an `I32`.
 seed_random :: proc() ->
     seconds := time(nil)
-    srand(int_to_i32(seconds - seconds / 1000000 * 1000000))
+    srand(int_to_i32(seconds mod 1000000))
 
 /// Gives a number from LOWEST to HIGHEST. `rand` gives one that is not negative, and what is left
 /// when it is divided by the count of numbers is one of them.
 think_of_number :: proc() Int ->
     count := HIGHEST - LOWEST + 1
     value := cast(Int)rand()
-    return LOWEST + value - value / count * count
+    return LOWEST + value mod count
 
 /// Reads a line from `input` and gives the number that is written on it, or END_OF_INPUT when there
 /// is no line left, or NOT_A_NUMBER when the line is not a number. A line that does not fit in the

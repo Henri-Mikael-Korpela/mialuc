@@ -63,8 +63,6 @@
 ///     built with the `put_` and `emit_` procedures.
 ///   - MISSING: the text of an integer when the program runs. `int_to_str` is for constants only, so
 ///     `put_int` makes the digits.
-///   - MISSING: the remainder of a division. There is no operator for it, because `%` is the address of
-///     a variable, so `a - a / b * b` is written where C writes `a % b`.
 ///   - MISSING: arguments of `main`, so the command line is read with `mu:process` and split by hand,
 ///     and the quotes that it may have are not looked at.
 ///   - MISSING: a `Rune` as a `Byte`. A rune literal is compared with a `Byte` with `==` and is given
@@ -236,14 +234,12 @@ put_int :: proc(buffer: []Byte, at: Int, number: Int) Int ->
     count := 0
     rest := number
     for ->
-        // MISSING: the remainder operator.
-        quotient := rest / 10
-        digit, is_digit := try_int_to_byte(rest - quotient * 10 + 48)
+        digit, is_digit := try_int_to_byte(rest mod 10 + 48)
         if not is_digit ->
             return at
         digits[count] = digit
         count += 1
-        rest = quotient
+        rest /= 10
         if rest == 0 ->
             break
     position := at
@@ -699,7 +695,7 @@ power :: proc(base: Int, exponent: Int) Int ->
 /// The digit of `packed` at `place`, where `packed` is a number whose digits are of base `base`.
 digit_at :: proc(packed: Int, base: Int, place: Int) Int ->
     unit := power(base, place)
-    return packed / unit - packed / (unit * base) * base
+    return (packed / unit) mod base
 
 /// `packed` with the digit at `place` set to `value`.
 with_digit :: proc(packed: Int, base: Int, place: Int, value: Int) Int ->
@@ -1261,7 +1257,7 @@ emit_json_byte :: proc(out: ^Output, value: Byte) ->
             if value < 32 ->
                 emit_text(out, "\\u00")
                 emit_byte(out, hex_digit(cast(Int)value / 16))
-                emit_byte(out, hex_digit(cast(Int)value - cast(Int)value / 16 * 16))
+                emit_byte(out, hex_digit(cast(Int)value mod 16))
             else ->
                 emit_byte(out, value)
 
@@ -1426,16 +1422,15 @@ emit_base64 :: proc(out: ^Output, bytes: []Byte) ->
             second = cast(Int)bytes[index + 1]
         if index + 2 < length_of(bytes) ->
             third = cast(Int)bytes[index + 2]
-        group := first * 65536 + second * 256 + third
-        high := group / 262144
-        emit_byte(out, base64_digit(high))
-        emit_byte(out, base64_digit(group / 4096 - high * 64))
+        group := first << 16 | second << 8 | third
+        emit_byte(out, base64_digit(group >> 18))
+        emit_byte(out, base64_digit(group >> 12 & 63))
         if index + 1 < length_of(bytes) ->
-            emit_byte(out, base64_digit(group / 64 - group / 4096 * 64))
+            emit_byte(out, base64_digit(group >> 6 & 63))
         else ->
             emit_byte(out, '=')
         if index + 2 < length_of(bytes) ->
-            emit_byte(out, base64_digit(group - group / 64 * 64))
+            emit_byte(out, base64_digit(group & 63))
         else ->
             emit_byte(out, '=')
         index += 3
@@ -2332,12 +2327,11 @@ work_path :: proc(path: []Byte, directory: []Byte, name: Str) Int ->
 put_u64 :: proc(buffer: []Byte, at: Int, value: Int) Bool ->
     rest := value
     for index in 0..<8 ->
-        quotient := rest / 256
-        low, is_low := try_int_to_byte(rest - quotient * 256)
+        low, is_low := try_int_to_byte(rest mod 256)
         if not is_low ->
             return false
         buffer[at + index] = low
-        rest = quotient
+        rest /= 256
     return true
 
 /// Reads 8 bytes of `buffer` at `at`, the lowest first, as a number.

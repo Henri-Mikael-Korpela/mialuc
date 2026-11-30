@@ -26,7 +26,7 @@ say :: proc(text: Str) ->
 
 /// Divide returns both the quotient and the remainder.
 divide :: proc(a: Int, b: Int) (Int, Int) ->
-    return a / b, a - a / b * b
+    return a / b, a mod b
 
 /// Two strings are four words, which are returned like the words of any other value.
 split :: proc() (Str, Str) ->

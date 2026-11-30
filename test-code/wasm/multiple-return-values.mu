@@ -8,7 +8,7 @@ package multiple_results
 
 /// Divide returns both the quotient and the remainder.
 divide :: proc(a: Int, b: Int) (Int, Int) ->
-    return a / b, a - a / b * b
+    return a / b, a mod b
 
 /// Two strings are four numbers, which the client reads with Str.
 split :: proc() (Str, Str) ->

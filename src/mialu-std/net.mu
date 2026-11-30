@@ -113,8 +113,8 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
     if length_of(host) not= IPV4_ADDRESS_BYTES or port < 1 or port > 65535 ->
         return closed, .ADDRESS_INVALID
     // The port is two bytes of the address, the high one first.
-    port_high, is_port_high := try_int_to_byte(port / 256)
-    port_low, is_port_low := try_int_to_byte(port - port / 256 * 256)
+    port_high, is_port_high := try_int_to_byte(port >> 8)
+    port_low, is_port_low := try_int_to_byte(port & 0xFF)
     if not is_port_high or not is_port_low ->
         return closed, .ADDRESS_INVALID
 
@@ -170,12 +170,11 @@ net_set_receive_timeout :: proc(connection: Socket, milliseconds: Int) Net_Error
     timeout := [4]Byte { .. = 0 }
     rest := milliseconds
     for index in 0..<4 ->
-        quotient := rest / 256
-        low, is_low := try_int_to_byte(rest - quotient * 256)
+        low, is_low := try_int_to_byte(rest & 0xFF)
         if not is_low ->
             return .TIMEOUT_INVALID
         timeout[index] = low
-        rest = quotient
+        rest = rest >> 8
     if setsockopt(connection.handle, SOL_SOCKET, SO_RCVTIMEO, %timeout[0], 4) not= 0 ->
         return net_error_from(WSAGetLastError())
     return .NONE
