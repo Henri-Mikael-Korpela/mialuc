@@ -364,7 +364,7 @@ enum {
      * The build keeps one record for each in a buffer of the caller, so that it needs no
      * allocation.
      */
-    X64_CONSTANT_COUNT_MAX = 1024,
+    X64_CONSTANT_COUNT_MAX = 16 * 1024,
     /**
      * The deepest expression that is built.
      * The build walks an expression with the path from its root in a fixed array instead of

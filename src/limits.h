@@ -15,18 +15,26 @@ enum {
      */
     SOURCE_SIZE_BYTES_MAX = 1024 * 1024,
     /**
-     * Bounds the token buffer, which is allocated once at startup.
-     * A token is at least one byte, so this is far more tokens than a source of the maximum size is
-     * likely to contain.
+     * Bounds the tokens of one file, whose buffers are allocated once at startup.
+     * A token is at least one byte, and most are a few, so this is about as many tokens as a source
+     * of the maximum size has.
      */
-    TOKEN_COUNT_MAX = 64 * 1024,
+    TOKEN_COUNT_MAX = 256 * 1024,
+    /**
+     * Bounds the nodes of the syntax tree of the whole program, the imported files and the file of
+     * the program together, with the copies of the polymorphic definitions.
+     * The buffers that have one element for each node are allocated once at startup.
+     * It is a power of two, so that a table of the names of the definitions fits in as many places,
+     * see `name_table_capacity`.
+     */
+    NODE_COUNT_MAX = 1024 * 1024,
     /**
      * Bounds the module that the build mode writes.
      * The module is allocated once at startup.
-     * It is mostly a few bytes per token, so this is far more than a source of the maximum size is
-     * likely to need.
+     * It is mostly a few bytes per node, so this is far more than a program of the maximum number of
+     * nodes is likely to need.
      */
-    OUTPUT_SIZE_BYTES_MAX = 1024 * 1024,
+    OUTPUT_SIZE_BYTES_MAX = 16 * 1024 * 1024,
     /**
      * Bounds the text of the strings that `++` makes when the program is compiled, which is
      * allocated once at startup.
@@ -46,10 +54,10 @@ enum {
      * the names of the copies and of their calls, and the types that are made canonical, see
      * `specialize`.
      * They are part of the program, so they are never larger than the module either.
-     * Each text is made for a node, and there are no more nodes than tokens.
+     * Each text is made for a node.
      */
     SPECIALIZE_TEXT_SIZE_BYTES_MAX = OUTPUT_SIZE_BYTES_MAX,
-    SPECIALIZE_TEXT_COUNT_MAX = TOKEN_COUNT_MAX,
+    SPECIALIZE_TEXT_COUNT_MAX = NODE_COUNT_MAX,
 };
 
 #endif // MIALU_H_LIMITS

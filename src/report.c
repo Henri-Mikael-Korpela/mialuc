@@ -1476,7 +1476,7 @@ void report_parse_error(Reporter const *reporter, char const *path, Str source, 
         .target = STR_EMPTY,
         .span_offset = offset,
         .span_length = length,
-        .number = TOKEN_COUNT_MAX,
+        .number = NODE_COUNT_MAX,
         .code = code,
         .has_span = true,
     };

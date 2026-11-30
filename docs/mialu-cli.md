@@ -260,12 +260,15 @@ The compiler allocates what it needs once, when it starts, so that its use of me
 
 ```
 source file                    1 MiB
-tokens                         65536
-syntax tree nodes              65536
-joined strings (++)            1 MiB
-program                        1 MiB
-assembly or WebAssembly text   16 MiB
-procedures (x64-win32)         1024
+tokens of a file               262144
+syntax tree nodes              1048576, of the program and the files that it imports
+imported files                 256, and 32 imports below each other
+names of imported definitions  16 MiB
+joined strings (++)            16 MiB
+program                        16 MiB
+assembly or WebAssembly text   256 MiB
+procedures (x64-win32)         16384, with the foreign procedures and the constants
+copies of polymorphic code     16384
 nested constant expression     1024 operators and constants
 nested expression (x64-win32)  1024 operators and operands
 frame (x64-win32)              512 KiB for a procedure, half of the stack of 1 MiB

@@ -32,7 +32,7 @@ The impact says how much the gap matters for production readiness: **Critical** 
 - **Integers.** `I8`, `I16` and `U16` are reserved, and an `I32` takes 8 bytes in a struct. Protocols and file formats need exact sizes and byte order.
 - **No optimizer.** Code is a direct translation that keeps values on a stack in memory. This is the price of the goal of fast compilation, which is why it is no Critical gap: the generated code is slow (see [M6](#m6-real-programs-011)), but the compiler is simple and quick. An optimization is worth adding only when it is cheap, such as register allocation and the removal of redundant moves, and not at the cost of the speed of the compiler.
 - **Fast compilation is a goal that nobody measures.** There are no benchmarks of the compile time, no limit that CI checks, and no way to rebuild only what changed. Every build compiles the program and everything it imports. Fast iteration also needs a watch mode, or a run command that starts the program as soon as it is built.
-- **Fixed compiler limits.** 1 MiB of source, 65,536 tokens and nodes, 1,024 procedures.
+- **Fixed compiler limits.** 1 MiB and 262,144 tokens in a source file, 1,048,576 syntax tree nodes and 16,384 procedures in a program.
 - **No stability promise.** Version 0.x, and a specification that changes with the code.
 
 ### Medium

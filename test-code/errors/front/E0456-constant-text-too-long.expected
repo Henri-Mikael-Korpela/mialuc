@@ -1,12 +1,12 @@
-error[E0456]: the strings that '++' joins in the constants of the program, at 'T15', are too long together
-  --> test-code/errors/front/E0456-constant-text-too-long.mu:19:8
+error[E0456]: the strings that '++' joins in the constants of the program, at 'T19', are too long together
+  --> test-code/errors/front/E0456-constant-text-too-long.mu:23:8
    |
-17 | T14 :: T13 ++ T13
-18 | T15 :: T14 ++ T14
-19 | T16 :: T15 ++ T15
-   |        ^^^
-20 | T17 :: T16 ++ T16
 21 | T18 :: T17 ++ T17
+22 | T19 :: T18 ++ T18
+23 | T20 :: T19 ++ T19
+   |        ^^^
+24 | T21 :: T20 ++ T20
+25 | T22 :: T21 ++ T21
    |
-   = note: the strings that '++' joins in the constants of a program have at most 1048576 bytes
+   = note: the strings that '++' joins in the constants of a program have at most 16777216 bytes
            together

@@ -60,7 +60,7 @@ These are found first, when the source is split into tokens. See the [specificat
 | E0119 | | Not used any more: a backslash in a string was an error before strings had escape sequences, and a code is never used again. |
 | E0120 | a string must be valid UTF-8 | |
 | E0121 | string has no closing quote | The string does not end on its line. |
-| E0122 | more than 65536 tokens | The compiler reads at most 65536 tokens of a file. |
+| E0122 | more than 262144 tokens | The compiler reads at most 262144 tokens of a file. |
 | E0123 | unexpected character 'c' | A character that cannot start a token. |
 | E0124 | this is not an escape sequence of a string | A backslash in a string that does not make an escape sequence, such as `"a\qb"`, or one with a number that is not a Unicode character. A backslash is written `\\`. |
 | E0125 | a type parameter cannot be a reserved word | A `$` directly followed by a reserved word, as in `$if`. |
@@ -71,7 +71,7 @@ These are found when the tokens are put together into the syntax tree, see the [
 
 | Code | Title | When |
 |---|---|---|
-| E0201 | more than 65536 syntax tree nodes | The program has more nodes than the compiler allocates. |
+| E0201 | more than 1048576 syntax tree nodes | The program has more nodes than the compiler allocates. |
 | E0202 | unexpected `token` | The token is not what the grammar takes there. The label says what it takes. When the line ends where the grammar wants more, as when a foreign procedure has no `->` and `...`, the token is `end of the line` and the error is at the end of that line, and at the end of the file it is `end of the file`. |
 | E0203 | 'return' has no value, but the procedure returns T | A `return` with nothing after it, in a procedure that has a return type. The label says which type was expected. |
 
@@ -84,7 +84,7 @@ These are found when the files that `import` names are read and put together, se
 | E0301 | the import 'path' is a loop | The file imports itself, directly or through the files that it imports. |
 | E0302 | cannot read the file of the import 'path' | The file is not in the directory `lib` next to the compiler or in `src/mialu-std` of the project that the compiler was built from, or it is larger than a source can be. |
 | E0303 | the import 'path' is not a path of a library file | The text of an import is not a vendor, a colon and a path of names and slashes, such as `"mu:filesystem"`. |
-| E0304 | the imports of 'path' are more than the program can put together | At most 32 files, 8 imports below each other, and 262144 bytes of names. |
+| E0304 | the imports of 'path' are more than the program can put together | At most 256 files, 32 imports below each other, and 16777216 bytes of names. |
 | E0305 | 'name' has the name of a definition of the same file | A parameter, a variable or an iterator of an imported file has the name of a definition of that file, which it would hide. |
 | E0306 | the vendor of the import 'path' is not known | The text before the colon is not `mu`, which is the standard library of Mialu. |
 
@@ -143,7 +143,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0453 | the value of the constant 'name' is not known when the program is compiled | A variable or a call is in the value of a constant. |
 | E0454 | an operator of the constant expression at 'name' is given operands that it does not take | Such as `true + 1`, a typed `Byte` in arithmetic, `1 \| 1.5`, or two strings in a comparison with `<`. |
 | E0455 | the constant expression at 'name' has a value that does not fit | An Int overflows, or a float is infinite. Constant arithmetic does not wrap around. |
-| E0456 | the strings that '++' joins in the constants of the program, at 'name', are too long together | At most 1 MiB together. |
+| E0456 | the strings that '++' joins in the constants of the program, at 'name', are too long together | At most 16 MiB together. |
 | E0457 | the constant expression at 'name' has more than 1024 nested operators and constants | |
 | E0458 | the constant 'name' has a type that a constant cannot have | A constant is an Int, an I32, an I64, a U32, a U64, a Byte, a Rune, an F32, an F64, a Bool or a Str. |
 | E0459 | the value of the constant 'name' is not of the type of the constant | |
@@ -261,7 +261,7 @@ These are about the `wat` target and `dump-asm`, which format the module or the 
 |---|---|---|
 | E0901 | internal error: the WebAssembly module is malformed at byte N | A bug of the compiler. |
 | E0902 | internal error: the WebAssembly module cannot be formatted as text at byte N | A bug of the compiler. |
-| E0903 | the WebAssembly text is larger than N bytes | The text of the module is more than 16 MiB. |
+| E0903 | the WebAssembly text is larger than N bytes | The text of the module is more than 256 MiB. |
 | E0904 | internal error: the executable is malformed at byte N | A bug of the compiler. |
 | E0905 | internal error: the executable cannot be formatted as assembly at byte N | A bug of the compiler. |
-| E0906 | the assembly is larger than N bytes | The assembly is more than 16 MiB. |
+| E0906 | the assembly is larger than N bytes | The assembly is more than 256 MiB. |

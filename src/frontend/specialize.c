@@ -179,6 +179,8 @@ static bool             specialize_fail                (Specializer *specializer
                                                         Specialize_Status status, Str subject);
 static Ast_Node_Index   specialize_origin              (Specializer const *specializer,
                                                         Ast_Node_Index node);
+static void             specialize_nodes_clear         (Specializer *specializer,
+                                                        size_t *cleared_count);
 static bool             specialize_parameters_collect  (Specializer *specializer,
                                                         Ast_Node_Index definition,
                                                         Specialize_Substitution *substitution);
@@ -262,12 +264,6 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .number = 0,
         .status = SPECIALIZE_STATUS_OK,
     };
-    for (size_t i = 0; i < buffers.marks.length; i += 1) {
-        ((uint32_t *)buffers.marks.elements)[i] = 0;
-    }
-    for (size_t i = 0; i < buffers.rewrites.length; i += 1) {
-        ((Str *)buffers.rewrites.elements)[i] = STR_EMPTY;
-    }
 
     Specialize_Result result = {
         .nodes = nodes,
@@ -291,7 +287,11 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
     bool is_original = true;
     bool is_ok = true;
     size_t round = 0;
+    // The marks and the texts of the nodes below this one are cleared, see
+    // `specialize_nodes_clear`.
+    size_t cleared_count = 0;
     for (round = 0; round < SPECIALIZE_ROUND_MAX && is_ok; round += 1) {
+        specialize_nodes_clear(specializer, &cleared_count);
         specializer->change_count = 0;
         specializer->pending_count = 0;
         specializer->pending_call = AST_NODE_INDEX_NONE;
@@ -1121,6 +1121,25 @@ static void specialize_definition_link(Specializer *specializer, Ast_Node_Index 
         specializer->target[definitions[1]].next_sibling = copy;
     }
     definitions[1] = copy;
+}
+
+/**
+ * Clears the mark and the text of every node of the tree of the round that has none yet, which are
+ * the ones from `*cleared_count` on, and the mark after the last. They are cleared as the trees
+ * grow, so that a program is not slowed by the room for the largest one.
+ */
+static void specialize_nodes_clear(Specializer *specializer, size_t *cleared_count) {
+    for (size_t i = *cleared_count; i <= specializer->node_count; i += 1) {
+        specializer->marks[i] = 0;
+        // There is a mark after the last node, and no text.
+        if (i < specializer->node_count) {
+            specializer->rewrites[i] = STR_EMPTY;
+        }
+    }
+    // The text of the node at the end is not cleared, so it is the first one the next time.
+    if (specializer->node_count > *cleared_count) {
+        *cleared_count = specializer->node_count;
+    }
 }
 
 /**

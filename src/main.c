@@ -294,10 +294,10 @@ int main(int argc, char *argv[]) {
     if (command.mode == COMMAND_MODE_DUMP_ASM) {
         labels_size_bytes = OUTPUT_SIZE_BYTES_MAX;
     }
-    // As many nodes as tokens, see below, and the most rows that the build notes for each.
+    // The most rows that the build notes for each node.
     size_t debug_row_count = 0;
     if (command.is_debug) {
-        debug_row_count = (size_t)X64_DEBUG_ROWS_PER_NODE * TOKEN_COUNT_MAX;
+        debug_row_count = (size_t)X64_DEBUG_ROWS_PER_NODE * NODE_COUNT_MAX;
     }
 
     // Allocated once, here, because the buffers are too large for the default Windows stack.
@@ -309,29 +309,27 @@ int main(int argc, char *argv[]) {
         .string_text = array_slice_make(malloc(SOURCE_SIZE_BYTES_MAX * sizeof(char)),
                                         SOURCE_SIZE_BYTES_MAX),
         .code_tokens = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Token)), TOKEN_COUNT_MAX),
-        // A node needs at least one token, so as many nodes as tokens suffice, except that `++`
-        // makes two, which a source that is made of little else can run out of, and the parser then
-        // reports the limit.
-        .nodes = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Ast_Node)), TOKEN_COUNT_MAX),
+        // The nodes of the program and of the files that it imports.
+        .nodes = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Ast_Node)), NODE_COUNT_MAX),
         // The analysis has one binding for each node.
-        .bindings = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Semantic_Binding)),
-                                     TOKEN_COUNT_MAX),
+        .bindings = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Semantic_Binding)),
+                                     NODE_COUNT_MAX),
         // And one value that is known when the program is compiled for each node.
-        .constants = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Constant_Value)),
-                                      TOKEN_COUNT_MAX),
+        .constants = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Constant_Value)),
+                                      NODE_COUNT_MAX),
         .text = array_slice_make(malloc(CONSTANT_TEXT_SIZE_BYTES_MAX * sizeof(char)),
                                  CONSTANT_TEXT_SIZE_BYTES_MAX),
         // A table of names has a power of two of places, at least two for each definition, and a
         // definition takes at least two nodes, so as many places as nodes are enough.
-        .names = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Name_Table_Entry)),
-                                  TOKEN_COUNT_MAX),
+        .names = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Name_Table_Entry)),
+                                  NODE_COUNT_MAX),
         .output = array_slice_make(malloc(OUTPUT_SIZE_BYTES_MAX * sizeof(byte)),
                                    OUTPUT_SIZE_BYTES_MAX),
         .output_text = main_buffer_make(output_text_size_bytes, sizeof(byte)),
         .labels = main_buffer_make(labels_size_bytes, sizeof(byte)),
         // And one layout of the x64 target for each node.
-        .layouts = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(X64_Node_Layout)),
-                                    TOKEN_COUNT_MAX),
+        .layouts = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(X64_Node_Layout)),
+                                    NODE_COUNT_MAX),
         .symbols = array_slice_make(malloc(X64_CONSTANT_COUNT_MAX * sizeof(X64_Symbol)),
                                     X64_CONSTANT_COUNT_MAX),
         .x64_constants = array_slice_make(malloc(X64_CONSTANT_COUNT_MAX * sizeof(X64_Constant)),
@@ -343,33 +341,33 @@ int main(int argc, char *argv[]) {
         // copying of a tree needs one more of the places of its nodes, for the end of the tree.
         .specialize =
             {
-                .nodes = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Ast_Node)),
-                                          TOKEN_COUNT_MAX),
-                .spare_nodes = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Ast_Node)),
-                                                TOKEN_COUNT_MAX),
-                .origins = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Ast_Node_Index)),
-                                            TOKEN_COUNT_MAX),
+                .nodes = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Ast_Node)),
+                                          NODE_COUNT_MAX),
+                .spare_nodes = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Ast_Node)),
+                                                NODE_COUNT_MAX),
+                .origins = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Ast_Node_Index)),
+                                            NODE_COUNT_MAX),
                 .spare_origins = array_slice_make(
-                    malloc(TOKEN_COUNT_MAX * sizeof(Ast_Node_Index)), TOKEN_COUNT_MAX),
-                .bindings = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Semantic_Binding)),
-                                             TOKEN_COUNT_MAX),
-                .constants = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Constant_Value)),
-                                              TOKEN_COUNT_MAX),
+                    malloc(NODE_COUNT_MAX * sizeof(Ast_Node_Index)), NODE_COUNT_MAX),
+                .bindings = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Semantic_Binding)),
+                                             NODE_COUNT_MAX),
+                .constants = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Constant_Value)),
+                                              NODE_COUNT_MAX),
                 .text = array_slice_make(malloc(CONSTANT_TEXT_SIZE_BYTES_MAX * sizeof(char)),
                                          CONSTANT_TEXT_SIZE_BYTES_MAX),
                 .positions = array_slice_make(
-                    malloc((TOKEN_COUNT_MAX + 1) * sizeof(Ast_Node_Index)), TOKEN_COUNT_MAX + 1),
-                .ends = array_slice_make(malloc((TOKEN_COUNT_MAX + 1) * sizeof(Ast_Node_Index)),
-                                         TOKEN_COUNT_MAX + 1),
-                .marks = array_slice_make(malloc((TOKEN_COUNT_MAX + 1) * sizeof(uint32_t)),
-                                          TOKEN_COUNT_MAX + 1),
-                .rewrites = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Str)),
-                                             TOKEN_COUNT_MAX),
+                    malloc((NODE_COUNT_MAX + 1) * sizeof(Ast_Node_Index)), NODE_COUNT_MAX + 1),
+                .ends = array_slice_make(malloc((NODE_COUNT_MAX + 1) * sizeof(Ast_Node_Index)),
+                                         NODE_COUNT_MAX + 1),
+                .marks = array_slice_make(malloc((NODE_COUNT_MAX + 1) * sizeof(uint32_t)),
+                                          NODE_COUNT_MAX + 1),
+                .rewrites = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Str)),
+                                             NODE_COUNT_MAX),
                 .requests = array_slice_make(
                     malloc(SPECIALIZE_REQUEST_MAX * sizeof(Specialize_Request)),
                     SPECIALIZE_REQUEST_MAX),
-                .names = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(Name_Table_Entry)),
-                                          TOKEN_COUNT_MAX),
+                .names = array_slice_make(malloc(NODE_COUNT_MAX * sizeof(Name_Table_Entry)),
+                                          NODE_COUNT_MAX),
             },
         .specialize_text = array_slice_make(malloc(SPECIALIZE_TEXT_SIZE_BYTES_MAX * sizeof(char)),
                                             SPECIALIZE_TEXT_SIZE_BYTES_MAX),

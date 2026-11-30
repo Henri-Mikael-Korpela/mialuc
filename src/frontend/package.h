@@ -92,17 +92,17 @@ enum {
      * The most files that are put together with the imports of each other:
      * the program is one more.
      */
-    PACKAGE_FILE_COUNT_MAX = 32,
+    PACKAGE_FILE_COUNT_MAX = 256,
     /**
      * The most files that import each other in a chain, which is far more than a program needs and
      * bounds the recursion.
      */
-    PACKAGE_DEPTH_MAX = 8,
+    PACKAGE_DEPTH_MAX = 32,
     /**
      * The most bytes of text that the names of the definitions of the imported files take, with the
      * package name that goes before each.
      */
-    PACKAGE_NAMES_SIZE_BYTES_MAX = 256 * 1024,
+    PACKAGE_NAMES_SIZE_BYTES_MAX = 16 * 1024 * 1024,
 };
 
 /**

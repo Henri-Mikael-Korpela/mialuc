@@ -128,7 +128,7 @@ enum {
      * The most copies of polymorphic definitions, which is as many procedures as a target builds,
      * see `X64_CONSTANT_COUNT_MAX`.
      */
-    SPECIALIZE_REQUEST_MAX = 1024,
+    SPECIALIZE_REQUEST_MAX = 16 * 1024,
 };
 
 /**
