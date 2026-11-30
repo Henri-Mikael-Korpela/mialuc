@@ -13,6 +13,10 @@ typedef enum {
      */
     TOKEN_KIND_ASTERISK = '*',
     /**
+     * The bitwise and, as in `a & b`.
+     */
+    TOKEN_KIND_AMPERSAND = '&',
+    /**
      * The braces around the elements of an array literal, and the brackets around the length of an
      * array type and around the index of a subscript.
      */

@@ -612,6 +612,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `~`      | Bitwise xor. See [Bitwise operators](#bitwise-operators). | 5 | `x := 12 ~ 10` makes `x` 6 |
 | `*`      | Multiplication. | 6 | `x := 2 + 3 * 4` makes `x` 14 |
 | `/`      | Division. The result is truncated toward zero. | 6 | `x := 20 - 12 / 4` makes `x` 17 |
+| `&`      | Bitwise and. See [Bitwise operators](#bitwise-operators). | 6 | `x := 12 & 10` makes `x` 8 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
 | `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `%`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
@@ -817,6 +818,7 @@ A bitwise operator works on the bits of its two operands, and gives each bit of 
 
 | Operator | Result | Precedence |
 |----------|--------|------------|
+| `a & b` | the bits that are set in both `a` and `b` | 6, like `*` and `/` |
 | `a \| b` | the bits that are set in `a`, in `b` or in both | 5, like `+` and `-` |
 | `a ~ b` | the bits that are set in exactly one of `a` and `b` | 5, like `+` and `-` |
 
@@ -829,6 +831,9 @@ WRITE :: 2
 open_flags :: proc() Int ->
     return READ | WRITE
 
+is_writable :: proc(flags: Int) Bool ->
+    return flags & WRITE not= 0
+
 with_high_bit :: proc(value: Byte) Byte ->
     return value | 0x80
 
@@ -838,7 +843,9 @@ flipped :: proc(value: Byte) Byte ->
 
 There is no operator of one operand that flips every bit. An xor with a number of ones does: `x ~ -1` for an `Int`, `b ~ 0xFF` for a `Byte` and `n ~ 0xFFFF_FFFF` for a `U32`.
 
-The operators are left associative, and a bitwise operator binds tighter than a comparison, so `flags | mask == all` means `(flags | mask) == all`. The ones of precedence 5 are on a level with `+` and `-`, so `a | b + c` means `(a | b) + c`. [Parentheses](#grouping-with-parentheses) group in another order.
+Operators of the same precedence are left associative. `|` and `~` are on a level with `+` and `-`, so `a | b + c` means `(a | b) + c`. `&` is on a level with `*` and `/`, so it binds tighter than those, and `a | b & c` means `a | (b & c)`. Every bitwise operator binds tighter than a comparison, so `flags & mask == 0` means `(flags & mask) == 0`. [Parentheses](#grouping-with-parentheses) group in another order.
+
+> **Lessons learnt from C** In C, `==` binds tighter than `&` and `|`, so `if (flags & MASK == 0)` compares `MASK` with 0 first, and tests the wrong bits without an error. In Mialu a comparison binds looser than every bitwise operator.
 
 An enum has the bitwise operators too, which is for flags: the result is a value of the enum whose number is the bits of the numbers of the members, and it is compared like any other. At least one operand names the enum, so `Permission.READ | .WRITE` is a `Permission`, and `.READ | .WRITE` is an error. The number need not be the one of a member. In the enum below `Permission.READ | Permission.WRITE` is 3, which is `Permission.READ_WRITE`, but `Permission.WRITE | Permission.EXECUTE` is 6, which no member has. A [match statement](#match-statements) runs none of its cases for such a value, and still needs a case for every member. A member of an enum is not a [constant expression](#constants), so these are worked out when the program runs.
 

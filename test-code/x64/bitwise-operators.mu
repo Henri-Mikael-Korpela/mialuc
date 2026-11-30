@@ -152,8 +152,74 @@ check_xor :: proc() Int ->
     wrong += check("5 ~ 3 | 1 is %lld", xor_then_or(5, 3, 1), 7)
     return wrong
 
+// `&` has the bits that are set in both operands.
+
+AND_MASK :: 0xFF & 0x3C
+
+and_int :: proc(a: Int, b: Int) Int ->
+    return a & b
+
+and_i32 :: proc(a: I32, b: I32) Int ->
+    return cast(Int)(a & b)
+
+and_u32 :: proc(a: U32) Int ->
+    return cast(Int)(a & 0xFFFF_0000)
+
+and_u64 :: proc(a: U64, b: U64) Int ->
+    return cast(Int)(a & b)
+
+and_byte :: proc(a: Byte) Int ->
+    return cast(Int)(a & 0x0F)
+
+and_permission :: proc(a: Permission, b: Permission) Permission ->
+    return a & b
+
+/// Whether the permission has every bit of the one that is wanted.
+allows :: proc(permission: Permission, wanted: Permission) Int ->
+    if permission & wanted == wanted ->
+        return 1
+    return 0
+
+/// `&` binds tighter than `|`: this is `a | (b & c)`.
+or_of_and :: proc(a: Int, b: Int, c: Int) Int ->
+    return a | b & c
+
+/// And tighter than `+`: this is `a + (b & c)`.
+add_of_and :: proc(a: Int, b: Int, c: Int) Int ->
+    return a + b & c
+
+/// It is on a level with `*`, from the left: this is `(a & b) * c`.
+and_then_multiply :: proc(a: Int, b: Int, c: Int) Int ->
+    return a & b * c
+
+/// A comparison binds looser: this is `(flags & mask) == 0`.
+has_none :: proc(flags: Int, mask: Int) Int ->
+    if flags & mask == 0 ->
+        return 1
+    return 0
+
+check_and :: proc() Int ->
+    wrong := 0
+    wrong += check("12 & 10 is %lld", and_int(12, 10), 8)
+    wrong += check("-1 & 5 is %lld", and_int(-1, 5), 5)
+    wrong += check("the I32 -6 & -3 is %lld", and_i32(-6, -3), -8)
+    wrong += check("the high half of the U32 0xABCD1234 is %lld", and_u32(0xABCD_1234), 2882338816)
+    wrong += check("the U64 255 & 12 is %lld", and_u64(255, 12), 12)
+    wrong += check("the low half of the Byte 0xA7 is %lld", and_byte(0xA7), 7)
+    wrong += check("READ_WRITE & WRITE is WRITE: %lld", is_permission(and_permission(.READ_WRITE, .WRITE), .WRITE), 1)
+    wrong += check("READ_WRITE allows READ: %lld", allows(.READ_WRITE, .READ), 1)
+    wrong += check("READ allows WRITE: %lld", allows(.READ, .WRITE), 0)
+    wrong += check("the constant 0xFF & 0x3C is %lld", AND_MASK, 60)
+    wrong += check("4 | 3 & 1 is %lld", or_of_and(4, 3, 1), 5)
+    wrong += check("2 + 3 & 1 is %lld", add_of_and(2, 3, 1), 3)
+    wrong += check("6 & 3 * 2 is %lld", and_then_multiply(6, 3, 2), 4)
+    wrong += check("5 & 2 == 0 is %lld", has_none(5, 2), 1)
+    wrong += check("5 & 4 == 0 is %lld", has_none(5, 4), 0)
+    return wrong
+
 main :: proc() Int ->
     wrong := 0
     wrong += check_or()
     wrong += check_xor()
+    wrong += check_and()
     return wrong

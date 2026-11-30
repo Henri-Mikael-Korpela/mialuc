@@ -34,6 +34,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ATTRIBUTE:
     case AST_NODE_TYPE_BITWISE_XOR:
+    case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -101,7 +102,8 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
 }
 
 bool ast_node_type_is_bitwise(Ast_Node_Type node_type) {
-    return node_type == AST_NODE_TYPE_BITWISE_OR || node_type == AST_NODE_TYPE_BITWISE_XOR;
+    return node_type == AST_NODE_TYPE_BITWISE_AND || node_type == AST_NODE_TYPE_BITWISE_OR ||
+           node_type == AST_NODE_TYPE_BITWISE_XOR;
 }
 
 Ast_Node_Index ast_procedure_end(Ast_Node const *nodes, size_t node_count,
@@ -497,6 +499,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
         case AST_NODE_TYPE_ATTRIBUTE:
             printf("ATTRIBUTE %.*s\n", (int)node.payload.attribute.name.length,
                    node.payload.attribute.name.bytes);
+            break;
+        case AST_NODE_TYPE_BITWISE_AND:
+            printf("BITWISE_AND\n");
             break;
         case AST_NODE_TYPE_BITWISE_OR:
             printf("BITWISE_OR\n");

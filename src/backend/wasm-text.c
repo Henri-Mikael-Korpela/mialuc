@@ -830,6 +830,9 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
         case WASM_OPCODE_I64_XOR:
             wasm_text_write_instruction(&formatter->writer, STR("i64.xor"));
             break;
+        case WASM_OPCODE_I64_AND:
+            wasm_text_write_instruction(&formatter->writer, STR("i64.and"));
+            break;
         case WASM_OPCODE_I64_OR:
             wasm_text_write_instruction(&formatter->writer, STR("i64.or"));
             break;

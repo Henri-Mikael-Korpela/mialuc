@@ -18,6 +18,7 @@ typedef enum {
     AST_NODE_TYPE_ARRAY_TYPE,
     AST_NODE_TYPE_ASSIGNMENT,
     AST_NODE_TYPE_ATTRIBUTE,
+    AST_NODE_TYPE_BITWISE_AND,
     AST_NODE_TYPE_BITWISE_OR,
     AST_NODE_TYPE_BITWISE_XOR,
     AST_NODE_TYPE_BLOCK,
@@ -211,6 +212,8 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  * - `AST_NODE_TYPE_ATTRIBUTE`: no children. One attribute of a definition, such as `static` in
  *   `#(static)`, with the name between the parentheses in the payload. Which names are attributes
  *   that the language has is for the analysis to tell, not the parser.
+ * - `AST_NODE_TYPE_BITWISE_AND`: two children, the left and the right operand of `&`, in that
+ *   order. Like `AST_NODE_TYPE_BITWISE_OR`, with the bits that are set in both operands.
  * - `AST_NODE_TYPE_BITWISE_OR`: two children, the left and the right operand of `|`, in that
  *   order. It is an expression, whose value has the bits that are set in either operand, of the
  *   type of the operands, which is an integer or an enum, see `ast_node_type_is_bitwise`.

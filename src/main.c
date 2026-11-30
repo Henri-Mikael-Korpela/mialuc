@@ -2565,6 +2565,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
         case TOKEN_KIND_ARROW:
             printf("ARROW\n");
             break;
+        case TOKEN_KIND_AMPERSAND:
+            printf("AMPERSAND\n");
+            break;
         case TOKEN_KIND_ASTERISK:
             printf("ASTERISK\n");
             break;

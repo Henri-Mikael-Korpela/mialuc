@@ -153,7 +153,7 @@ if (flags & MASK == 0) { ... }
 
 `==` binds tighter than `&`.
 
-**Mialu:** TODO
+**Mialu:** `&` binds tighter than a comparison, so `flags & MASK == 0` means `(flags & MASK) == 0`, which is what is written. The same goes for every [bitwise operator](mialu-programming-language.md#bitwise-operators).
 
 ### C12. Array parameter that is really a pointer
 

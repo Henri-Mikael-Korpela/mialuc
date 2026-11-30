@@ -1645,6 +1645,7 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
     switch (node->node_type) {
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_BITWISE_XOR:
+    case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_DIVISION:
     case AST_NODE_TYPE_MULTIPLICATION:

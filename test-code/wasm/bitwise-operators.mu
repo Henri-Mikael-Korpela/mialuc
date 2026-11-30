@@ -111,3 +111,49 @@ xor_constant :: proc() Int ->
 /// `~` and `|` are on one level, from the left: this is `(a ~ b) | c`.
 xor_then_or :: proc(a: Int, b: Int, c: Int) Int ->
     return a ~ b | c
+
+// `&` has the bits that are set in both operands.
+
+AND_MASK :: 0xFF & 0x3C
+
+and_int :: proc(a: Int, b: Int) Int ->
+    return a & b
+
+and_i32 :: proc(a: Int, b: Int) Int ->
+    return cast(Int)(int_to_i32(a) & int_to_i32(b))
+
+/// The high half of a `U32` that has every bit set but those of a byte.
+and_u32 :: proc(low: Byte) Int ->
+    return cast(Int)((cast(U32)low ~ 0xFFFF_FFFF) & 0xFFFF_0000)
+
+and_u64 :: proc(a: Int, b: Int) Int ->
+    return cast(Int)(cast(U64)a & cast(U64)b)
+
+/// The low half of the `Byte` that the number is, or -1 when it is none.
+and_byte :: proc(number: Int) Int ->
+    byte, is_byte := try_int_to_byte(number)
+    if not is_byte ->
+        return -1
+    return cast(Int)(byte & 0x0F)
+
+and_read_write :: proc() Int ->
+    return number_of(Permission.READ_WRITE & Permission.WRITE)
+
+and_constant :: proc() Int ->
+    return AND_MASK
+
+/// `&` binds tighter than `|`: this is `a | (b & c)`.
+or_of_and :: proc(a: Int, b: Int, c: Int) Int ->
+    return a | b & c
+
+/// And tighter than `+`: this is `a + (b & c)`.
+add_of_and :: proc(a: Int, b: Int, c: Int) Int ->
+    return a + b & c
+
+/// It is on a level with `*`, from the left: this is `(a & b) * c`.
+and_then_multiply :: proc(a: Int, b: Int, c: Int) Int ->
+    return a & b * c
+
+/// A comparison binds looser: this is `(flags & mask) == 0`.
+has_none :: proc(flags: Int, mask: Int) Bool ->
+    return flags & mask == 0

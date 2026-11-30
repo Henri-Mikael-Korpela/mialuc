@@ -381,6 +381,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_BITWISE_XOR:
+    case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_CONCATENATION:
@@ -860,6 +861,9 @@ static Constant_Value constant_bitwise(Ast_Node const *nodes, Ast_Node_Index ope
 
     int64_t result = 0;
     switch (nodes[operation].node_type) {
+    case AST_NODE_TYPE_BITWISE_AND:
+        result = left.integer & right.integer;
+        break;
     case AST_NODE_TYPE_BITWISE_OR:
         result = left.integer | right.integer;
         break;
