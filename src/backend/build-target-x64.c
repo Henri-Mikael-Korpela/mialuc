@@ -567,6 +567,8 @@ typedef struct {
 typedef struct {
     X64_Writer writer;
     Ast_Node const *nodes;
+    // The definitions of the module by their names, which the analysis made.
+    Name_Table definitions;
     Semantic_Binding const *bindings;
     // What is known about each node when the program is compiled, see `constant_evaluate`. A node
     // whose entry is `CONSTANT_STATUS_OK` is loaded as its value.
@@ -932,6 +934,8 @@ static bool         x64_struct_field_find        (X64_Builder const *builder,
                                                   size_t *word_offset, X64_Type *type);
 static Ast_Node_Index x64_struct_field_node_find (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node, Str name);
+static Ast_Node_Index x64_type_value_find        (X64_Builder const *builder, Str name,
+                                                  Ast_Node_Type value_type);
 static Ast_Node_Index x64_struct_find            (X64_Builder const *builder, Str name);
 static size_t       x64_struct_word_count        (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node);
@@ -1223,7 +1227,7 @@ STATIC_ASSERT(sizeof(X64_MEMORY_IMPORT_NAMES) / sizeof(X64_MEMORY_IMPORT_NAMES[0
               x64_memory_import_names_are_counted);
 
 X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
-                           Ast_Node_Index root, Array_Slice layout_buffer,
+                           Name_Table definitions, Ast_Node_Index root, Array_Slice layout_buffer,
                            Array_Slice output_buffer, Array_Slice symbol_buffer,
                            Array_Slice constant_buffer, X64_Debug const *debug) {
     assert(nodes.elements != NULL);
@@ -1286,6 +1290,7 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
                 .is_overflowed = false,
             },
         .nodes = node_elements,
+        .definitions = definitions,
         .bindings = bindings.elements,
         .constant_values = constants.elements,
         .layouts = layouts,
@@ -7741,22 +7746,32 @@ static X64_Type x64_result_variable_type(X64_Builder const *builder, Ast_Node_In
 }
 
 /**
+ * Returns the value of the constant called `name` when it is of the kind `value_type`, a struct or
+ * an enum, or `AST_NODE_INDEX_NONE` when the module has no type of that kind and name.
+ */
+static Ast_Node_Index x64_type_value_find(X64_Builder const *builder, Str name,
+                                          Ast_Node_Type value_type) {
+    if (name.bytes == NULL) {
+        return AST_NODE_INDEX_NONE;
+    }
+    Name_Table_Entry const *entry = name_table_find(builder->definitions, name);
+    if (entry == NULL) {
+        return AST_NODE_INDEX_NONE;
+    }
+    Ast_Node const *node = &builder->nodes[entry->value];
+    if (node->node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
+        builder->nodes[node->first_child].node_type != value_type) {
+        return AST_NODE_INDEX_NONE;
+    }
+    return node->first_child;
+}
+
+/**
  * Returns the enum called `name`, which is the `AST_NODE_TYPE_ENUM_TYPE` that is the value of the
  * constant of that name, or `AST_NODE_INDEX_NONE` when the module has no enum of that name.
  */
 static Ast_Node_Index x64_enum_find(X64_Builder const *builder, Str name) {
-    Ast_Node_Index definition = builder->nodes[builder->module].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
-        Ast_Node const *node = &builder->nodes[definition];
-        if (node->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            builder->nodes[node->first_child].node_type == AST_NODE_TYPE_ENUM_TYPE &&
-            str_equals(node->payload.constant_definition.name, name)) {
-            return node->first_child;
-        }
-        definition = node->next_sibling;
-    }
-    return AST_NODE_INDEX_NONE;
+    return x64_type_value_find(builder, name, AST_NODE_TYPE_ENUM_TYPE);
 }
 
 /**
@@ -7881,18 +7896,7 @@ static X64_Type x64_type_info_type(X64_Builder const *builder, Ast_Node_Index ac
  * the constant of that name, or `AST_NODE_INDEX_NONE` when the module has no struct of that name.
  */
 static Ast_Node_Index x64_struct_find(X64_Builder const *builder, Str name) {
-    Ast_Node_Index definition = builder->nodes[builder->module].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
-        Ast_Node const *node = &builder->nodes[definition];
-        if (node->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            builder->nodes[node->first_child].node_type == AST_NODE_TYPE_STRUCT_TYPE &&
-            str_equals(node->payload.constant_definition.name, name)) {
-            return node->first_child;
-        }
-        definition = node->next_sibling;
-    }
-    return AST_NODE_INDEX_NONE;
+    return x64_type_value_find(builder, name, AST_NODE_TYPE_STRUCT_TYPE);
 }
 
 /**
@@ -7955,7 +7959,8 @@ static size_t x64_struct_word_count(X64_Builder const *builder, Ast_Node_Index s
     return count;
 }
 
-size_t x64_struct_size_bytes(Array_Slice nodes, Ast_Node_Index root, Ast_Node_Index struct_node) {
+size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node_Index root,
+                             Ast_Node_Index struct_node) {
     assert(nodes.elements != NULL);
     assert(root < nodes.length);
     assert(struct_node < nodes.length);
@@ -7963,6 +7968,7 @@ size_t x64_struct_size_bytes(Array_Slice nodes, Ast_Node_Index root, Ast_Node_In
     // Only the tree is looked at to count the words, so the rest of the builder stays empty.
     X64_Builder builder = {
         .nodes = nodes.elements,
+        .definitions = definitions,
         .node_count = nodes.length,
         .module = root,
     };

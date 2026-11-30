@@ -309,6 +309,8 @@ typedef struct {
 typedef struct {
     Wasm_Writer writer;
     Ast_Node const *nodes;
+    // The definitions of the module by their names, which the analysis made.
+    Name_Table definitions;
     Semantic_Binding const *bindings;
     // What is known about each node when the program is compiled, see `constant_evaluate`. A node
     // whose entry is `CONSTANT_STATUS_OK` is written as the instruction that pushes its value.
@@ -832,6 +834,8 @@ static size_t          wasm_type_group_count                  (Wasm_Builder cons
                                                                Wasm_Type type);
 static void            wasm_write_type_groups                 (Wasm_Builder *builder,
                                                                Wasm_Type type);
+static Ast_Node_Index  wasm_type_value_find                   (Wasm_Builder const *builder, Str name,
+                                                               Ast_Node_Type value_type);
 static Ast_Node_Index  wasm_struct_find                       (Wasm_Builder const *builder,
                                                                Str name);
 static size_t          wasm_struct_slots                      (Wasm_Builder const *builder,
@@ -1012,7 +1016,7 @@ static bool            wasm_value_is_accepted                 (Wasm_Builder cons
 static size_t          wasm_frame_round_up                    (size_t bytes);
 
 Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
-                             Ast_Node_Index root, Array_Slice output_buffer) {
+                             Name_Table definitions, Ast_Node_Index root, Array_Slice output_buffer) {
     assert(nodes.elements != NULL);
     assert(bindings.elements != NULL);
     assert(constants.elements != NULL);
@@ -1035,6 +1039,7 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
                 .is_overflowed = false,
             },
         .nodes = node_elements,
+        .definitions = definitions,
         .bindings = binding_elements,
         .constants = constants.elements,
         .subject = STR_EMPTY,
@@ -8937,25 +8942,32 @@ static Wasm_Type wasm_type_pointee(Wasm_Type pointer) {
 }
 
 /**
+ * Returns the value of the constant called `name` when it is of the kind `value_type`, a struct or
+ * an enum, or `AST_NODE_INDEX_NONE` when the module has no type of that kind and name.
+ */
+static Ast_Node_Index wasm_type_value_find(Wasm_Builder const *builder, Str name,
+                                           Ast_Node_Type value_type) {
+    if (name.bytes == NULL) {
+        return AST_NODE_INDEX_NONE;
+    }
+    Name_Table_Entry const *entry = name_table_find(builder->definitions, name);
+    if (entry == NULL) {
+        return AST_NODE_INDEX_NONE;
+    }
+    Ast_Node const *node = &builder->nodes[entry->value];
+    if (node->node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
+        builder->nodes[node->first_child].node_type != value_type) {
+        return AST_NODE_INDEX_NONE;
+    }
+    return node->first_child;
+}
+
+/**
  * Returns the struct called `name`, which is the `AST_NODE_TYPE_STRUCT_TYPE` that is the value of
  * the constant of that name, or `AST_NODE_INDEX_NONE` when the module has no struct of that name.
  */
 static Ast_Node_Index wasm_struct_find(Wasm_Builder const *builder, Str name) {
-    assert(name.bytes != NULL);
-
-    Ast_Node_Index definition = builder->nodes[builder->module].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
-        Ast_Node const *node = &builder->nodes[definition];
-        if (node->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            builder->nodes[node->first_child].node_type == AST_NODE_TYPE_STRUCT_TYPE &&
-            str_equals(node->payload.constant_definition.name, name)) {
-            return node->first_child;
-        }
-        definition = node->next_sibling;
-    }
-
-    return AST_NODE_INDEX_NONE;
+    return wasm_type_value_find(builder, name, AST_NODE_TYPE_STRUCT_TYPE);
 }
 
 /**
@@ -8963,21 +8975,7 @@ static Ast_Node_Index wasm_struct_find(Wasm_Builder const *builder, Str name) {
  * constant of that name, or `AST_NODE_INDEX_NONE` when the module has no enum of that name.
  */
 static Ast_Node_Index wasm_enum_find(Wasm_Builder const *builder, Str name) {
-    assert(name.bytes != NULL);
-
-    Ast_Node_Index definition = builder->nodes[builder->module].first_child;
-    // Every definition is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
-        Ast_Node const *node = &builder->nodes[definition];
-        if (node->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            builder->nodes[node->first_child].node_type == AST_NODE_TYPE_ENUM_TYPE &&
-            str_equals(node->payload.constant_definition.name, name)) {
-            return node->first_child;
-        }
-        definition = node->next_sibling;
-    }
-
-    return AST_NODE_INDEX_NONE;
+    return wasm_type_value_find(builder, name, AST_NODE_TYPE_ENUM_TYPE);
 }
 
 /**

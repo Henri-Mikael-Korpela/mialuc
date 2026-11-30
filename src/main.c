@@ -235,6 +235,7 @@ static int32_t      main_run_command_build_x64             (Command command, Buf
 static void         main_run_command_print_outline         (Str source, Parse_Result parse_result,
                                                             size_t first_node);
 static void         main_run_command_print_struct_sizes    (Str source, Parse_Result parse_result,
+                                                            Name_Table definitions,
                                                             size_t first_node);
 static void         main_run_command_print_tokens          (Array_Slice tokens);
 static void         main_run_command_print_types           (Str source, Parse_Result parse_result,
@@ -785,7 +786,8 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
         main_run_command_print_outline(source, parse_result, packages->imported_end);
         return 0;
     case COMMAND_MODE_DUMP_STRUCT_SIZES:
-        main_run_command_print_struct_sizes(source, parse_result, packages->imported_end);
+        main_run_command_print_struct_sizes(source, parse_result, semantic_result.definitions,
+                                            packages->imported_end);
         return 0;
     case COMMAND_MODE_DUMP_TYPES:
         main_run_command_print_types(source, parse_result, semantic_result,
@@ -885,7 +887,7 @@ static void main_run_command_print_outline(Str source, Parse_Result parse_result
  * that has no size, because it contains itself or it has type parameters, is left out.
  */
 static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_result,
-                                               size_t first_node) {
+                                               Name_Table definitions, size_t first_node) {
     assert(parse_result.status == PARSE_STATUS_OK);
 
     Ast_Node const *nodes = parse_result.nodes.elements;
@@ -903,8 +905,8 @@ static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_r
             continue;
         }
 
-        size_t size_bytes = x64_struct_size_bytes(parse_result.nodes, parse_result.root,
-                                                  node->first_child);
+        size_t size_bytes = x64_struct_size_bytes(parse_result.nodes, definitions,
+                                                  parse_result.root, node->first_child);
         if (size_bytes == SIZE_MAX) {
             continue;
         }
@@ -2438,7 +2440,7 @@ static int32_t main_run_command_build(Command command, Buffers const *buffers, S
     char const *path = command.source_path;
     Wasm_Build_Result build_result =
         wasm_build(parse_result.nodes, semantic_result.bindings, semantic_result.constants,
-                   parse_result.root, buffers->output);
+                   semantic_result.definitions, parse_result.root, buffers->output);
     if (build_result.status != WASM_BUILD_STATUS_OK) {
         report_wasm_error(&command.reporter, path, source, build_result);
         return 1;
@@ -2506,7 +2508,7 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
     }
     X64_Build_Result build_result =
         x64_build(parse_result.nodes, semantic_result.bindings, semantic_result.constants,
-                  parse_result.root, buffers->layouts, buffers->output, buffers->symbols,
+                  semantic_result.definitions, parse_result.root, buffers->layouts, buffers->output, buffers->symbols,
                   buffers->x64_constants, build_debug);
     if (build_result.status != X64_BUILD_STATUS_OK) {
         report_x64_error(&command.reporter, path, source, build_result);

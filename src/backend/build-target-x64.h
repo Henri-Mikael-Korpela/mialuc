@@ -5,6 +5,7 @@
 
 #include <mialu/array_slice.h>
 #include <mialu/ast.h>
+#include <mialu/name_table.h>
 #include <mialu/common_types.h>
 #include <mialu/str.h>
 
@@ -611,7 +612,8 @@ typedef struct {
  * Builds an executable for Windows on x64 (a PE32+ file for the console) from the syntax tree below
  * `root`, which must be the `AST_NODE_TYPE_MODULE` node of a successful `parse`. `nodes` holds
  * `Ast_Node` elements, and `bindings` and `constants` hold the `Semantic_Binding` and the
- * `Constant_Value` elements that `semantic_analyze` made for the same tree. `layout_buffer` holds
+ * `Constant_Value` elements that `semantic_analyze` made for the same tree, and `definitions` is
+ * the table of the names that it made. `layout_buffer` holds
  * an `X64_Node_Layout` for each node, which the build fills. The file is written to
  * `output_buffer`, which holds `byte` elements. The symbols are written to `symbol_buffer`, which
  * holds at least `X64_CONSTANT_COUNT_MAX` `X64_Symbol` elements, so that the code can be shown with
@@ -657,7 +659,7 @@ typedef struct {
  * nothing is built wrongly.
  */
 X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice constants,
-                           Ast_Node_Index root, Array_Slice layout_buffer,
+                           Name_Table definitions, Ast_Node_Index root, Array_Slice layout_buffer,
                            Array_Slice output_buffer, Array_Slice symbol_buffer,
                            Array_Slice constant_buffer, X64_Debug const *debug);
 
@@ -671,11 +673,13 @@ enum {
  * Returns the size in bytes that a value of the struct `struct_node` takes in memory in a program
  * of this target, so that a tool can show it without building the program. `struct_node` must be
  * an `AST_NODE_TYPE_STRUCT_TYPE` of the tree below `root`, which must be the
- * `AST_NODE_TYPE_MODULE` node of a successful `parse`, and `nodes` holds its `Ast_Node` elements.
+ * `AST_NODE_TYPE_MODULE` node of a successful `parse`, `nodes` holds its `Ast_Node` elements, and
+ * `definitions` is the table of the names that the analysis of the tree made.
  * Every field is made of whole words of 8 bytes and there is no padding, see
  * `X64_STRUCT_ALIGNMENT_BYTES`. Returns `SIZE_MAX` when the structs are inside each other too deep,
  * which happens for a struct that contains itself.
  */
-size_t x64_struct_size_bytes(Array_Slice nodes, Ast_Node_Index root, Ast_Node_Index struct_node);
+size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node_Index root,
+                             Ast_Node_Index struct_node);
 
 #endif // MIALU_H_BUILD_TARGET_X64
