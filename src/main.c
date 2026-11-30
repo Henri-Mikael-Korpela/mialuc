@@ -131,6 +131,9 @@ typedef struct {
     Array_Slice specialize_entries;
 } Buffers;
 
+static Array_Slice  main_buffer_make                       (size_t length,
+                                                            size_t element_size_bytes);
+static bool         main_buffer_is_missing                 (Array_Slice buffer);
 static Command      main_command_parse                     (Array_Slice args);
 static Command_Target main_command_target_parse            (char const *name);
 static char const  *main_constant_type_text                (Constant_Type type, bool is_constant);
@@ -276,6 +279,24 @@ int main(int argc, char *argv[]) {
         return 2;
     }
 
+    // The buffers that only some commands use are large, so they are as long as nothing for the
+    // others: the text of a module or of assembly, the labels of the assembly, and the rows of
+    // the debug information.
+    size_t output_text_size_bytes = 0;
+    if (command.mode == COMMAND_MODE_DUMP_ASM || command.target == COMMAND_TARGET_WAT) {
+        output_text_size_bytes = OUTPUT_TEXT_SIZE_BYTES_MAX;
+    }
+    // The code is part of the program, so it is never larger than the program.
+    size_t labels_size_bytes = 0;
+    if (command.mode == COMMAND_MODE_DUMP_ASM) {
+        labels_size_bytes = OUTPUT_SIZE_BYTES_MAX;
+    }
+    // As many nodes as tokens, see below, and the most rows that the build notes for each.
+    size_t debug_row_count = 0;
+    if (command.is_debug) {
+        debug_row_count = (size_t)X64_DEBUG_ROWS_PER_NODE * TOKEN_COUNT_MAX;
+    }
+
     // Allocated once, here, because the buffers are too large for the default Windows stack.
     Buffers buffers = {
         .source = array_slice_make(malloc(SOURCE_SIZE_BYTES_MAX * sizeof(byte)),
@@ -299,11 +320,8 @@ int main(int argc, char *argv[]) {
                                  CONSTANT_TEXT_SIZE_BYTES_MAX),
         .output = array_slice_make(malloc(OUTPUT_SIZE_BYTES_MAX * sizeof(byte)),
                                    OUTPUT_SIZE_BYTES_MAX),
-        .output_text = array_slice_make(malloc(OUTPUT_TEXT_SIZE_BYTES_MAX * sizeof(byte)),
-                                        OUTPUT_TEXT_SIZE_BYTES_MAX),
-        // The code is part of the program, so it is never larger than the program.
-        .labels = array_slice_make(malloc(OUTPUT_SIZE_BYTES_MAX * sizeof(byte)),
-                                   OUTPUT_SIZE_BYTES_MAX),
+        .output_text = main_buffer_make(output_text_size_bytes, sizeof(byte)),
+        .labels = main_buffer_make(labels_size_bytes, sizeof(byte)),
         // And one layout of the x64 target for each node.
         .layouts = array_slice_make(malloc(TOKEN_COUNT_MAX * sizeof(X64_Node_Layout)),
                                     TOKEN_COUNT_MAX),
@@ -311,10 +329,7 @@ int main(int argc, char *argv[]) {
                                     X64_CONSTANT_COUNT_MAX),
         .x64_constants = array_slice_make(malloc(X64_CONSTANT_COUNT_MAX * sizeof(X64_Constant)),
                                           X64_CONSTANT_COUNT_MAX),
-        // As many nodes as tokens, see above, and the most rows that the build notes for each.
-        .debug_rows = array_slice_make(
-            malloc(X64_DEBUG_ROWS_PER_NODE * TOKEN_COUNT_MAX * sizeof(X64_Debug_Row)),
-            X64_DEBUG_ROWS_PER_NODE * TOKEN_COUNT_MAX),
+        .debug_rows = main_buffer_make(debug_row_count, sizeof(X64_Debug_Row)),
         .source_path = array_slice_make(malloc(SOURCE_PATH_SIZE_BYTES_MAX * sizeof(char)),
                                         SOURCE_PATH_SIZE_BYTES_MAX),
         // The trees of the specialization have as many nodes as the one that is parsed, and the
@@ -371,11 +386,11 @@ int main(int argc, char *argv[]) {
         buffers.string_text.elements == NULL || buffers.code_tokens.elements == NULL || buffers.nodes.elements == NULL ||
         buffers.bindings.elements == NULL || buffers.constants.elements == NULL ||
         buffers.text.elements == NULL ||
-        buffers.output.elements == NULL || buffers.output_text.elements == NULL ||
-        buffers.labels.elements == NULL ||
+        buffers.output.elements == NULL || main_buffer_is_missing(buffers.output_text) ||
+        main_buffer_is_missing(buffers.labels) ||
         buffers.layouts.elements == NULL || buffers.symbols.elements == NULL ||
         buffers.x64_constants.elements == NULL ||
-        buffers.debug_rows.elements == NULL ||
+        main_buffer_is_missing(buffers.debug_rows) ||
         buffers.source_path.elements == NULL) {
         report_general(&command.reporter, ERROR_CODE_OUT_OF_MEMORY, NULL, 0);
     } else {
@@ -413,6 +428,27 @@ int main(int argc, char *argv[]) {
     free(buffers.tokens.elements);
     free(buffers.source.elements);
     return exit_code;
+}
+
+/**
+ * Returns a buffer of `length` elements of `element_size_bytes` each, which the caller frees. A
+ * buffer of no elements has no memory.
+ */
+static Array_Slice main_buffer_make(size_t length, size_t element_size_bytes) {
+    assert(element_size_bytes > 0);
+
+    void *elements = NULL;
+    if (length > 0) {
+        elements = malloc(length * element_size_bytes);
+    }
+    return array_slice_make(elements, length);
+}
+
+/**
+ * Returns whether the memory of `buffer`, which `main_buffer_make` made, could not be provided.
+ */
+static bool main_buffer_is_missing(Array_Slice buffer) {
+    return buffer.length > 0 && buffer.elements == NULL;
 }
 
 /**
