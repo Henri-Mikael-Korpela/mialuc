@@ -30,7 +30,7 @@ foreign libc ->
 
 /// The path of the file of the version, relative to the root of the project.
 VERSION_PATH :: "VERSION"
-NEWLINE : Byte : cast(Byte)'\n'
+NEWLINE :: '\n'
 
 /// Writes `bytes` and then a line feed to the file at `path`, which is made when it is not there and
 /// emptied when it is. Gives whether all of it was written.

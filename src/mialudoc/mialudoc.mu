@@ -65,10 +65,6 @@
 ///     `put_int` makes the digits.
 ///   - MISSING: arguments of `main`, so the command line is read with `mu:process` and split by hand,
 ///     and the quotes that it may have are not looked at.
-///   - MISSING: a `Rune` as a `Byte`. A rune literal is compared with a `Byte` with `==` and is given
-///     to a parameter of a `Byte`, but it has no order with one and is not the value of a variable of
-///     one, so the numbers of the characters are written, such as 48 for `'0'`, or the compared byte
-///     is made an `Int`.
 ///   - MISSING: the sizes of the integers in memory. An `I32` takes 8 bytes in a struct or an array,
 ///     so a pointer to one is not a pointer to an `int`. `mu:net` makes the structures that Winsock
 ///     takes, `WSADATA` and `sockaddr_in`, and the `DWORD` that `setsockopt` takes, as bytes by hand.
@@ -147,38 +143,38 @@ STATUS_METHOD_NOT_ALLOWED :: 405
 STATUS_PAYLOAD_TOO_LARGE  :: 413
 STATUS_INTERNAL_ERROR     :: 500
 
-/// The characters that the code looks for as bytes, which a cast of a rune that is known when the
-/// program is compiled makes, and the numbers of the letters and the digits, which are `Int` values,
-/// as they are added to. See MISSING: a `Rune` as a `Byte`.
-BACKTICK          : Byte : cast(Byte)'`'
-STAR              : Byte : cast(Byte)'*'
-LEFT_BRACKET      : Byte : cast(Byte)'['
-RIGHT_BRACKET     : Byte : cast(Byte)']'
-LEFT_PARENTHESIS  : Byte : cast(Byte)'('
-RIGHT_PARENTHESIS : Byte : cast(Byte)')'
-SPACE             : Byte : cast(Byte)' '
-HASH              : Byte : cast(Byte)'#'
-DOT               : Byte : cast(Byte)'.'
-QUESTION          : Byte : cast(Byte)'?'
-PLUS              : Byte : cast(Byte)'+'
-SLASH             : Byte : cast(Byte)'/'
-CARRIAGE_RETURN   : Byte : cast(Byte)'\r'
-LINE_FEED         : Byte : cast(Byte)'\n'
-ZERO              :: cast(Int)'0'
-NINE              :: cast(Int)'9'
-UPPER_A           :: cast(Int)'A'
-UPPER_Z           :: cast(Int)'Z'
-LOWER_A           :: cast(Int)'a'
-LOWER_Z           :: cast(Int)'z'
+/// The characters that the code looks for and writes as bytes. They are untyped runes, so each is a
+/// `Byte` where one is wanted. A `Byte` has no arithmetic, so a number that a digit or a letter is
+/// worked out from is cast, as in `cast(Int)ZERO + value`.
+BACKTICK          :: '`'
+STAR              :: '*'
+LEFT_BRACKET      :: '['
+RIGHT_BRACKET     :: ']'
+LEFT_PARENTHESIS  :: '('
+RIGHT_PARENTHESIS :: ')'
+SPACE             :: ' '
+HASH              :: '#'
+DOT               :: '.'
+QUESTION          :: '?'
+PLUS              :: '+'
+SLASH             :: '/'
+CARRIAGE_RETURN   :: '\r'
+LINE_FEED         :: '\n'
+ZERO              :: '0'
+NINE              :: '9'
+UPPER_A           :: 'A'
+UPPER_Z           :: 'Z'
+LOWER_A           :: 'a'
+LOWER_Z           :: 'z'
 
 /// What a letter has more than the capital of it, in its number.
-LETTER_CASE_OFFSET :: LOWER_A - UPPER_A
+LETTER_CASE_OFFSET :: cast(Int)LOWER_A - cast(Int)UPPER_A
 
 /// The other bytes that the parts of the code that read the source of the compiler look for.
-COMMA             : Byte : cast(Byte)','
-QUOTE             : Byte : cast(Byte)'\''
-COLON             : Byte : cast(Byte)':'
-PIPE              : Byte : cast(Byte)'|'
+COMMA             :: ','
+QUOTE             :: '\''
+COLON             :: ':'
+PIPE              :: '|'
 
 // ---------------------------------------------------------------------------------------------
 // Bytes and text. The head of an answer is put in a buffer, and the pages go out through an Output.
@@ -234,7 +230,7 @@ put_int :: proc(buffer: []Byte, at: Int, number: Int) Int ->
     count := 0
     rest := number
     for ->
-        digit, is_digit := try_int_to_byte(rest mod 10 + 48)
+        digit, is_digit := try_int_to_byte(rest mod 10 + cast(Int)ZERO)
         if not is_digit ->
             return at
         digits[count] = digit
@@ -274,7 +270,7 @@ bytes_end_with :: proc(bytes: []Byte, text: Str) Bool ->
 
 /// Whether the byte at `index` is a digit, which is false when there is no byte there.
 is_digit_at :: proc(bytes: []Byte, index: Int) Bool ->
-    return index >= 0 and index < length_of(bytes) and cast(Int)bytes[index] >= ZERO and cast(Int)bytes[index] <= NINE
+    return index >= 0 and index < length_of(bytes) and bytes[index] >= ZERO and bytes[index] <= NINE
 
 /// Where the first `**` is in `bytes`, which ends a text that is bold, or -1.
 find_double_star :: proc(bytes: []Byte) Int ->
@@ -844,7 +840,7 @@ render_line :: proc(out: ^Output, state: ^Render, line: []Byte) ->
         for level < length_of(text) and text[level] == HASH ->
             level += 1
         // The digit of the name of the HTML element, `h1` to `h6`.
-        level_digit, is_level_digit := try_int_to_byte(ZERO + level)
+        level_digit, is_level_digit := try_int_to_byte(cast(Int)ZERO + level)
         if is_level_digit and level <= 6 and level < length_of(text) and text[level] == SPACE ->
             close_everything(out, state)
             heading := text[level + 1:]
@@ -1211,8 +1207,8 @@ hex_digit :: proc(value: Int) Byte ->
     if value < 0 or value > 15 ->
         return QUESTION
     if value < 10 ->
-        return byte_or(ZERO + value, QUESTION)
-    return byte_or(LOWER_A - 10 + value, QUESTION)
+        return byte_or(cast(Int)ZERO + value, QUESTION)
+    return byte_or(cast(Int)LOWER_A - 10 + value, QUESTION)
 
 /// Puts the bytes in the page as the inside of a JSON string. A carriage return is left out, as the
 /// text of a line on Windows has one before its line feed. With `strip_links` a link of Markdown,
@@ -1254,7 +1250,7 @@ emit_json_byte :: proc(out: ^Output, value: Byte) ->
         case '\r' ->
             emit_text(out, "\\r")
         case ->
-            if value < 32 ->
+            if value < ' ' ->
                 emit_text(out, "\\u00")
                 emit_byte(out, hex_digit(cast(Int)value / 16))
                 emit_byte(out, hex_digit(cast(Int)value mod 16))
@@ -1394,13 +1390,13 @@ emit_json_string :: proc(out: ^Output, bytes: []Byte) ->
 
 /// The lower case of a byte that is a capital letter of the ASCII range, and any other byte as it is.
 lower_case :: proc(value: Byte) Byte ->
-    if cast(Int)value >= UPPER_A and cast(Int)value <= UPPER_Z ->
+    if value >= UPPER_A and value <= UPPER_Z ->
         return byte_or(cast(Int)value + LETTER_CASE_OFFSET, value)
     return value
 
 /// The capital of a byte that is a lower case letter of the ASCII range, and any other byte as it is.
 upper_case :: proc(value: Byte) Byte ->
-    if cast(Int)value >= LOWER_A and cast(Int)value <= LOWER_Z ->
+    if value >= LOWER_A and value <= LOWER_Z ->
         return byte_or(cast(Int)value - LETTER_CASE_OFFSET, value)
     return value
 
@@ -1441,11 +1437,11 @@ base64_digit :: proc(value: Int) Byte ->
     if value < 0 or value > 63 ->
         return QUESTION
     if value < 26 ->
-        return byte_or(UPPER_A + value, QUESTION)
+        return byte_or(cast(Int)UPPER_A + value, QUESTION)
     if value < 52 ->
-        return byte_or(LOWER_A + value - 26, QUESTION)
+        return byte_or(cast(Int)LOWER_A + value - 26, QUESTION)
     if value < 62 ->
-        return byte_or(ZERO + value - 52, QUESTION)
+        return byte_or(cast(Int)ZERO + value - 52, QUESTION)
     if value == 62 ->
         return PLUS
     return SLASH
@@ -1505,7 +1501,7 @@ emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte)
             rest := stripped[2:]
             rest = trim_space(rest)
             if comment_length > 0 ->
-                comment_length = put_byte(comment[:], comment_length, 32)
+                comment_length = put_byte(comment[:], comment_length, SPACE)
             comment_length = put_bytes(comment[:], comment_length, rest)
             continue
 
@@ -1633,7 +1629,7 @@ find_ast_description :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, name
             if bytes_start_with(text, AST_CONTINUATION) ->
                 rest := text[length_of(AST_CONTINUATION):]
                 rest = trim_space(rest)
-                length = put_byte(description, length, 32)
+                length = put_byte(description, length, SPACE)
                 length = put_bytes(description, length, rest)
             else ->
                 break
@@ -1879,13 +1875,13 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
         example := trim_space(cell)
         is_number := length_of(precedence_text) > 0
         for value in precedence_text ->
-            if cast(Int)value < ZERO or cast(Int)value > NINE ->
+            if value < ZERO or value > NINE ->
                 is_number = false
         if not is_number ->
             continue
         precedence := 0
         for value in precedence_text ->
-            precedence = precedence * 10 + cast(Int)value - ZERO
+            precedence = precedence * 10 + cast(Int)value - cast(Int)ZERO
         if precedence not= wanted ->
             continue
 
@@ -1991,7 +1987,7 @@ Line_Count :: struct ->
 /// of the bytes when there is none.
 first_visible :: proc(bytes: []Byte) Int ->
     index := 0
-    for index < length_of(bytes) and bytes[index] <= 32 ->
+    for index < length_of(bytes) and bytes[index] <= SPACE ->
         index += 1
     return index
 
@@ -2057,7 +2053,7 @@ c_line_starts_function :: proc(text: []Byte, depth: ^Int) Bool ->
                 depth^ += 1
             case '}' ->
                 depth^ -= 1
-        if value > 32 ->
+        if value > SPACE ->
             is_after_paren = value == ')'
         index += 1
     return is_function
@@ -2074,7 +2070,7 @@ bytes_have :: proc(text: []Byte, part: Str) Bool ->
 /// the members.
 c_line_defines :: proc(text: []Byte, keyword: Str) Bool ->
     end := length_of(text)
-    for end > 0 and text[end - 1] <= 32 ->
+    for end > 0 and text[end - 1] <= SPACE ->
         end -= 1
     return end > 0 and text[end - 1] == '{' and bytes_have(text[0:end], keyword)
 

@@ -35,8 +35,8 @@ foreign libc ->
 
 /// The path of the file of the version, relative to the root of the project.
 VERSION_PATH :: "VERSION"
-SPACE : Byte : cast(Byte)' '
-QUOTE : Byte : cast(Byte)'"'
+SPACE :: ' '
+QUOTE :: '"'
 
 /// The file that the output of a command of git is written to, and read from.
 OUTPUT_PATH :: "deploy-release.tmp"
