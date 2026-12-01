@@ -1,4 +1,4 @@
-package errors
+package E0529_try_int_to_byte_one_name
 
 main :: proc() Int ->
     number := 65

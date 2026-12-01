@@ -1,4 +1,4 @@
-package errors
+package E0703_wasm_built_in_unsupported
 
 main :: proc() Int ->
     s := "a"

@@ -1,4 +1,4 @@
-package errors
+package E0463_array_length_invalid
 
 N :: 0 - 1
 

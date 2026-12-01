@@ -1,7 +1,7 @@
 error[E0455]: the constant expression at 'X' has a value that does not fit
  --> test-code/errors/front/E0455-constant-overflow.mu:3:1
   |
-1 | package errors
+1 | package E0455_constant_overflow
 2 |
 3 | X :: 9223372036854775807 + 1
   | ^

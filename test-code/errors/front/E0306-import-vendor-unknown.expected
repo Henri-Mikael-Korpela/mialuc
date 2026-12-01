@@ -1,7 +1,7 @@
 error[E0306]: the vendor of the import 'other:thing' is not known
  --> test-code/errors/front/E0306-import-vendor-unknown.mu:3:9
   |
-1 | package errors
+1 | package E0306_import_vendor_unknown
 2 |
 3 | import "other:thing"
   |         ^^^^^^^^^^^ unknown vendor

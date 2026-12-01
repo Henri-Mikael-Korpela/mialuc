@@ -26,6 +26,11 @@
                     "default": "",
                     "description": "The path of mialuc, which works out the sizes. When it is empty, build/mialuc.exe in the folder of the workspace is used if it exists, and otherwise mialuc on the PATH."
                 },
+                "mialu.lsp.rootDirectory": {
+                    "type": "string",
+                    "default": "",
+                    "description": "The folder of the program that the imports of packages are relative to, such as 'src', relative to the folder of the workspace. When it is empty, they are relative to the folder of each file. A change takes effect after the window is reloaded."
+                },
                 "mialu.lsp.structSizes": {
                     "type": "boolean",
                     "default": true,

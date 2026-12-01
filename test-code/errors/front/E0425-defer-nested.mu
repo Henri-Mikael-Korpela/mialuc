@@ -1,4 +1,4 @@
-package errors
+package E0425_defer_nested
 
 main :: proc() Int ->
     x := 0

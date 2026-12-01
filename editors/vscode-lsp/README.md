@@ -24,6 +24,12 @@ The sixth is the cast that the compiler makes and the code does not say: a rune 
 
 The server is `server.js`. It speaks the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) over the standard input and output, so another editor with a client for it can use it too: it answers `textDocument/codeLens`, `textDocument/hover` and `textDocument/documentSymbol`, publishes `textDocument/publishDiagnostics`, and keeps the text of the open documents from `textDocument/didOpen`, `didChange` (the whole text) and `didClose`.
 
+## Packages
+
+A [package](../../docs/mialu-programming-language.md#packages) is a folder, and the server tells the compiler where a document is, with [`--source-path`](../../docs/mialu-cli.md#options), so that a file is checked with the other files of its package, and with the packages that it imports. Only the document is read as it is in the editor: the other files are read as they are saved, and saving any Mialu file checks the open ones again. An error of another file of the program is shown when that file is open.
+
+The imports of packages are relative to the folder of the file that is checked, as when it is compiled. A file in a folder below the program imports packages from the folder of the program, so set `mialu.lsp.rootDirectory` to that folder, relative to the folder of the workspace.
+
 The server does not know the layout of the structs itself, the compiler does: it runs [`mialuc dump-struct-sizes`](../../docs/mialu-cli.md#print-the-sizes-of-the-structs) on the text of the document, which is what is in the editor and not only what is saved. The sizes are those of the `x64-win32` target, where every field is made of words of 8 bytes and there is no padding, so a struct is always aligned to 8 bytes. While the text does not compile, such as in the middle of typing a line, the lenses of the last text that did are kept.
 
 ## Requirements
@@ -48,3 +54,4 @@ Then run "Developer: Reload Window" in VS Code.
 - `mialu.lsp.constantValues`: show the value of a constant inline after its `::`. On by default.
 - `mialu.lsp.typeHover`: show the type of a name when the pointer rests on it. On by default.
 - `mialu.lsp.compilerPath`: the path of mialuc, see above.
+- `mialu.lsp.rootDirectory`: the folder that the imports of packages are relative to, see [Packages](#packages). Empty by default.

@@ -1,0 +1,11 @@
+error[E0301]: the import 'packages/cycle-one' is a loop
+ --> test-code/errors/front/packages/cycle-two/second.mu:4:9
+  |
+2 |
+3 | // The package that imports this one cannot be imported by it.
+4 | import "packages/cycle-one"
+  |         ^^^^^^^^^^^^^^^^^^ this import leads back to the package that has it
+5 |
+6 | second :: proc() Int ->
+  |
+  = note: a package cannot import itself, directly or through the packages that it imports

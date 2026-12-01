@@ -1,4 +1,4 @@
-package errors
+package E0435_struct_type_argument_count_mismatch
 
 Pair :: struct($T: type_id) ->
     first: T

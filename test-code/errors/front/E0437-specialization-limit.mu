@@ -1,4 +1,4 @@
-package errors
+package E0437_specialization_limit
 
 Box :: struct($T: type_id) ->
     item: T

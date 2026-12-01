@@ -1,4 +1,4 @@
-package errors
+package E0607_x64_library_invalid
 
 import foreign kernel32 "Kernel32.lib"
 

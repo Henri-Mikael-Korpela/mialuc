@@ -1,4 +1,4 @@
-package errors
+package E0524_match_subject_type_invalid
 
 Point :: struct ->
     x: Int

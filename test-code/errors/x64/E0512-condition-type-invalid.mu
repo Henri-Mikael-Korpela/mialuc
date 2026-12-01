@@ -1,4 +1,4 @@
-package errors
+package E0512_condition_type_invalid
 
 main :: proc() Int ->
     if "a" ->

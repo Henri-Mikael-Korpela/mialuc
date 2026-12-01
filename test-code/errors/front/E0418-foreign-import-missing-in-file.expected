@@ -1,0 +1,12 @@
+error[E0418]: the foreign procedure 'strlen' has no 'import foreign' of its target above it
+ --> test-code/errors/front/packages/foreign-in-file/length.mu:5:5
+  |
+3 | // The import of the C library in the other file is not of this one.
+4 | foreign libc ->
+5 |     strlen :: proc(text: C_Str) Int -> ...
+  |     ^^^^^^ needs the import of its target above it
+6 |
+7 | length :: proc(text: C_Str) Int ->
+  |
+  = help: add the import of the target above the first foreign block of the target, such as 'import
+          foreign libc'

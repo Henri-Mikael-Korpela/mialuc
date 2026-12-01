@@ -1,7 +1,7 @@
 error[E0202]: unexpected end of the file
  --> test-code/errors/front/E0202-unexpected-token-end-of-file.mu:3:22
   |
-1 | package errors
+1 | package E0202_unexpected_token_end_of_file
 2 |
 3 | main :: proc() Int -> 
   |                      ^ expected an indented procedure body

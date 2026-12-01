@@ -1,4 +1,4 @@
-package errors
+package E0522_match_pattern_type_mismatch
 
 main :: proc() Int ->
     n := 1

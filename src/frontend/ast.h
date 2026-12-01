@@ -546,10 +546,14 @@ typedef struct {
     // information tells from it on which line a statement is. Sources are far below 4 GiB, see
     // `SOURCE_SIZE_BYTES_MAX` in main.c.
     uint32_t source_offset;
-    // Only for an `AST_NODE_TYPE_VARIABLE_DEFINITION` of several names, see there. The two fit in
-    // the padding that the 8-byte alignment of the payload leaves. Both are 0 for every other node.
-    uint16_t result_count;
-    uint16_t result_index;
+    // Only for an `AST_NODE_TYPE_VARIABLE_DEFINITION` of several names, see there, which has at
+    // most 8. Both are 0 for every other node.
+    uint8_t result_count;
+    uint8_t result_index;
+    // The file that the node is of: 0 for the file that is compiled, and otherwise one that
+    // `packages_file` gives. The three fit in the padding that the 8-byte alignment of the
+    // payload leaves.
+    uint16_t file;
     // This union is named, because unnamed unions are C11 and the project uses C99.
     // Only the member that matches `node_type` is meaningful.
     union {
@@ -737,8 +741,8 @@ typedef struct {
     } payload;
 } Ast_Node;
 
-// Five 4-byte fields and 4 bytes of padding, because the payload has 8-byte fields, followed by the
-// 16-byte payload.
+// Five 4-byte fields and 4 bytes of smaller ones, which are as wide as the padding that the 8-byte
+// fields of the payload would leave, followed by the 16-byte payload.
 STATIC_ASSERT(sizeof(Ast_Node) == 40, ast_node_size_is_40_bytes);
 
 /**
@@ -872,6 +876,18 @@ Str ast_foreign_symbol(Str definition_name);
  * Returns the text that the `AST_NODE_TYPE_IMPORT` node `import` names, such as `mu:filesystem`.
  */
 Str ast_import_path(Ast_Node const *import);
+
+/**
+ * Returns the name of the struct of the members that `type_info_of` gives information about, which
+ * the parser adds to a file that uses it, `Enum_Member_Type_Info`.
+ */
+Str ast_reflection_type_name(void);
+
+/**
+ * Returns whether `definition`, an `AST_NODE_TYPE_CONSTANT_DEFINITION`, is a type that the parser
+ * added to a file for `type_info_of`, whose name is not in any source.
+ */
+bool ast_definition_is_reflection_type(Ast_Node const *definition);
 
 /**
  * Returns the name of `definition`, which must be an `AST_NODE_TYPE_CONSTANT_DEFINITION` or an

@@ -1,4 +1,4 @@
-package errors
+package E0539_union_discriminant_invalid
 
 Token :: struct ->
     kind: Int

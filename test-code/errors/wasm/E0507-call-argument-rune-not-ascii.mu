@@ -1,4 +1,4 @@
-package errors
+package E0507_call_argument_rune_not_ascii
 
 is_byte :: proc(b: Byte, wanted: Byte) Bool ->
     return b == wanted

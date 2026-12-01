@@ -1,4 +1,4 @@
-package errors
+package E0534_struct_field_type_mismatch
 
 Point :: struct ->
     x: Int

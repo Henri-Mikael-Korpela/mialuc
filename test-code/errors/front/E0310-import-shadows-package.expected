@@ -1,0 +1,12 @@
+error[E0310]: 'car' is the name of an imported package
+ --> test-code/errors/front/E0310-import-shadows-package.mu:6:5
+  |
+4 |
+5 | main :: proc() Int ->
+6 |     car := car.make()
+  |     ^^^ this name has two meanings
+7 |     return car.speed
+  |
+  = note: a file that imports a package cannot have a parameter, a variable or an iterator with its
+          name, and neither can its package have a definition with it
+  = help: rename it, or the package

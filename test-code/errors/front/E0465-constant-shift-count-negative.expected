@@ -1,7 +1,7 @@
 error[E0465]: the shift count at 'main' is below zero
  --> test-code/errors/front/E0465-constant-shift-count-negative.mu:3:1
   |
-1 | package errors
+1 | package E0465_constant_shift_count_negative
 2 |
 3 | main :: proc() Int ->
   | ^^^^

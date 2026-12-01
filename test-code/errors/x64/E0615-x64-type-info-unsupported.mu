@@ -1,4 +1,4 @@
-package errors
+package E0615_x64_type_info_unsupported
 
 Point :: struct ->
     x: Int

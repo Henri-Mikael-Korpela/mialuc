@@ -1,4 +1,4 @@
-package errors
+package E0432_type_parameter_undeduced
 
 zero :: proc($T: type_id) T ->
     nothing : T

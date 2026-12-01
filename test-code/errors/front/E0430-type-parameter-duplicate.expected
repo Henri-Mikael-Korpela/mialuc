@@ -1,7 +1,7 @@
 error[E0430]: the type parameter 'T' is declared twice
  --> test-code/errors/front/E0430-type-parameter-duplicate.mu:3:36
   |
-1 | package errors
+1 | package E0430_type_parameter_duplicate
 2 |
 3 | first :: proc($T: type_id, value: $T) T ->
   |                                    ^ declared again here

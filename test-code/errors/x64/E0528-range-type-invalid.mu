@@ -1,4 +1,4 @@
-package errors
+package E0528_range_type_invalid
 
 main :: proc() Int ->
     for i in "a"..<3 ->

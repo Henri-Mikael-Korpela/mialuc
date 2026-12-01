@@ -1,4 +1,4 @@
-package errors
+package E0516_identifier_not_value
 
 Point :: struct ->
     x: Int

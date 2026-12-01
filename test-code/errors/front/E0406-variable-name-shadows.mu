@@ -1,4 +1,4 @@
-package errors
+package E0406_variable_name_shadows
 
 LIMIT :: 1
 

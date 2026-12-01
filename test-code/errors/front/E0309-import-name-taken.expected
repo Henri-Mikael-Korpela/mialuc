@@ -1,0 +1,10 @@
+error[E0309]: two packages are called 'units'
+ --> test-code/errors/front/packages/more-units/units.mu:1:9
+  |
+1 | package units
+  |         ^^^^^ the name of another package
+2 |
+3 | INCH :: 3
+  |
+  = note: the packages of a program, with its own, have different names, because the name before a
+          dot says which one is meant

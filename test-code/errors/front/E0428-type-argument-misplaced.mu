@@ -1,4 +1,4 @@
-package errors
+package E0428_type_argument_misplaced
 
 twice :: proc(value: Int) Int ->
     return value * 2

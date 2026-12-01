@@ -1,4 +1,4 @@
-package errors
+package E0536_struct_recursive
 
 Node :: struct ->
     value: Int

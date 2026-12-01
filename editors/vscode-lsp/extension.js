@@ -144,7 +144,10 @@ async function activate(context) {
         processId: process.pid,
         rootUri: folder === undefined ? null : vscode.Uri.file(folder).toString(),
         capabilities: {},
-        initializationOptions: { compilerPath: compilerPath(settings, folder) },
+        initializationOptions: {
+            compilerPath: compilerPath(settings, folder),
+            rootDirectory: rootDirectory(settings, folder),
+        },
     });
     connection.notify("initialized", {});
 
@@ -177,6 +180,13 @@ async function activate(context) {
                 });
                 lensesChanged.fire();
                 hintsChanged.fire();
+            }
+        }),
+        vscode.workspace.onDidSaveTextDocument((document) => {
+            if (isMialu(document)) {
+                connection.notify("textDocument/didSave", {
+                    textDocument: { uri: document.uri.toString() },
+                });
             }
         }),
         vscode.workspace.onDidCloseTextDocument((document) => {
@@ -314,6 +324,19 @@ function compilerPath(settings, folder) {
     }
     const built = folder === undefined ? undefined : path.join(folder, "build", "mialuc.exe");
     return built !== undefined && fs.existsSync(built) ? built : "";
+}
+
+/**
+ * Returns the folder of the setting `rootDirectory`, which the imports of packages are relative to,
+ * where a relative path is relative to the folder of the workspace, or an empty string, which makes
+ * them relative to the folder of each document.
+ */
+function rootDirectory(settings, folder) {
+    const configured = settings.get("rootDirectory");
+    if (!configured) {
+        return "";
+    }
+    return folder === undefined ? configured : path.resolve(folder, configured);
 }
 
 module.exports = { activate, deactivate };

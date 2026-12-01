@@ -1,4 +1,4 @@
-package errors
+package E0503_array_expected
 
 main :: proc() Int ->
     n := 3

@@ -24,9 +24,26 @@ run         compile a source file and run the program
 
 Use `mialuc --version` to print the version of the compiler.
 
-A command takes exactly one source file, and reads it as a whole. A command that is given anything else, or that is not known, prints its usage to the standard error and ends with exit status 2, without reading any file. A command checks the program in a fixed order, and stops at the first error: the tokens, the syntax, the names, and then, for the commands that build, what the target can build. See [Errors](#errors).
+A command takes exactly one source file, and reads it as a whole, with the other files of its [package](mialu-programming-language.md#the-files-of-a-package) and the packages that they import. A command that is given anything else, or that is not known, prints its usage to the standard error and ends with exit status 2, without reading any file. A command checks the program in a fixed order, and stops at the first error: the tokens, the syntax, the names, and then, for the commands that build, what the target can build. See [Errors](#errors).
 
 See the [language specification](mialu-programming-language.md) for the language itself, and [Getting Started](getting-started.md) for how to build the compiler.
+
+## Options
+
+These come right after the command, and every command that reads a source file takes them:
+
+```
+--root <folder>         the folder that the imports of packages are relative to
+--source-path <path>    read the source file, but take it to be at this path
+```
+
+Without `--root`, the [imports of packages](mialu-programming-language.md#packages-of-the-program) are relative to the folder of the source file. A file in a folder below the folder of its program needs `--root` to be checked alone, as a language server does:
+
+```
+mialuc dump-types --root game game/world/terrain/terrain.mu
+```
+
+With `--source-path`, the compiler reads the source file that is given, and takes it to be the file at the path: the other files of its package are the ones next to the path, except the one at the path, the imports are relative to its folder, and the errors name it. It is how a text that an editor has not saved is checked, from a temporary file.
 
 ## Compile a program and write it
 
@@ -150,7 +167,7 @@ The type is written as it is in the source when the definition gives one, as for
 
 ## Imports
 
-Every command that reads a source file also reads the files that it [imports](mialu-programming-language.md#imports), such as `import "mu:filesystem"`, which is a file of the standard library of Mialu. The library is source code, found in the directory `lib` that is next to `mialuc.exe`, which is where a release has it, and else in the directory `src/mialu-std` of the project that the compiler was built from. The errors in an imported file are told with the path of the file, and the outline, the sizes of the structs and the types are those of the source file that is given only.
+Every command that reads a source file also reads the other files of its package, which are the `.mu` files of its folder that have its package name, and the files that they [import](mialu-programming-language.md#imports): the packages of the program, such as `import "world/terrain"`, which are folders below the [root](#options), and the files of the standard library of Mialu, such as `import "mu:filesystem"`. The library is source code, found in the directory `lib` that is next to `mialuc.exe`, which is where a release has it, and else in the directory `src/mialu-std` of the project that the compiler was built from. The errors in another file are told with the path of the file, and the outline, the sizes of the structs and the types are those of the source file that is given only.
 
 ## Compile a program and run it
 
@@ -261,8 +278,9 @@ The compiler allocates what it needs once, when it starts, so that its use of me
 ```
 source file                    1 MiB
 tokens of a file               262144
-syntax tree nodes              1048576, of the program and the files that it imports
-imported files                 256, and 32 imports below each other
+syntax tree nodes              1048576, of all the files of a program together
+files besides the one given    256, and 32 imports below each other
+files in a folder              4096
 names of imported definitions  16 MiB
 joined strings (++)            16 MiB
 program                        16 MiB

@@ -1,4 +1,4 @@
-package errors
+package E0423_label_not_loop
 
 main :: proc() Int ->
     :outer ->

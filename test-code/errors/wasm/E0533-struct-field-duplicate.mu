@@ -1,4 +1,4 @@
-package errors
+package E0533_struct_field_duplicate
 
 Point :: struct ->
     x: Int

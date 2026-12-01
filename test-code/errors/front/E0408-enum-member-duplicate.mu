@@ -1,4 +1,4 @@
-package errors
+package E0408_enum_member_duplicate
 
 Color :: enum Int ->
     RED

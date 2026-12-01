@@ -1,4 +1,4 @@
-package errors
+package E0610_x64_match_not_exhaustive
 
 Color :: enum Int ->
     RED

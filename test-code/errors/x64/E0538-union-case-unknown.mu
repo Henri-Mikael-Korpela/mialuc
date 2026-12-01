@@ -1,4 +1,4 @@
-package errors
+package E0538_union_case_unknown
 
 Token_Kind :: enum Int ->
     IDENTIFIER

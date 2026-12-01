@@ -1,4 +1,4 @@
-package errors
+package E0306_import_vendor_unknown
 
 import "other:thing"
 

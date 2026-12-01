@@ -1,4 +1,4 @@
-package errors
+package E0542_union_kind_not_constant
 
 Token_Kind :: enum Int ->
     IDENTIFIER

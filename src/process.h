@@ -63,6 +63,47 @@ Process_Result process_run_executable(Array_Slice program, char const *const *ar
  */
 Str process_path_absolute(char const *path, Array_Slice buffer);
 
+// Alphabetical, because nothing depends on the order.
+typedef enum {
+    PROCESS_DIRECTORY_STATUS_OK,
+    /**
+     * More files, or longer names, than there is room for.
+     */
+    PROCESS_DIRECTORY_STATUS_TOO_MANY,
+    /**
+     * The folder is not there or cannot be listed.
+     */
+    PROCESS_DIRECTORY_STATUS_UNREADABLE,
+} Process_Directory_Status;
+
+/**
+ * `count` is the number of files that were listed, and is only meaningful on
+ * `PROCESS_DIRECTORY_STATUS_OK`.
+ */
+typedef struct {
+    size_t count;
+    Process_Directory_Status status;
+} Process_Directory_Result;
+
+/**
+ * Lists the files of `folder` whose names end with `suffix`, leaving out folders and the files
+ * whose names start with a dot, which editors and tools make for themselves. `folder` is the
+ * path of the folder with a separator at its end, or empty for the current one. The names are
+ * written to `name_buffer`, which holds `char` elements, and `entry_buffer`, which holds `Str`
+ * elements, gets a view of each, in the order of their bytes, so that the order is the same on
+ * every system.
+ */
+Process_Directory_Result process_directory_files(char const *folder, Str suffix,
+                                                 Array_Slice name_buffer,
+                                                 Array_Slice entry_buffer);
+
+/**
+ * Returns whether two names of files name one file of a folder: the same bytes, and on Windows,
+ * whose file system does not tell the cases of letters apart, the same but for the case of the
+ * letters of ASCII.
+ */
+bool process_file_names_equal(Str first, Str second);
+
 /**
  * Returns the directory that the file of the running program, the compiler, is in, written to
  * `buffer`, which holds `char` elements, without a separator at its end. Returns an empty `Str`

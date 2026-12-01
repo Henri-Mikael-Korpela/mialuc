@@ -1,4 +1,4 @@
-package errors
+package E0462_array_length_not_constant
 
 main :: proc() Int ->
     n := 3

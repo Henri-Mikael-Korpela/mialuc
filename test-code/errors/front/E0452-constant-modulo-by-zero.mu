@@ -1,4 +1,4 @@
-package errors
+package E0452_constant_modulo_by_zero
 
 LEFT :: 7 mod 0
 

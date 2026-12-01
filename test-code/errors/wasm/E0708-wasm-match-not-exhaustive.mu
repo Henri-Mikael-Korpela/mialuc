@@ -1,4 +1,4 @@
-package errors
+package E0708_wasm_match_not_exhaustive
 
 Color :: enum Int ->
     RED

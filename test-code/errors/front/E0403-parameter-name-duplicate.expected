@@ -1,7 +1,7 @@
 error[E0403]: parameter 'a' is declared twice
  --> test-code/errors/front/E0403-parameter-name-duplicate.mu:3:21
   |
-1 | package errors
+1 | package E0403_parameter_name_duplicate
 2 |
 3 | add :: proc(a: Int, a: Int) Int ->
   |                     ^ declared again here

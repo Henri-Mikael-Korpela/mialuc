@@ -1,4 +1,4 @@
-package errors
+package E0412_attribute_duplicate
 
 counter #(static)(static) := 0
 

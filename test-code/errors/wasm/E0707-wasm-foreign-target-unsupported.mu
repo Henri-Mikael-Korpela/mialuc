@@ -1,4 +1,4 @@
-package errors
+package E0707_wasm_foreign_target_unsupported
 
 import foreign libc
 

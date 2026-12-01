@@ -1,4 +1,4 @@
-package errors
+package E0202_unexpected_token_foreign_arrow_missing
 
 import foreign libc
 

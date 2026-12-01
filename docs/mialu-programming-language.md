@@ -9,7 +9,10 @@
 - [Reserved words](#reserved-words)
 - [Identifiers](#identifiers)
 - [Packages](#packages)
+  - [The files of a package](#the-files-of-a-package)
 - [Imports](#imports)
+  - [Packages of the program](#packages-of-the-program)
+  - [Files of a library](#files-of-a-library)
 - [Primitive data types](#primitive-data-types)
   - [Booleans](#booleans)
   - [Characters](#characters)
@@ -247,21 +250,82 @@ answer :: proc() Int ->
     return 42
 ```
 
-`package` is a [keyword](#reserved-words), so it cannot be used as a name, and the name of the package is an [identifier](#identifiers), so it follows the rules of one: it has alphanumeric characters and underscores, does not begin with a digit, and is not a reserved word. The convention is to write it in lowercase with underscores, such as `helloworld` or `secret_project`, and to name the package after what the code in it is for. The name of the package of the program has no effect on the program that is built, and the compiler does not check it any further: it is kept in the syntax tree, which `mialuc dump-ast` prints on the first line, `MODULE package helloworld`. The package name of a file that is [imported](#imports) is the name that its definitions have outside of the file.
+`package` is a [keyword](#reserved-words), so it cannot be used as a name, and the name of the package is an [identifier](#identifiers), so it follows the rules of one: it has alphanumeric characters and underscores, does not begin with a digit, and is not a reserved word. The convention is to write it in lowercase with underscores, such as `helloworld` or `secret_project`, and to name the package after what the code in it is for. The name says which [files are of the package](#the-files-of-a-package), and it is the name that the definitions of an [imported](#imports) package have outside of it. `mialuc dump-ast` prints it on the first line of the syntax tree, `MODULE package helloworld`.
 
 The code examples of this specification that show a part of a program, such as a single procedure, leave the package definition out to keep the example short. A whole program, which can be compiled as it is, has it.
 
-All the definitions of the imported file are part of the program, but they are used with the name of their package, written before the name, with a dot and nothing between: `file_open` that is defined in a file whose package is `mu` is `mu.file_open` everywhere outside of that file. That goes for every kind of definition: a procedure, a constant, a global variable, a struct and an enum, and so a type is written as `mu.File`, a member of an enum as `mu.File_Error.NOT_FOUND`, and a struct literal as `mu.File { handle = 5 }`. The name of the package is not the name of the file, so every file of the standard library has `mu`, which makes the definitions of all of them `mu.` something, and no two may have the same name.
+### The files of a package
 
-The program's own names are never the names of a package, and the other way round, so a program that defines a `File` of its own, or `min`, or `CP_UTF8`, has no conflict with the library that has the same, and uses its own without the package before it. Inside the file that defines it a definition is written with its plain name, as everywhere else. A name of a package is not found without the package: `file_open` alone, where `mu.file_open` is meant, is an unknown name. A parameter or a variable of a program may have the name of any definition of a package, which is not a definition of the program, but one of an imported file may not have the name of a definition of the same file, as in the program.
+A package is a folder. The files of a package are in one folder, and each of them has the same package name at its top. All the files of a package know about each other: a definition of one file, such as a procedure, a struct or a global variable, is used in every other one as if it were in the same file, wherever it is written, and nothing is imported between them. Two files of a package cannot define the same name.
 
-The files that an imported file imports are imported too, once, before it, in the order that they are written, and a file is only read once however many files import it. Files that import each other, directly or through others, are an error. There are at most 256 files, and the imports go at most 32 files deep.
+For example, a program of two files, `game/main.mu` and `game/score.mu`:
 
-The definitions of an imported file are part of the program that is built: a procedure that nothing calls is in it, so a target has to be able to build all that a file has. A file of the standard library that uses what a target does not have, such as `filesystem`, which is for Windows and calls the system, does not build for the others. [WebAssembly](build-target-wasm.md#imports) does not export the procedures of the imported files, as the name of one has a dot, which a caller cannot write.
+```mialu
+package game
+
+main :: proc() Int ->
+    return total(2, 3) - 5
+```
+
+```mialu
+package game
+
+total :: proc(first: Int, second: Int) Int ->
+    return first + second
+```
+
+The program is built by compiling any one of its files, such as `mialuc run game/main.mu`, and `main` can be in any of them. The package of the program is the file that is compiled and the other `.mu` files of its folder that have its package name. A file of another package name in the same folder is not part of it, so one folder can hold several programs of one file each, which have different package names. A file whose name starts with a dot is left out, as editors and tools make such files for themselves.
+
+Everything else is of one file: each file imports the packages that it uses itself, and the libraries of its [foreign procedures](#foreign-procedures). An import in one file of a package says nothing about the others, so there is no file that only imports things for the rest, and a file that uses a package that it does not import is an error. A foreign procedure that one file declares is a definition of the package, which the others call without an import.
 
 ## Imports
 
-An import statement brings the definitions of another source file into the program. It is `import` and a path in quotes, on a line of its own, written in the first column, below the [package definition](#packages) and above the definitions that use it:
+An import statement brings the definitions of another package into the file that has it. It is `import` and a path in quotes, on a line of its own, written in the first column, below the [package definition](#packages) and above the definitions that use it. `import` is a [keyword](#reserved-words). A path with a vendor and a colon is a file of a [library](#files-of-a-library), and a path without them is a package of the program.
+
+### Packages of the program
+
+`import "shapes"` is the package in the folder `shapes`, and `import "world/terrain"` the one in the folder `terrain` of the folder `world`. The path is names, and slashes between them, from the folder of the program, which is the folder of the file that is compiled, or the folder that [`--root`](mialu-cli.md#options) gives. Every file of a package writes the same path for the same package, wherever the file is. All the `.mu` files of the folder are the package, so they all have the same package name, which need not be the name of the folder.
+
+```mialu
+package program
+
+import "world/terrain"
+
+main :: proc() Int ->
+    tile := terrain.create(4)
+    return terrain.height_of(%tile) - 2
+```
+
+with `world/terrain/terrain.mu`:
+
+```mialu
+package terrain
+
+Tile :: struct ->
+    side: Int
+
+create :: proc(side: Int) Tile ->
+    return Tile { side = side }
+
+height_of :: proc(tile: ^Tile) Int ->
+    return tile.side / 2
+```
+
+All the definitions of the imported package are part of the program, but they are used with the name of their package, written before the name, with a dot and nothing between: `create` of the package `terrain` is `terrain.create` in the files that import it. That goes for every kind of definition: a procedure, a constant, a global variable, a struct and an enum, and so a type is written as `terrain.Tile`, a member of an enum as `terrain.Ground.GRASS`, and a struct literal as `terrain.Tile { side = 2 }`. Inside the package a definition is written with its plain name, without the package before it.
+
+The packages keep their names apart, so two packages can define the same name, such as `create`, and the program's own definitions are never taken for those of an imported package. A name of a package is not found without the package: `height_of` alone, where `terrain.height_of` is meant, is an unknown name. The packages of a program, the package of the program with them, have different names, because the name before a dot says which one is meant.
+
+Since a name with a dot after it could otherwise mean two things, a file that imports a package cannot have a parameter, a variable or an iterator with the name of the package, such as `terrain := terrain.create(4)`, and its package cannot have a definition with it. In an imported package, a parameter, a variable or an iterator cannot have the name of a definition of the package either, as it cannot in the package of the program. A parameter or a variable may have the name of a definition of a package that is imported, since that is written with its package.
+
+The packages that a package imports are imported too, once, before it, and a package is only read once however many files import it. Packages that import each other, directly or through others, are an error. A program has at most 256 files besides the one that is compiled, and the imports go at most 32 packages deep.
+
+The definitions of an imported package are part of the program that is built: a procedure that nothing calls is in it, so a target has to be able to build all that a package has. [WebAssembly](build-target-wasm.md#imports) does not export the procedures of the imported packages, as the name of one has a dot, which a caller cannot write.
+
+### Files of a library
+
+`import "mu:filesystem"` is a file of a library. The text before the colon is the vendor, the library that the file is in: `mu` is the standard library of Mialu, and it is the only vendor for now. The text after it is the path of the file below the directory of the library, without `.mu`, with names and slashes, so `mu:filesystem` is the file `filesystem.mu` and `mu:text/ascii` would be `text/ascii.mu`. A path that has anything else, such as a dot, is an error, and so is a vendor that is not known and a file that is not there. The files that the vendor `mu` has are described in [Mialu Standard Library](mialu-standard-library.md).
+
+A file of a library is imported by itself, and not with the other files of its folder. Every file of the standard library has the package name `mu`, so the definitions of all of them are `mu.` something, and no two may have the same name:
 
 ```mialu
 package program
@@ -273,10 +337,14 @@ main :: proc() Int ->
     file, error := mu.file_open("data.txt", mu.File_Open_Mode.READ, buffer[0:64])
     if error not= mu.File_Error.NONE ->
         return 1
-    return cast(Int)mu.file_close(file)
+    if mu.file_close(file) not= mu.File_Error.NONE ->
+        return 1
+    return 0
 ```
 
-The text in quotes is the vendor, a colon and the path under the vendor. The vendor is the library that the file is in: `mu` is the standard library of Mialu, and it is the only vendor for now. The path is the file below the directory of the library, without `.mu`, with names and slashes, so `mu:filesystem` is the file `filesystem.mu` and `mu:text/ascii` would be `text/ascii.mu`. A path that has anything else, such as a dot, is an error, and so is a vendor that is not known and a file that is not there. `import` is a [keyword](#reserved-words). The files that the vendor `mu` has are described in [Mialu Standard Library](mialu-standard-library.md). The other kind of import, `import foreign`, brings in procedures that are not written in Mialu, see [Foreign procedures](#foreign-procedures).
+A file of the library that uses what a target does not have, such as `filesystem`, which is for Windows and calls the system, does not build for the others. A file of a library imports files of libraries only, and not the packages of a program.
+
+The other kind of import, `import foreign`, brings in procedures that are not written in Mialu, see [Foreign procedures](#foreign-procedures).
 
 ## Primitive data types
 
@@ -2858,7 +2926,7 @@ print_hello :: proc() ->
     alert("Hello, world!")
 ```
 
-`import foreign js "functions"` is written in the first column, like a definition, below the [package definition](#packages). `foreign` and `import` are [keywords](#keywords). `js` is the foreign target, JavaScript, and the other is `libc`, the C library of the platform, which is imported with `import foreign libc` and needs no name, because there is one C library. `js` and `libc` are not keywords. The text in quotes is the name of the object that the procedures of `js` are properties of. It is a name and not a path, and Mialu does not check that it exists, because that is only known when the program runs. A program imports once for each target, above the first foreign block of that target, and a second `import foreign` of one target is an error, as is a block without the import of its target. A library of the system, which is the third kind, has a name that the program gives it, see [Foreign procedures in the libraries of the system](#foreign-procedures-in-the-libraries-of-the-system).
+`import foreign js "functions"` is written in the first column, like a definition, below the [package definition](#packages). `foreign` and `import` are [keywords](#keywords). `js` is the foreign target, JavaScript, and the other is `libc`, the C library of the platform, which is imported with `import foreign libc` and needs no name, because there is one C library. `js` and `libc` are not keywords. The text in quotes is the name of the object that the procedures of `js` are properties of. It is a name and not a path, and Mialu does not check that it exists, because that is only known when the program runs. Each file that has a block imports its target itself, once, above its first block of that target: a second `import foreign` of one target in a file is an error, and so is a block without the import of its target in the same file. Several files of a program can import the same target. A library of the system, which is the third kind, has a name that the program gives it, see [Foreign procedures in the libraries of the system](#foreign-procedures-in-the-libraries-of-the-system).
 
 A foreign block is `foreign js ->` or `foreign libc ->` in the first column, and below it, indented one level, the procedures, one on each line. A program can have any number of blocks. A foreign procedure is written like a procedure, but where its body would be it has `...`, which stands for the code that is somewhere else:
 
@@ -2888,7 +2956,7 @@ foreign kernel32 #(default_calling_convention("system")) ->
     CloseHandle :: proc(handle: Int) I32 -> ...
 ```
 
-The text in quotes is `system:`, the name of the library and `.lib`, as it is given to a linker, but nothing is linked statically: `User32.lib` is the import library of `User32.dll`, which says what the DLL exports and holds none of its code, and Mialu has no such file to read, since the name is only turned into the name of the DLL. The program carries the names of the DLL and of its procedures, and the loader of Windows finds them when the program starts, as for any program that uses the library. The program imports from the file that has the name and `.dll`, which is `Kernel32.dll` here, and calls the procedures by the name that they have in the library, as it does those of the C library. The name that the import gives, `kernel32`, is not a keyword, and only the blocks use it: a block must come below the import of its name, and a name is given once, so a second `import foreign kernel32` is an error. A program can import any number of libraries, and any number of blocks can name one.
+The text in quotes is `system:`, the name of the library and `.lib`, as it is given to a linker, but nothing is linked statically: `User32.lib` is the import library of `User32.dll`, which says what the DLL exports and holds none of its code, and Mialu has no such file to read, since the name is only turned into the name of the DLL. The program carries the names of the DLL and of its procedures, and the loader of Windows finds them when the program starts, as for any program that uses the library. The program imports from the file that has the name and `.dll`, which is `Kernel32.dll` here, and calls the procedures by the name that they have in the library, as it does those of the C library. The name that the import gives, `kernel32`, is not a keyword, and only the blocks use it: a block must come below the import of its name in the same file, and a name is given once in a file, so a second `import foreign kernel32` in a file is an error. A program can import any number of libraries, and any number of blocks can name one.
 
 The attribute `#(default_calling_convention("system"))` after the name of the block says how its procedures are called, `"system"` for the convention that the libraries of the system have, and `"c"` for the one of C. It may be left out. The targets have one convention, which is the one of Windows on x64, where they are the same, so it changes nothing in the code of the program: it says what the programmer means. Any other convention is an error.
 

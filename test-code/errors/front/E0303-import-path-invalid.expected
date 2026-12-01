@@ -1,11 +1,12 @@
-error[E0303]: the import 'nocolon' is not a path of a library file
+error[E0303]: the import '../nocolon' is not the path of a package
  --> test-code/errors/front/E0303-import-path-invalid.mu:3:9
   |
-1 | package errors
+1 | package E0303_import_path_invalid
 2 |
-3 | import "nocolon"
-  |         ^^^^^^^ expected a vendor, a colon and a path
+3 | import "../nocolon"
+  |         ^^^^^^^^^^ expected names and slashes
 4 |
 5 | main :: proc() Int ->
   |
-  = help: write the vendor, a colon and a path of names and slashes, such as "mu:filesystem"
+  = help: write the folder of a package, such as "world/terrain", or a file of the library with its
+          vendor, such as "mu:filesystem"

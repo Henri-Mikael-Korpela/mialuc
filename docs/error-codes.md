@@ -9,7 +9,7 @@ The text of the errors is all in [report.c](../src/report.c), where each code is
 | E0001 - E0099 | the command, the files and the system |
 | E0101 - E0199 | the tokens: comments, indentation, numbers, runes and strings |
 | E0201 - E0299 | the syntax |
-| E0301 - E0399 | the files that a program imports |
+| E0301 - E0399 | the packages that a program imports |
 | E0401 - E0449 | names, attributes, labels, the statements that jump and type parameters |
 | E0451 - E0499 | what is known when the program is compiled: constants and array lengths |
 | E0501 - E0599 | what both targets reject: types, calls, structs, matches and unions |
@@ -75,18 +75,24 @@ These are found when the tokens are put together into the syntax tree, see the [
 | E0202 | unexpected `token` | The token is not what the grammar takes there. The label says what it takes. When the line ends where the grammar wants more, as when a foreign procedure has no `->` and `...`, the token is `end of the line` and the error is at the end of that line, and at the end of the file it is `end of the file`. |
 | E0203 | 'return' has no value, but the procedure returns T | A `return` with nothing after it, in a procedure that has a return type. The label says which type was expected. |
 
-## E0301 - E0399: the files that a program imports
+## E0301 - E0399: the packages that a program imports
 
-These are found when the files that `import` names are read and put together, see [Imports](mialu-programming-language.md#imports). An error in an imported file, which does not tokenize or parse, is told by the code of that error, with the path and the lines of the file that has it.
+These are found when the files of the packages are read and put together, see [Imports](mialu-programming-language.md#imports). An error in an imported file, which does not tokenize or parse, is told by the code of that error, with the path and the lines of the file that has it.
 
 | Code | Title | When |
 |---|---|---|
-| E0301 | the import 'path' is a loop | The file imports itself, directly or through the files that it imports. |
+| E0301 | the import 'path' is a loop | The package imports itself, directly or through the packages that it imports. |
 | E0302 | cannot read the file of the import 'path' | The file is not in the directory `lib` next to the compiler or in `src/mialu-std` of the project that the compiler was built from, or it is larger than a source can be. |
-| E0303 | the import 'path' is not a path of a library file | The text of an import is not a vendor, a colon and a path of names and slashes, such as `"mu:filesystem"`. |
-| E0304 | the imports of 'path' are more than the program can put together | At most 256 files, 32 imports below each other, and 16777216 bytes of names. |
-| E0305 | 'name' has the name of a definition of the same file | A parameter, a variable or an iterator of an imported file has the name of a definition of that file, which it would hide. |
+| E0303 | the import 'path' is not the path of a package | The text of an import is not names and slashes, such as `"world/terrain"`, with a vendor and a colon before them for a file of a library, such as `"mu:filesystem"`. |
+| E0304 | the files of 'path' are more than the program can put together | At most 256 files besides the one given, 32 imports below each other, 16777216 bytes of names, and 4096 files in a folder. |
+| E0305 | 'name' has the name of a definition of the same package | A parameter, a variable or an iterator of an imported package has the name of a definition of that package, which it would hide. |
 | E0306 | the vendor of the import 'path' is not known | The text before the colon is not `mu`, which is the standard library of Mialu. |
+| E0307 | the package 'path' has no source files | The folder of the package, below the folder of the program or the one of `--root`, is not there or has no `.mu` files. |
+| E0308 | 'name' is not the package of the other files of its folder | The files of a folder that is imported have one package name. |
+| E0309 | two packages are called 'name' | The packages of a program, with the package of the program, have different names. |
+| E0310 | 'name' is the name of an imported package | A file that imports a package cannot have a parameter, a variable or an iterator with its name, and neither can its package have a definition with it. |
+| E0311 | a file of the library cannot import the package 'path' | A file of a library imports files of libraries only. |
+| E0312 | the file does not import the package 'name' | Each file imports the packages that it uses itself, also when another file of its package imports them. |
 
 ## E0401 - E0449: names, attributes, labels, the statements that jump and type parameters
 

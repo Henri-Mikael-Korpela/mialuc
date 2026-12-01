@@ -1,4 +1,4 @@
-package errors
+package E0613_x64_struct_field_missing
 
 Point :: struct ->
     x: Int

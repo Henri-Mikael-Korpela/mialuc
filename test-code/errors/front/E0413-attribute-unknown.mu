@@ -1,4 +1,4 @@
-package errors
+package E0413_attribute_unknown
 
 counter #(static)(shared) := 0
 

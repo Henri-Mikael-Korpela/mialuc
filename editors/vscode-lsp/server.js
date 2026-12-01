@@ -22,13 +22,16 @@
 // and the types: `mialuc dump-struct-sizes <file>` prints a line for each struct and `mialuc
 // dump-types <file>` a line for each name, see docs/mialu-cli.md. The text of an open document is
 // written to a temporary file first, so the answers follow what is typed and not only what was
-// saved.
+// saved. The compiler is told where the document is with `--source-path`, so that it finds the
+// other files of its package and the packages that it imports, which it reads as they are saved.
 //
 // Plain JavaScript that uses only Node.js, so there is nothing to build and nothing to install with
 // a package manager, like the other extensions in editors/.
 //
 // The path of the compiler is `initializationOptions.compilerPath`, otherwise the environment
-// variable `MIALUC`, otherwise `mialuc` on the PATH.
+// variable `MIALUC`, otherwise `mialuc` on the PATH. `initializationOptions.rootDirectory` is the
+// folder that the imports of packages are relative to, which is given to the compiler with
+// `--root`; without it, they are relative to the folder of each document.
 
 "use strict";
 
@@ -36,6 +39,7 @@ const childProcess = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const url = require("url");
 
 // The error codes of JSON-RPC and of the protocol that this server answers with.
 const ERROR_METHOD_NOT_FOUND = -32601;
@@ -52,6 +56,7 @@ const documents = new Map();
 
 const state = {
     compilerPath: process.env.MIALUC || "mialuc",
+    rootDirectory: "",
     isInitialized: false,
     isShutdown: false,
 };
@@ -242,10 +247,39 @@ function symbolsFromOutput(output, text) {
 }
 
 /**
- * Runs the compiler with `command` on `text`. Resolves to what the compiler printed, or to null
- * when the compiler does not accept the text, such as while it is being typed, or cannot be run.
+ * Returns the path of the file that the document `uri` is, or null when it is not a file, such as
+ * a document that was never saved.
  */
-function compilerRun(command, text) {
+function documentPath(uri) {
+    try {
+        return url.fileURLToPath(uri);
+    } catch (error) {
+        return null;
+    }
+}
+
+/**
+ * Returns the arguments of the compiler that run `command` on `file`, which has the text of the
+ * document `uri`.
+ */
+function compilerArguments(command, file, uri) {
+    const options = [];
+    if (state.rootDirectory !== "") {
+        options.push("--root", state.rootDirectory);
+    }
+    const sourcePath = documentPath(uri);
+    if (sourcePath !== null) {
+        options.push("--source-path", sourcePath);
+    }
+    return [command, ...options, file];
+}
+
+/**
+ * Runs the compiler with `command` on `text`, the text of the document `uri`. Resolves to what the
+ * compiler printed, or to null when the compiler does not accept the text, such as while it is
+ * being typed, or cannot be run.
+ */
+function compilerRun(command, text, uri) {
     return new Promise((resolve) => {
         let directory;
         try {
@@ -256,7 +290,7 @@ function compilerRun(command, text) {
             return;
         }
         const file = path.join(directory, "document.mu");
-        childProcess.execFile(state.compilerPath, [command, file],
+        childProcess.execFile(state.compilerPath, compilerArguments(command, file, uri),
             { timeout: 10000, windowsHide: true }, (error, stdout) => {
                 fs.rmSync(directory, { recursive: true, force: true });
                 resolve(error ? null : stdout);
@@ -349,10 +383,11 @@ function diagnosticsFromErrors(errors, file, text) {
 }
 
 /**
- * Checks `text` with the compiler. Resolves to the diagnostics, an empty list when the text is
- * accepted, or to null when the compiler cannot be run or does not answer in time.
+ * Checks `text`, the text of the document `uri`, with the compiler. Resolves to the diagnostics, an
+ * empty list when the text is accepted, or to null when the compiler cannot be run or does not
+ * answer in time. An error of another file of the program is not one of the document.
  */
-function diagnosticsCompute(text) {
+function diagnosticsCompute(text, uri) {
     return new Promise((resolve) => {
         let directory;
         let file;
@@ -364,13 +399,14 @@ function diagnosticsCompute(text) {
             resolve(null);
             return;
         }
-        childProcess.execFile(state.compilerPath, ["dump-types", file],
+        childProcess.execFile(state.compilerPath, compilerArguments("dump-types", file, uri),
             { timeout: 10000, windowsHide: true }, (error, stdout, stderr) => {
                 fs.rmSync(directory, { recursive: true, force: true });
                 if (!error) {
                     resolve([]);
                 } else if (error.code === 1) {
-                    resolve(diagnosticsFromErrors(stderr, file, text));
+                    // The compiler names the document by the path that it was given.
+                    resolve(diagnosticsFromErrors(stderr, documentPath(uri) ?? file, text));
                 } else {
                     resolve(null);
                 }
@@ -391,7 +427,7 @@ async function diagnosticsPublish(uri) {
         return;
     }
     const text = document.text;
-    const diagnostics = await diagnosticsCompute(text);
+    const diagnostics = await diagnosticsCompute(text, uri);
     if (diagnostics !== null && documents.get(uri) === document && document.text === text) {
         send({ method: "textDocument/publishDiagnostics", params: { uri, diagnostics } });
     }
@@ -410,11 +446,11 @@ function diagnosticsSchedule(uri, delay = DIAGNOSTICS_DELAY_MS) {
 }
 
 /**
- * Asks the compiler for the sizes of the structs of `text`. Resolves to the lenses, or to null
- * when the compiler does not accept the text.
+ * Asks the compiler for the sizes of the structs of `text`, the text of the document `uri`.
+ * Resolves to the lenses, or to null when the compiler does not accept the text.
  */
-async function lensesCompute(text) {
-    const output = await compilerRun("dump-struct-sizes", text);
+async function lensesCompute(text, uri) {
+    const output = await compilerRun("dump-struct-sizes", text, uri);
     return output === null ? null : lensesFromOutput(output);
 }
 
@@ -429,11 +465,11 @@ function codeBlock(code) {
 }
 
 /**
- * Asks the compiler for the types of the names of `text`. Resolves to the names, or to null when
- * the compiler does not accept the text.
+ * Asks the compiler for the types of the names of `text`, the text of the document `uri`.
+ * Resolves to the names, or to null when the compiler does not accept the text.
  */
-async function namesCompute(text) {
-    const output = await compilerRun("dump-types", text);
+async function namesCompute(text, uri) {
+    const output = await compilerRun("dump-types", text, uri);
     return output === null ? null : namesFromOutput(output);
 }
 
@@ -449,7 +485,7 @@ async function hover(uri, position) {
         return null;
     }
     const text = document.text;
-    const names = await namesCompute(text);
+    const names = await namesCompute(text, uri);
     if (names !== null && document.text === text) {
         document.names = names;
     }
@@ -562,7 +598,7 @@ async function inlayHints(uri, range) {
         return [];
     }
     const text = document.text;
-    const names = await namesCompute(text);
+    const names = await namesCompute(text, uri);
     if (names !== null && document.text === text) {
         document.names = names;
     }
@@ -632,7 +668,7 @@ async function codeLens(uri) {
         return [];
     }
     const text = document.text;
-    const lenses = await lensesCompute(text);
+    const lenses = await lensesCompute(text, uri);
     // The text can have changed while the compiler ran. Its lenses are then for the old text, and
     // the editor asks again after a change.
     if (lenses !== null && document.text === text) {
@@ -651,7 +687,7 @@ async function documentSymbol(uri) {
         return [];
     }
     const text = document.text;
-    const output = await compilerRun("dump-outline", text);
+    const output = await compilerRun("dump-outline", text, uri);
     if (output !== null && document.text === text) {
         document.symbols = symbolsFromOutput(output, text);
     }
@@ -680,10 +716,18 @@ async function handle(message) {
         if (typeof compilerPath === "string" && compilerPath !== "") {
             state.compilerPath = compilerPath;
         }
+        const rootDirectory = params?.initializationOptions?.rootDirectory;
+        if (typeof rootDirectory === "string") {
+            state.rootDirectory = rootDirectory;
+        }
         state.isInitialized = true;
         reply(id, {
             capabilities: {
-                textDocumentSync: { openClose: true, change: TEXT_DOCUMENT_SYNC_FULL },
+                textDocumentSync: {
+                    openClose: true,
+                    change: TEXT_DOCUMENT_SYNC_FULL,
+                    save: true,
+                },
                 codeLensProvider: { resolveProvider: false },
                 hoverProvider: true,
                 inlayHintProvider: true,
@@ -717,6 +761,12 @@ async function handle(message) {
         documentSet(params.textDocument.uri, changes[changes.length - 1].text);
         break;
     }
+    case "textDocument/didSave":
+        // The other documents may use what was saved, which the compiler reads from the file.
+        for (const uri of documents.keys()) {
+            diagnosticsSchedule(uri);
+        }
+        break;
     case "textDocument/didClose": {
         const uri = params.textDocument.uri;
         clearTimeout(documents.get(uri)?.timer);

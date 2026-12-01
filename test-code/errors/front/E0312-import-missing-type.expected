@@ -1,0 +1,12 @@
+error[E0312]: the file does not import the package 'metres'
+ --> test-code/errors/front/E0312-import-missing-type.mu:8:13
+  |
+6 |
+7 | main :: proc() Int ->
+8 |     point : metres.Point
+  |             ^^^^^^ not imported by this file
+9 |     return 0
+  |
+  = note: each file imports the packages that it uses itself, also when another file of its package
+          imports them
+  = help: add the import of the package at the top of this file

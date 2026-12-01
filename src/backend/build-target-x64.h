@@ -500,11 +500,13 @@ typedef enum {
 /**
  * A place in the code that the debug information needs to know about, which the build notes while
  * it writes the code. `code_offset` is counted from the start of the code, and `source_offset` is
- * the offset in the source of what starts there, which is zero for `X64_DEBUG_ROW_KIND_LEAVE`.
+ * the offset in the source of what starts there, which is zero for `X64_DEBUG_ROW_KIND_LEAVE`, and
+ * `file` the file of that source, see `X64_Debug.files`.
  */
 typedef struct {
     uint32_t code_offset;
     uint32_t source_offset;
+    uint32_t file;
     X64_Debug_Row_Kind kind;
 } X64_Debug_Row;
 
@@ -522,14 +524,24 @@ enum {
 };
 
 /**
- * What a build with debug information needs. `source` is the text that the syntax tree was parsed
- * from, which the lines are counted in, and `source_path` is the absolute path of its file, which a
- * debugger opens and compares with the files that breakpoints are set in. `row_buffer` holds
- * `X64_Debug_Row` elements, at least `X64_DEBUG_ROWS_PER_NODE` for each node of the tree.
+ * A source file of a program that is built with debug information: `source` is its text, which the
+ * lines are counted in, and `path` its absolute path, which a debugger opens and compares with the
+ * files that breakpoints are set in.
  */
 typedef struct {
+    Str path;
     Str source;
-    Str source_path;
+} X64_Debug_File;
+
+/**
+ * What a build with debug information needs. `files` are the files of the program, `file_count` of
+ * them, at the numbers that the nodes have, see `Ast_Node.file`: the first one is the file that
+ * was compiled. `row_buffer` holds `X64_Debug_Row` elements, at least `X64_DEBUG_ROWS_PER_NODE`
+ * for each node of the tree.
+ */
+typedef struct {
+    X64_Debug_File const *files;
+    size_t file_count;
     Array_Slice row_buffer;
 } X64_Debug;
 

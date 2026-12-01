@@ -1,4 +1,4 @@
-package errors
+package E0464_int_to_str_not_constant
 
 main :: proc() Int ->
     n := 3

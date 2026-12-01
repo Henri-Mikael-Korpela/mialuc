@@ -399,6 +399,20 @@ Str ast_foreign_import_name(Ast_Node const *import) {
                     import->payload.foreign_import.name_length);
 }
 
+// The name of the struct that the parser adds for `type_info_of`, which is told from a name of a
+// source by where its bytes are.
+static char const AST_REFLECTION_TYPE_NAME[] = "Enum_Member_Type_Info";
+
+Str ast_reflection_type_name(void) {
+    return str_make(AST_REFLECTION_TYPE_NAME, sizeof(AST_REFLECTION_TYPE_NAME) - 1);
+}
+
+bool ast_definition_is_reflection_type(Ast_Node const *definition) {
+    assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION);
+
+    return definition->payload.constant_definition.name.bytes == AST_REFLECTION_TYPE_NAME;
+}
+
 Str ast_definition_name(Ast_Node const *definition) {
     assert(definition != NULL);
     assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION ||

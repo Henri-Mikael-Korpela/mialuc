@@ -17,6 +17,11 @@
 #include <mialu/process.h>
 #include <mialu/str.h>
 
+static int  process_name_compare (void const *left, void const *right);
+static bool process_name_add     (Process_Directory_Result *result, Str name, Str suffix,
+                                  Array_Slice name_buffer, size_t *names_length,
+                                  Array_Slice entry_buffer);
+
 #ifdef _WIN32
 
 #include <windows.h>
@@ -210,6 +215,63 @@ Process_Result process_run_executable(Array_Slice program, char const *const *ar
     return result;
 }
 
+Process_Directory_Result process_directory_files(char const *folder, Str suffix,
+                                                 Array_Slice name_buffer,
+                                                 Array_Slice entry_buffer) {
+    assert(folder != NULL);
+    assert(name_buffer.elements != NULL);
+    assert(entry_buffer.elements != NULL);
+
+    Process_Directory_Result result = {.count = 0,
+                                       .status = PROCESS_DIRECTORY_STATUS_UNREADABLE};
+    char pattern[PROCESS_PATH_SIZE_BYTES] = {0};
+    int length = snprintf(pattern, sizeof(pattern), "%s*", folder);
+    if (length < 0 || (size_t)length >= sizeof(pattern)) {
+        return result;
+    }
+    WIN32_FIND_DATAA found;
+    HANDLE search = FindFirstFileA(pattern, &found);
+    if (search == INVALID_HANDLE_VALUE) {
+        return result;
+    }
+    result.status = PROCESS_DIRECTORY_STATUS_OK;
+    size_t names_length = 0;
+    // Each file is listed once, and the list ends when a buffer of the names is full.
+    do {
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            continue;
+        }
+        Str name = str_make(found.cFileName, strlen(found.cFileName));
+        if (not process_name_add(&result, name, suffix, name_buffer, &names_length,
+                                 entry_buffer)) {
+            break;
+        }
+    } while (FindNextFileA(search, &found));
+    (void)FindClose(search);
+    qsort(entry_buffer.elements, result.count, sizeof(Str), process_name_compare);
+    return result;
+}
+
+bool process_file_names_equal(Str first, Str second) {
+    if (first.length != second.length) {
+        return false;
+    }
+    for (size_t i = 0; i < first.length; i += 1) {
+        char a = first.bytes[i];
+        char b = second.bytes[i];
+        if (a >= 'A' && a <= 'Z') {
+            a = (char)(a - 'A' + 'a');
+        }
+        if (b >= 'A' && b <= 'Z') {
+            b = (char)(b - 'A' + 'a');
+        }
+        if (a != b) {
+            return false;
+        }
+    }
+    return true;
+}
+
 Str process_path_absolute(char const *path, Array_Slice buffer) {
     assert(path != NULL);
     assert(buffer.elements != NULL);
@@ -272,7 +334,56 @@ Str process_executable_directory(Array_Slice buffer) {
 
 #else
 
+#include <dirent.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+enum {
+    /**
+     * The longest path of a file that is listed, with the zero after it.
+     */
+    PROCESS_PATH_SIZE_BYTES = 4096,
+};
+
+Process_Directory_Result process_directory_files(char const *folder, Str suffix,
+                                                 Array_Slice name_buffer,
+                                                 Array_Slice entry_buffer) {
+    assert(folder != NULL);
+    assert(name_buffer.elements != NULL);
+    assert(entry_buffer.elements != NULL);
+
+    Process_Directory_Result result = {.count = 0,
+                                       .status = PROCESS_DIRECTORY_STATUS_UNREADABLE};
+    DIR *directory = opendir(folder[0] == '\0' ? "." : folder);
+    if (directory == NULL) {
+        return result;
+    }
+    result.status = PROCESS_DIRECTORY_STATUS_OK;
+    size_t names_length = 0;
+    // Each file is listed once, and the list ends when a buffer of the names is full.
+    for (struct dirent *found = readdir(directory); found != NULL;
+         found = readdir(directory)) {
+        char path[PROCESS_PATH_SIZE_BYTES] = {0};
+        int length = snprintf(path, sizeof(path), "%s%s", folder, found->d_name);
+        struct stat status;
+        if (length < 0 || (size_t)length >= sizeof(path) || stat(path, &status) != 0 ||
+            S_ISDIR(status.st_mode)) {
+            continue;
+        }
+        Str name = str_make(found->d_name, strlen(found->d_name));
+        if (not process_name_add(&result, name, suffix, name_buffer, &names_length,
+                                 entry_buffer)) {
+            break;
+        }
+    }
+    (void)closedir(directory);
+    qsort(entry_buffer.elements, result.count, sizeof(Str), process_name_compare);
+    return result;
+}
+
+bool process_file_names_equal(Str first, Str second) {
+    return str_equals(first, second);
+}
 
 bool process_standard_error_has_color(void) {
     char const *no_color = getenv("NO_COLOR");
@@ -311,3 +422,43 @@ Str process_path_absolute(char const *path, Array_Slice buffer) {
 }
 
 #endif
+
+/**
+ * Adds `name` to the files that `result` lists, when it ends with `suffix` and does not start with
+ * a dot: its bytes go to `name_buffer` after the `*names_length` that are used, and a view of them
+ * to `entry_buffer`. Returns false after it set the status when there is no room.
+ */
+static bool process_name_add(Process_Directory_Result *result, Str name, Str suffix,
+                             Array_Slice name_buffer, size_t *names_length,
+                             Array_Slice entry_buffer) {
+    if (name.length <= suffix.length || name.bytes[0] == '.' ||
+        not process_file_names_equal(
+            str_make(name.bytes + name.length - suffix.length, suffix.length), suffix)) {
+        return true;
+    }
+    if (result->count == entry_buffer.length ||
+        name.length > name_buffer.length - *names_length) {
+        result->status = PROCESS_DIRECTORY_STATUS_TOO_MANY;
+        return false;
+    }
+    char *place = (char *)name_buffer.elements + *names_length;
+    memcpy(place, name.bytes, name.length);
+    *names_length += name.length;
+    ((Str *)entry_buffer.elements)[result->count] = str_make(place, name.length);
+    result->count += 1;
+    return true;
+}
+
+/**
+ * Compares two `Str` for `qsort`, by their bytes.
+ */
+static int process_name_compare(void const *left, void const *right) {
+    Str const *first = left;
+    Str const *second = right;
+    size_t length = first->length < second->length ? first->length : second->length;
+    int order = memcmp(first->bytes, second->bytes, length);
+    if (order != 0) {
+        return order;
+    }
+    return (first->length > second->length) - (first->length < second->length);
+}

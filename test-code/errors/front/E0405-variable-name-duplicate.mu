@@ -1,4 +1,4 @@
-package errors
+package E0405_variable_name_duplicate
 
 main :: proc() Int ->
     x := 1

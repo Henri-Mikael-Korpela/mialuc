@@ -72,9 +72,8 @@ CODES_WITHOUT_PROGRAM = {
     "E0904": "is a bug of the compiler: the formatter cannot read the executable that the compiler wrote",
     "E0905": "is a bug of the compiler: the formatter does not know what the compiler wrote",
     "E0906": "needs a program whose assembly is larger than 256 MiB, which is too large to keep as a program",
-    "E0301": "needs a file of the standard library that imports itself, and a program cannot add one",
-    "E0304": "needs more imports than the standard library has files",
-    "E0305": "is about a file of the standard library, and a program cannot add one",
+    "E0304": "needs more than 256 files, which are too many to keep as a program",
+    "E0311": "is about a file of the standard library, and a program cannot add one",
     "E0201": "needs a program of 1048576 syntax tree nodes, which is too large to keep as a program",
 }
 

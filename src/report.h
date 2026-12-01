@@ -30,7 +30,7 @@
  * E0001 - E0099   the command, the files and the system
  * E0101 - E0199   the tokens: comments, indentation, numbers, runes and strings
  * E0201 - E0299   the syntax
- * E0301 - E0399   the files that a program imports
+ * E0301 - E0399   the packages that a program imports
  * E0401 - E0449   names, attributes, labels and the statements that jump
  * E0451 - E0499   what is known when the program is compiled: constants and array lengths
  * E0501 - E0599   what both targets reject: types, calls, structs, matches and unions
@@ -92,6 +92,12 @@ typedef enum {
     ERROR_CODE_IMPORT_LIMIT = 304,
     ERROR_CODE_IMPORT_SHADOWS = 305,
     ERROR_CODE_IMPORT_VENDOR_UNKNOWN = 306,
+    ERROR_CODE_IMPORT_FOLDER_EMPTY = 307,
+    ERROR_CODE_IMPORT_NAMES_DIFFER = 308,
+    ERROR_CODE_IMPORT_NAME_TAKEN = 309,
+    ERROR_CODE_IMPORT_SHADOWS_PACKAGE = 310,
+    ERROR_CODE_IMPORT_LIBRARY_LOCAL = 311,
+    ERROR_CODE_IMPORT_MISSING = 312,
 
     ERROR_CODE_DEFINITION_NAME_DUPLICATE = 401,
     ERROR_CODE_IDENTIFIER_UNKNOWN = 402,

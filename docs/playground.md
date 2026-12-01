@@ -11,6 +11,8 @@ See [Getting Started](getting-started.md) for the prerequisites of each platform
 
 The panel below the console has three tabs: the parsed code (what `mialuc dump-ast` shows), the x64 assembly (what `mialuc dump-asm --target x64-win32` shows) and the WebAssembly text. The `x64-win32` target builds a program that starts with `main :: proc() Int ->` and imports from the C library instead of JavaScript, so most programs of the playground, which have no `main` and call JavaScript, have no assembly. Add a `main` to one to see it. The tab then says so, and shows what the compiler said.
 
+A program of the playground is one file, so it can [import](mialu-programming-language.md#imports) files of the standard library, and no packages of its own. A program of several packages, such as `test-code/wasm/packages`, is built with the compiler.
+
 ## Launching the playground on Windows
 
 On Windows use `mialuc` and `mialudoc`, and not Docker Compose: there is no container to build and no virtual machine to start, so it is faster, it uses the compiler that you built, and so it shows a change to the compiler as soon as it is built.

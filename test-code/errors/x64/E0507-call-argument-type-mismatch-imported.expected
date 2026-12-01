@@ -1,0 +1,7 @@
+error[E0507]: an argument of the call of 'errors_imported.add' is not of the type of its parameter
+ --> test-code/errors/x64/packages/errors-imported/wrong.mu:5:12
+  |
+3 | /// The error is in this file, whose definitions are given the name of their package.
+4 | wrong :: proc() Int ->
+5 |     return add(1, true)
+  |            ^^^

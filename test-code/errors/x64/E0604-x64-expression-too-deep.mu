@@ -1,4 +1,4 @@
-package errors
+package E0604_x64_expression_too_deep
 
 add :: proc(a: Int, b: Int) Int ->
     return a + b

@@ -1,4 +1,4 @@
-package errors
+package E0416_global_value_not_constant
 
 base :: proc() Int ->
     return 1

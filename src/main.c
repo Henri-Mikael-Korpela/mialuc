@@ -45,10 +45,10 @@ enum {
      */
     MAIN_DOC_BYTES_MAX = 4000,
     /**
-     * Bounds the absolute path of the source file that a debug build writes into the program.
-     * It is the longest path that Windows has, so any path that the system resolves fits.
+     * Bounds the absolute paths of the source files that a debug build writes into the program,
+     * together. It is enough for each of the files to have a long path.
      */
-    SOURCE_PATH_SIZE_BYTES_MAX = 32 * 1024,
+    SOURCE_PATH_SIZE_BYTES_MAX = 1024 * 1024,
 };
 
 // Alphabetical, because nothing depends on the order. `COMMAND_MODE_INVALID` is the result of a
@@ -88,7 +88,13 @@ typedef struct {
     Reporter reporter;
     char const *const *arguments;
     size_t argument_count;
+    // The file that is read, and the path that it stands for, which is where the other files of its
+    // package are, and what errors and the debug information name. They are the same unless
+    // `--source-path` gives another one.
     char const *source_path;
+    char const *effective_path;
+    // The folder that the imports of packages are relative to, or NULL for the folder of the file.
+    char const *root;
     char const *output_path;
     Command_Mode mode;
     Command_Target target;
@@ -149,6 +155,7 @@ static Array_Slice  main_buffer_make                       (size_t length,
                                                             size_t element_size_bytes);
 static bool         main_buffer_is_missing                 (Array_Slice buffer);
 static Command      main_command_parse                     (Array_Slice args);
+static Command      main_command_parse_with_options        (Array_Slice args);
 static Command_Target main_command_target_parse            (char const *name);
 static char const  *main_constant_type_text                (Constant_Type type, bool is_constant);
 static bool         main_definition_type_write             (Ast_Node const *nodes,
@@ -273,7 +280,7 @@ int main(int argc, char *argv[]) {
         printf("mialuc %s\n", MIALU_VERSION_STRING);
         return 0;
     }
-    Command command = main_command_parse(args);
+    Command command = main_command_parse_with_options(args);
     command.reporter.is_color = process_standard_error_has_color();
     if (command.mode == COMMAND_MODE_INVALID) {
         fprintf(stderr,
@@ -286,7 +293,12 @@ int main(int argc, char *argv[]) {
                 "       %s build --target wasm -o <output file> <source file>\n"
                 "       %s build --target wat -o <output file> <source file>\n"
                 "       %s build --target x64-win32 [--debug] -o <output file> <source file>\n"
-                "       %s --version\n",
+                "       %s --version\n"
+                "Options, right after the command:\n"
+                "       --root <folder>         the folder that the imports of packages are "
+                "relative to\n"
+                "       --source-path <path>    read the source file, but take it to be at this "
+                "path\n",
                 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
                 argv[0], argv[0]);
         return 2;
@@ -477,6 +489,42 @@ static Array_Slice main_buffer_make(size_t length, size_t element_size_bytes) {
  */
 static bool main_buffer_is_missing(Array_Slice buffer) {
     return buffer.length > 0 && buffer.elements == NULL;
+}
+
+/**
+ * Takes the options that come right after the command, `--root <folder>` and
+ * `--source-path <path>`, out of the command line, and understands the rest as
+ * `main_command_parse` does. The arguments of `args` are moved, so that the rest are together.
+ */
+static Command main_command_parse_with_options(Array_Slice args) {
+    char const **argv = args.elements;
+    char const *root = NULL;
+    char const *source_path = NULL;
+    size_t skipped = 0;
+    // Each option takes two arguments, so there are fewer options than arguments.
+    for (size_t i = 0; i < args.length && 3 + skipped < args.length; i += 1) {
+        char const *option = argv[2 + skipped];
+        if (strcmp(option, "--root") == 0 && root == NULL) {
+            root = argv[3 + skipped];
+        } else if (strcmp(option, "--source-path") == 0 && source_path == NULL) {
+            source_path = argv[3 + skipped];
+        } else {
+            break;
+        }
+        skipped += 2;
+    }
+    if (skipped > 0) {
+        argv[skipped + 1] = argv[1];
+        argv[skipped] = argv[0];
+    }
+    Command command = main_command_parse(
+        array_slice_make(argv + skipped, args.length - skipped));
+    command.root = root;
+    command.effective_path = command.source_path;
+    if (source_path != NULL) {
+        command.effective_path = source_path;
+    }
+    return command;
 }
 
 /**
@@ -695,8 +743,9 @@ static int32_t main_run_command(Command command, Buffers const *buffers) {
 static int32_t main_run_command_front(Command command, Buffers const *buffers,
                                       Packages *packages) {
 
-    char const *path = command.source_path;
-    Str source = main_run_command_read_file(path, buffers->source);
+    // What is read is the source file, and errors are about the path that it stands for.
+    char const *path = command.effective_path;
+    Str source = main_run_command_read_file(command.source_path, buffers->source);
 
     // An unreadable source is `bytes == NULL`. An empty file gives a non-NULL `Str` of length
     // zero.
@@ -723,9 +772,19 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
     // The comments are tokens for the sake of tools, but the parser does not look at them.
     Array_Slice code_tokens = tokens_without_comments(result.tokens, buffers->code_tokens);
 
-    // The files that the program imports come first, in the same nodes, and the program after them.
-    Package_Result imported = packages_load(packages, &code_tokens, buffers->nodes,
-                                            SOURCE_SIZE_BYTES_MAX, TOKEN_COUNT_MAX);
+    // The files that the program imports come first, in the same nodes, and the package of the
+    // program after them.
+    Package_Load load = {
+        .path = path,
+        .root = command.root,
+        .source = source,
+        .code_tokens = &code_tokens,
+        .nodes = buffers->nodes,
+        .table = buffers->names,
+        .source_size_bytes_max = SOURCE_SIZE_BYTES_MAX,
+        .token_count_max = TOKEN_COUNT_MAX,
+    };
+    Package_Result imported = packages_load(packages, &load);
     if (imported.status != PACKAGE_STATUS_OK) {
         report_package_error(&command.reporter, path, source, imported);
         return 1;
@@ -741,6 +800,11 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
     if (is_inspection) {
         printf("\n");
         ast_print(parse_result.nodes, parse_result.root);
+    }
+    Package_Result program = packages_parse_program(packages, &load, &parse_result);
+    if (program.status != PACKAGE_STATUS_OK) {
+        report_package_error(&command.reporter, path, source, program);
+        return 1;
     }
     packages_merge(packages, parse_result.nodes.elements, parse_result.root);
 
@@ -856,8 +920,8 @@ static void main_run_command_print_outline(Str source, Parse_Result parse_result
         Ast_Node const *node = &nodes[definition];
         Ast_Node_Index current = definition;
         definition = node->next_sibling;
-        // The definitions of the imported files are not in this source.
-        if (current < first_node) {
+        // The definitions of the other files are not in this source.
+        if (current < first_node || node->file != 0) {
             continue;
         }
 
@@ -919,7 +983,8 @@ static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_r
         definition = node->next_sibling;
         // A polymorphic struct has the size of the types that a use gives it, which it does not
         // have itself.
-        if (current < first_node || node->node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
+        if (current < first_node || node->file != 0 ||
+            node->node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
             nodes[node->first_child].node_type != AST_NODE_TYPE_STRUCT_TYPE ||
             ast_definition_is_polymorphic(nodes, current)) {
             continue;
@@ -2207,9 +2272,10 @@ static void main_run_command_print_types(Str source, Parse_Result parse_result,
         }
     }
 
-    // The nodes of the imported files are before the ones of the program.
-    for (Ast_Node_Index index = (Ast_Node_Index)first_node; index < parse_result.nodes.length;
-         index += 1) {
+    // The nodes of the imported files are before the ones of the program, whose file that is
+    // compiled is first.
+    for (Ast_Node_Index index = (Ast_Node_Index)first_node;
+         index < parse_result.nodes.length && nodes[index].file == 0; index += 1) {
         Ast_Node const *node = &nodes[index];
         if (node->node_type == AST_NODE_TYPE_CALL) {
             main_rune_arguments_print(source, nodes, bindings, constants, parse_result.nodes.length,
@@ -2423,13 +2489,12 @@ static void main_run_command_print_types(Str source, Parse_Result parse_result,
         if (doc_node != AST_NODE_INDEX_NONE) {
             // The nodes of an imported file have their offsets in the source of that file.
             Str doc_source = source;
-            if (doc_node < first_node && main_packages != NULL) {
-                (void)packages_node_source(main_packages, doc_node, &doc_source);
+            if (nodes[doc_node].file != 0) {
+                assert(main_packages != NULL);
+                doc_source = packages_file(main_packages, nodes[doc_node].file)->source;
             }
-            if (doc_node >= first_node || doc_source.bytes != source.bytes) {
-                doc = main_doc_comment_write(doc_source, nodes[doc_node].source_offset, doc_text,
-                                             sizeof(doc_text));
-            }
+            doc = main_doc_comment_write(doc_source, nodes[doc_node].source_offset, doc_text,
+                                         sizeof(doc_text));
         }
         // A call of a polymorphic procedure has the signature of its specialization as its
         // type, and the signature of the procedure as it is written, with its type parameters.
@@ -2512,20 +2577,41 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
     assert(parse_result.status == PARSE_STATUS_OK);
     assert(semantic_result.status == SEMANTIC_STATUS_OK);
 
-    char const *path = command.source_path;
+    char const *path = command.effective_path;
 
-    // The debug information names the source file by its absolute path, which is how a debugger
-    // finds it whatever directory it runs in.
+    // The debug information names the source files by their absolute paths, which is how a
+    // debugger finds them whatever directory it runs in.
+    X64_Debug_File files[PACKAGE_FILE_COUNT_MAX + 1];
     X64_Debug debug = {
-        .source = source,
-        .source_path = STR_EMPTY,
+        .files = files,
+        .file_count = 0,
         .row_buffer = buffers->debug_rows,
     };
     if (command.is_debug) {
-        debug.source_path = process_path_absolute(path, buffers->source_path);
-        if (debug.source_path.bytes == NULL) {
-            report_general(&command.reporter, ERROR_CODE_PATH_ABSOLUTE_UNKNOWN, path, 0);
-            return 1;
+        assert(main_packages != NULL);
+        // The paths are one after the other in the buffer of the paths.
+        size_t used = 0;
+        for (size_t i = 0; i <= main_packages->file_count; i += 1) {
+            char const *file_path = path;
+            Str file_source = source;
+            if (i > 0) {
+                file_path = packages_file(main_packages, i)->path;
+                file_source = packages_file(main_packages, i)->source;
+            }
+            Str absolute = process_path_absolute(
+                file_path, array_slice_make((char *)buffers->source_path.elements + used,
+                                            buffers->source_path.length - used));
+            if (absolute.bytes == NULL) {
+                report_general(&command.reporter, ERROR_CODE_PATH_ABSOLUTE_UNKNOWN, file_path, 0);
+                return 1;
+            }
+            // On a system that cannot make a path absolute, the path itself is what is named, and
+            // it is not in the buffer.
+            if (absolute.bytes == (char *)buffers->source_path.elements + used) {
+                used += absolute.length + 1;
+            }
+            files[i] = (X64_Debug_File){.path = absolute, .source = file_source};
+            debug.file_count += 1;
         }
     }
     X64_Debug const *build_debug = NULL;

@@ -1,7 +1,7 @@
 error[E0452]: the constant expression at 'X' divides by zero
  --> test-code/errors/front/E0452-constant-division-by-zero.mu:3:1
   |
-1 | package errors
+1 | package E0452_constant_division_by_zero
 2 |
 3 | X :: 1 / 0
   | ^

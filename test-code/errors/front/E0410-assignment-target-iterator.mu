@@ -1,4 +1,4 @@
-package errors
+package E0410_assignment_target_iterator
 
 main :: proc() Int ->
     for i in 0..<3 ->

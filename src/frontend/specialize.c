@@ -202,7 +202,7 @@ static bool             specialize_type_match          (Specializer *specializer
                                                         bool is_untyped, Ast_Node_Index call,
                                                         bool *is_matched);
 static bool             specialize_type_nodes_emit     (Specializer *specializer, Str text,
-                                                        uint32_t source_offset,
+                                                        Ast_Node const *place,
                                                         Ast_Node_Index *root);
 static bool             specialize_type_node_text      (Ast_Node const *nodes, Ast_Node_Index type,
                                                         Specialize_Type_Text *text);
@@ -1314,7 +1314,7 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             if (parameter < substitution->count) {
                 Ast_Node_Index root = AST_NODE_INDEX_NONE;
                 if (not specialize_type_nodes_emit(specializer, substitution->arguments[parameter],
-                                                   source->source_offset, &root)) {
+                                                   source, &root)) {
                     return false;
                 }
                 specializer->positions[node] = root;
@@ -1456,10 +1456,10 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
  * of the next tree, as the parser makes the nodes of a type: a pointer type for each caret and an
  * array type for each pair of brackets, each with the rest as its child, and a type name at the
  * end, whose name is the rest of the text, with its type arguments, which it has no nodes for. Each
- * node has `source_offset`, the place of the type parameter that the type replaces. Sets `*root` to
- * the first node. Returns false after it recorded an error.
+ * node has the file and the source offset of `place`, the type parameter that the type replaces.
+ * Sets `*root` to the first node. Returns false after it recorded an error.
  */
-static bool specialize_type_nodes_emit(Specializer *specializer, Str text, uint32_t source_offset,
+static bool specialize_type_nodes_emit(Specializer *specializer, Str text, Ast_Node const *place,
                                        Ast_Node_Index *root) {
     Specialize_Type_Tokens const tokens = specialize_type_tokenize(text);
     assert(tokens.is_valid);
@@ -1481,9 +1481,10 @@ static bool specialize_type_nodes_emit(Specializer *specializer, Str text, uint3
             .first_child = AST_NODE_INDEX_NONE,
             .last_child = AST_NODE_INDEX_NONE,
             .next_sibling = AST_NODE_INDEX_NONE,
-            .source_offset = source_offset,
+            .source_offset = place->source_offset,
             .result_count = 0,
             .result_index = 0,
+            .file = place->file,
         };
         specializer->target_origins[node] = AST_NODE_INDEX_NONE;
         specializer->target_count += 1;

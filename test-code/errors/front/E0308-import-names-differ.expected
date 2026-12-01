@@ -1,0 +1,9 @@
+error[E0308]: 'other' is not the package of the other files of its folder
+ --> test-code/errors/front/packages/mixed/second.mu:1:9
+  |
+1 | package other
+  |         ^^^^^ another package name
+2 |
+3 | second :: 2
+  |
+  = note: the files of a folder that is imported are one package, and have one package name

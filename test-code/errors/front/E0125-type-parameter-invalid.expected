@@ -1,7 +1,7 @@
 error[E0125]: a type parameter cannot be a reserved word
  --> test-code/errors/front/E0125-type-parameter-invalid.mu:3:25
   |
-1 | package errors
+1 | package E0125_type_parameter_invalid
 2 |
 3 | identity :: proc(value: $if) Int ->
   |                         ^^^ this is a reserved word

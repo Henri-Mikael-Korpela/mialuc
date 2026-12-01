@@ -1,7 +1,7 @@
 error[E0616]: 'main' has something that the x64 target does not build yet
  --> test-code/errors/x64/E0616-x64-unsupported.mu:3:1
   |
-1 | package errors
+1 | package E0616_x64_unsupported
 2 |
 3 | main :: proc() Int ->
   | ^^^^

@@ -28,7 +28,9 @@
 
    What a grammar cannot say, and the compiler checks in addition:
      - The package definition is the first thing in the source that is not a blank line or a
-       comment, and there is only one. The name of the package is checked no further.
+       comment, and there is only one. The name says which files are of the package: the `.mu`
+       files of one folder with one package name, which know about each other without imports. The
+       grammar is of one file.
      - An integer literal must fit in a signed 64-bit integer, in any base: `0x7FFF_FFFF_FFFF_FFFF`
        is the largest. A signed integer literal is its negation, so `-9_223_372_036_854_775_807`
        is the lowest one.
@@ -36,12 +38,14 @@
        global variable of the module, a variable can only be used below its definition, and no name
        may be declared twice, for example a variable may not have the name of a parameter. This is
        scope resolution, which the compiler does after parsing.
-     - The vendor of an import is `mu`, and its path has names and slashes only. The file must
-       exist in the library, the files that import each other must not make a loop, and a name of
-       a package must be written with the name of the package before it and a dot, such as
-       `mu.file_open`, which the grammar takes as a field of a name. Which package a name is in is
-       for the compiler, which puts the files together before it looks up the names.
-     - A program that has a foreign block must have one `import foreign` of the target of the
+     - The path of an import has names and slashes only: a folder below the folder of the program,
+       such as `world/terrain`, whose `.mu` files are the package, or the vendor `mu`, a colon and
+       a file of the library. It must exist, the packages that import each other must not make a
+       loop, no two packages have one name, and a name of an imported package must be written with
+       the name of the package before it and a dot, such as `mu.file_open`, which the grammar
+       takes as a field of a name, in a file that imports it. Which package a name is in is for the
+       compiler, which puts the files together before it looks up the names.
+     - A file that has a foreign block must have one `import foreign` of the target of the
        block above the first block of that target, and no more than one for each target. The
        targets are `js`, `libc`, and the libraries of the system that an `import foreign name
        "system:Library.lib"` gives a name to, which a block names with that name and which must be
@@ -226,11 +230,12 @@ module =
    and below it. Like a definition it starts in the first column. `package` is a keyword. *)
 package_definition = "package" , required_space , name , ws , line_end ;
 
-(* `import "mu:filesystem"` brings the definitions of a source file of a library into the program.
-   The text in quotes is the vendor, a colon and the path under the vendor, without `.mu`, in names
-   and slashes: `mu` is the standard library of Mialu. The definitions are used with the name of the
-   package of the file before them and a dot, such as `mu.file_open`, which is a name like any
-   other for the grammar. Like a definition it starts in the first column. *)
+(* `import "world/terrain"` brings the definitions of a package of the program, the files of a
+   folder, into the file, and `import "mu:filesystem"` those of a file of a library: the text before
+   the colon is the vendor, `mu` the standard library of Mialu, and the text after it the path under
+   the vendor, without `.mu`. A path is names and slashes. The definitions are used with the name of
+   their package before them and a dot, such as `terrain.height_of` and `mu.file_open`, which are
+   names like any other for the grammar. Like a definition it starts in the first column. *)
 import_statement = "import" , ws , string_literal , ws , line_end ;
 
 (* A definition at file scope: a constant, or a global variable. *)

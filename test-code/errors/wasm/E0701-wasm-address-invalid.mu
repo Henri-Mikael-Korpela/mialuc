@@ -1,4 +1,4 @@
-package errors
+package E0701_wasm_address_invalid
 
 Point :: struct ->
     x: Int

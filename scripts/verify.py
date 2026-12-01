@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # purpose. MISSING: src/mialudoc/mialudoc.mu, which nests blocks deeper than the grammar has rules
 # for, which are the first four levels, see grammar.ebnf.
 GRAMMAR_PROGRAMS = [
-    "test-code/x64/*.mu",
-    "test-code/wasm/*.mu",
+    "test-code/x64/**/*.mu",
+    "test-code/wasm/**/*.mu",
     "src/mialu-std/*.mu",
     "scripts/*.mu",
     "examples/*/*.mu",

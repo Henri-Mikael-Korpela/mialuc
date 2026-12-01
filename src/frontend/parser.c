@@ -316,7 +316,7 @@ static bool parse_reflection_types_append(Parser *parser, Ast_Node_Index module)
     if (definition == AST_NODE_INDEX_NONE) {
         return false;
     }
-    parser->nodes[definition].payload.constant_definition.name = STR("Enum_Member_Type_Info");
+    parser->nodes[definition].payload.constant_definition.name = ast_reflection_type_name();
     parse_node_append_child(parser, module, definition);
 
     Ast_Node_Index struct_type = parse_node_make(parser, AST_NODE_TYPE_STRUCT_TYPE);

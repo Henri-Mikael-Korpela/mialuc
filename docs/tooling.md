@@ -16,7 +16,7 @@ The check of the grammar takes the programs in `test-code/x64` and `test-code/wa
 
 ## Programs
 
-The programs in `test-code/x64` and `test-code/wasm` show the features of the language, and each has next to it a file with the suffix `.expected`, which has exactly what the program prints and, on the last line, its exit code. To build and run them all and compare:
+The programs in `test-code/x64` and `test-code/wasm` show the features of the language: each is a file there, or a file `main.mu` in a folder below, which is a program of several [packages](mialu-programming-language.md#packages). Each has next to it a file with the suffix `.expected`, which has exactly what the program prints and, on the last line, its exit code. To build and run them all and compare:
 
 ```
 python scripts/verify_programs.py

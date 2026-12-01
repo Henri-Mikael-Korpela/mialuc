@@ -1,7 +1,7 @@
 error[E0459]: the value of the constant 'X' is not of the type of the constant
  --> test-code/errors/front/E0459-constant-type-mismatch.mu:3:1
   |
-1 | package errors
+1 | package E0459_constant_type_mismatch
 2 |
 3 | X : Int : "text"
   | ^ not of the type of the constant

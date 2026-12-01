@@ -1,4 +1,4 @@
-package errors
+package E0451_constant_cycle
 
 A :: B
 B :: A

@@ -1,4 +1,4 @@
-package errors
+package E0459_constant_type_mismatch
 
 X : Int : "text"
 

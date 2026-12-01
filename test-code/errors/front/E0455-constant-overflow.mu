@@ -1,4 +1,4 @@
-package errors
+package E0455_constant_overflow
 
 X :: 9223372036854775807 + 1
 

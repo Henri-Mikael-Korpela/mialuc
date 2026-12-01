@@ -1,4 +1,4 @@
-package errors
+package E0526_pointer_expected
 
 main :: proc() Int ->
     x := 3

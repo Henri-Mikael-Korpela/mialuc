@@ -1,4 +1,4 @@
-package errors
+package E0433_type_parameter_conflict
 
 add :: proc(a: $T, b: T) T ->
     return a + b

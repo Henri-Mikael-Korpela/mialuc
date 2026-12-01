@@ -1,4 +1,4 @@
-package errors
+package E0545_comparison_array_slice_mismatch
 
 main :: proc() Int ->
     a := [const]Int { 2, 3, 5 }

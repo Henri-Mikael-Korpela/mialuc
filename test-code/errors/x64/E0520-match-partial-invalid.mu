@@ -1,4 +1,4 @@
-package errors
+package E0520_match_partial_invalid
 
 main :: proc() Int ->
     n := 1

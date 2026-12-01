@@ -1,4 +1,4 @@
-package errors
+package E0527_pointer_target_type_mismatch
 
 main :: proc() Int ->
     x := 3

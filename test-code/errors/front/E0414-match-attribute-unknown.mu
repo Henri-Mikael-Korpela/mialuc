@@ -1,4 +1,4 @@
-package errors
+package E0414_match_attribute_unknown
 
 Color :: enum Int ->
     RED

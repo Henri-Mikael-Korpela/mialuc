@@ -1,4 +1,4 @@
-package errors
+package E0415_global_not_static
 
 counter := 0
 

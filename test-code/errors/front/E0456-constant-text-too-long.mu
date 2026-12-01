@@ -1,4 +1,4 @@
-package errors
+package E0456_constant_text_too_long
 
 T0 :: "0123456789"
 T1 :: T0 ++ T0

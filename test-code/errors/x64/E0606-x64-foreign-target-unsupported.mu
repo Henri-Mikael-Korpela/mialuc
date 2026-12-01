@@ -1,4 +1,4 @@
-package errors
+package E0606_x64_foreign_target_unsupported
 
 import foreign js "functions"
 

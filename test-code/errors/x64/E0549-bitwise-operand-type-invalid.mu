@@ -1,4 +1,4 @@
-package errors
+package E0549_bitwise_operand_type_invalid
 
 main :: proc() Int ->
     ready := true

@@ -1,4 +1,4 @@
-package errors
+package E0706_wasm_field_base_invalid
 
 Point :: struct ->
     x: Int

@@ -1,4 +1,4 @@
-package errors
+package E0521_match_pattern_not_constant
 
 main :: proc() Int ->
     n := 1

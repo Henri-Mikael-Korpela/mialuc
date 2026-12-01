@@ -1,7 +1,7 @@
 error[E0454]: an operator of the constant expression at 'X' is given operands that it does not take
  --> test-code/errors/front/E0454-constant-operand-type-invalid.mu:3:1
   |
-1 | package errors
+1 | package E0454_constant_operand_type_invalid
 2 |
 3 | X :: 1 + true
   | ^

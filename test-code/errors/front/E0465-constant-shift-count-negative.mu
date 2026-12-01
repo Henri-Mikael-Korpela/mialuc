@@ -1,4 +1,4 @@
-package errors
+package E0465_constant_shift_count_negative
 
 main :: proc() Int ->
     x := 1

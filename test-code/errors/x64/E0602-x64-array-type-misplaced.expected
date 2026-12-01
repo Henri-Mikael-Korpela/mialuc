@@ -1,7 +1,7 @@
 error[E0602]: the parameter 'a' cannot be an array
  --> test-code/errors/x64/E0602-x64-array-type-misplaced.mu:3:11
   |
-1 | package errors
+1 | package E0602_x64_array_type_misplaced
 2 |
 3 | f :: proc(a: [3]Int) ->
   |           ^ an array here

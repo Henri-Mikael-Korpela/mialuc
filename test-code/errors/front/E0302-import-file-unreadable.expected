@@ -1,7 +1,7 @@
 error[E0302]: cannot read the file of the import 'mu:missing'
  --> test-code/errors/front/E0302-import-file-unreadable.mu:3:9
   |
-1 | package errors
+1 | package E0302_import_file_unreadable
 2 |
 3 | import "mu:missing"
   |         ^^^^^^^^^^ this file cannot be read

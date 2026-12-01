@@ -1,4 +1,4 @@
-package errors
+package E0409_assignment_target_not_variable
 
 LIMIT :: 1
 

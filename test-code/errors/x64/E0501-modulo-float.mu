@@ -1,4 +1,4 @@
-package errors
+package E0501_modulo_float
 
 main :: proc() Int ->
     x := 2.5

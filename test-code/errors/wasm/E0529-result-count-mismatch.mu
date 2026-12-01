@@ -1,4 +1,4 @@
-package errors
+package E0529_result_count_mismatch
 
 pair :: proc() (Int, Int) ->
     return 1, 2

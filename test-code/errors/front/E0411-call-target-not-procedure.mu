@@ -1,4 +1,4 @@
-package errors
+package E0411_call_target_not_procedure
 
 LIMIT :: 1
 

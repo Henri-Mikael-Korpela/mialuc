@@ -1,4 +1,4 @@
-package errors
+package E0532_return_type_missing
 
 nothing :: proc() ->
     return 1

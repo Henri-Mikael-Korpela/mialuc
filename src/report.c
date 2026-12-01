@@ -297,11 +297,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .label = "expected {detail}",
     },
 
-    // The files that a program imports.
+    // The packages that a program imports.
     [ERROR_CODE_IMPORT_CYCLE] = {
         .title = "the import '{subject}' is a loop",
-        .label = "this import leads back to the file that has it",
-        .note = "a file cannot import itself, directly or through the files that it imports",
+        .label = "this import leads back to the package that has it",
+        .note = "a package cannot import itself, directly or through the packages that it imports",
     },
     [ERROR_CODE_IMPORT_FILE_UNREADABLE] = {
         .title = "cannot read the file of the import '{subject}'",
@@ -312,26 +312,63 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "'src/mialu-std' of the project that the compiler was built from",
     },
     [ERROR_CODE_IMPORT_PATH_INVALID] = {
-        .title = "the import '{subject}' is not a path of a library file",
-        .label = "expected a vendor, a colon and a path",
-        .help = "write the vendor, a colon and a path of names and slashes, such as "
-                "\"mu:filesystem\"",
+        .title = "the import '{subject}' is not the path of a package",
+        .label = "expected names and slashes",
+        .help = "write the folder of a package, such as \"world/terrain\", or a file of the "
+                "library with its vendor, such as \"mu:filesystem\"",
     },
     [ERROR_CODE_IMPORT_LIMIT] = {
-        .title = "the imports of '{subject}' are more than the program can put together",
-        .label = "this import is over the limit",
+        .title = "the files of '{subject}' are more than the program can put together",
+        .label = "over the limit",
         .note = "a program can put together {detail}",
     },
     [ERROR_CODE_IMPORT_SHADOWS] = {
-        .title = "'{subject}' has the name of a definition of the same file",
+        .title = "'{subject}' has the name of a definition of the same package",
         .label = "this would hide the definition",
         .note = "a parameter, a variable or an iterator cannot have the name of a definition of "
-                "the file that it is in, which it would hide",
+                "the package that it is in, which it would hide",
     },
     [ERROR_CODE_IMPORT_VENDOR_UNKNOWN] = {
         .title = "the vendor of the import '{subject}' is not known",
         .label = "unknown vendor",
         .help = "'mu' is the standard library of Mialu",
+    },
+    [ERROR_CODE_IMPORT_FOLDER_EMPTY] = {
+        .title = "the package '{subject}' has no source files",
+        .label = "no package here",
+        .note = "a package is a folder with '.mu' files, named from the folder of the file that "
+                "is compiled, or from the one of '--root'. Looked in: {detail}",
+    },
+    [ERROR_CODE_IMPORT_NAMES_DIFFER] = {
+        .title = "'{subject}' is not the package of the other files of its folder",
+        .label = "another package name",
+        .note = "the files of a folder that is imported are one package, and have one package "
+                "name",
+    },
+    [ERROR_CODE_IMPORT_NAME_TAKEN] = {
+        .title = "two packages are called '{subject}'",
+        .label = "the name of another package",
+        .note = "the packages of a program, with its own, have different names, because the name "
+                "before a dot says which one is meant",
+    },
+    [ERROR_CODE_IMPORT_SHADOWS_PACKAGE] = {
+        .title = "'{subject}' is the name of an imported package",
+        .label = "this name has two meanings",
+        .note = "a file that imports a package cannot have a parameter, a variable or an iterator "
+                "with its name, and neither can its package have a definition with it",
+        .help = "rename it, or the package",
+    },
+    [ERROR_CODE_IMPORT_MISSING] = {
+        .title = "the file does not import the package '{subject}'",
+        .label = "not imported by this file",
+        .note = "each file imports the packages that it uses itself, also when another file of "
+                "its package imports them",
+        .help = "add the import of the package at the top of this file",
+    },
+    [ERROR_CODE_IMPORT_LIBRARY_LOCAL] = {
+        .title = "a file of the library cannot import the package '{subject}'",
+        .label = "not a file of the library",
+        .note = "a file of the library imports files of a library only",
     },
 
     // Names, attributes, labels and the statements that jump.
@@ -1098,6 +1135,12 @@ static Error_Code const REPORT_SEMANTIC_CODES[] = {
 static Error_Code const REPORT_PACKAGE_CODES[] = {
     [PACKAGE_STATUS_CYCLE] = ERROR_CODE_IMPORT_CYCLE,
     [PACKAGE_STATUS_FILE_UNREADABLE] = ERROR_CODE_IMPORT_FILE_UNREADABLE,
+    [PACKAGE_STATUS_FOLDER_EMPTY] = ERROR_CODE_IMPORT_FOLDER_EMPTY,
+    [PACKAGE_STATUS_FOREIGN_IMPORT_MISSING] = ERROR_CODE_FOREIGN_IMPORT_MISSING,
+    [PACKAGE_STATUS_LIBRARY_IMPORTS_LOCAL] = ERROR_CODE_IMPORT_LIBRARY_LOCAL,
+    [PACKAGE_STATUS_NAMES_DIFFER] = ERROR_CODE_IMPORT_NAMES_DIFFER,
+    [PACKAGE_STATUS_NAME_TAKEN] = ERROR_CODE_IMPORT_NAME_TAKEN,
+    [PACKAGE_STATUS_SHADOWS_IMPORT] = ERROR_CODE_IMPORT_SHADOWS_PACKAGE,
     [PACKAGE_STATUS_IMPORT_PATH_INVALID] = ERROR_CODE_IMPORT_PATH_INVALID,
     [PACKAGE_STATUS_LIMIT] = ERROR_CODE_IMPORT_LIMIT,
     [PACKAGE_STATUS_SHADOWS] = ERROR_CODE_IMPORT_SHADOWS,
@@ -1278,6 +1321,7 @@ static Error_Code const REPORT_WASM_CODES[] = {
 };
 
 static void   report_emit(Reporter const *reporter, Report_Error const *error);
+static bool   report_is_package(Reporter const *reporter, Str name);
 static void   report_emit_at_subject(Reporter const *reporter, Error_Code code, char const *path,
                                      Str source, Str subject, Report_Texts texts);
 static Str    report_expand(char const *template, Report_Error const *error, char *buffer,
@@ -1428,6 +1472,16 @@ void report_parse_error(Reporter const *reporter, char const *path, Str source, 
         token_index += 1;
     }
     Token const *token = &token_elements[token_index];
+    // A type with the name of a package that the file does not import stops at the dot.
+    if (token->kind == TOKEN_KIND_DOT && token_index > 0 &&
+        token_elements[token_index - 1].kind == TOKEN_KIND_IDENTIFIER &&
+        report_is_package(reporter, token_elements[token_index - 1].payload.identifier.text)) {
+        Str package = token_elements[token_index - 1].payload.identifier.text;
+        Report_Texts texts = {.detail = STR_EMPTY, .other = STR_EMPTY, .target = STR_EMPTY,
+                              .number = 0, .second_offset = 0, .has_second = false};
+        report_emit_at_subject(reporter, ERROR_CODE_IMPORT_MISSING, path, source, package, texts);
+        return;
+    }
     size_t offset = token->source_offset;
     size_t length = report_length_token(source, offset, token->kind);
     Str subject = STR_EMPTY;
@@ -1504,6 +1558,12 @@ void report_package_error(Reporter const *reporter, char const *path, Str source
         report_general(reporter, ERROR_CODE_OUT_OF_MEMORY, NULL, 0);
         return;
     }
+    // A file of the package of the program is not imported by a text that the error could be at.
+    if (result.status == PACKAGE_STATUS_FILE_UNREADABLE && result.subject.length == 0) {
+        report_general(reporter, ERROR_CODE_SOURCE_UNREADABLE, result.path,
+                       SOURCE_SIZE_BYTES_MAX);
+        return;
+    }
 
     Error_Code code = REPORT_PACKAGE_CODES[result.status];
     assert(code > 0);
@@ -1518,12 +1578,18 @@ void report_package_error(Reporter const *reporter, char const *path, Str source
         }
         detail = str_make(looked_for, strlen(looked_for));
     }
+    if (result.status == PACKAGE_STATUS_FOLDER_EMPTY) {
+        // Without the separator that the folder ends with.
+        size_t length = strlen(result.path);
+        assert(length > 0);
+        detail = str_make(result.path, length - 1);
+    }
     if (result.status == PACKAGE_STATUS_LIMIT) {
         int length = snprintf(limits, sizeof(limits),
-                              "at most %d files, %d imports below each other, and %d bytes of "
-                              "names",
+                              "at most %d files, %d imports below each other, %d bytes of names, "
+                              "and %d files in a folder",
                               PACKAGE_FILE_COUNT_MAX, PACKAGE_DEPTH_MAX,
-                              PACKAGE_NAMES_SIZE_BYTES_MAX);
+                              PACKAGE_NAMES_SIZE_BYTES_MAX, PACKAGE_FOLDER_FILE_COUNT_MAX);
         assert(length > 0);
         detail = str_make(limits, (size_t)length);
     }
@@ -1540,6 +1606,12 @@ void report_semantic_error(Reporter const *reporter, char const *path, Str sourc
 
     Error_Code code = REPORT_SEMANTIC_CODES[result.status];
     assert(code > 0);
+    // A name that is not found, and is the one of a package of the program, is used in a file that
+    // does not import it, where the name with a dot is not one name.
+    if (result.status == SEMANTIC_STATUS_IDENTIFIER_UNKNOWN &&
+        report_is_package(reporter, result.subject)) {
+        code = ERROR_CODE_IMPORT_MISSING;
+    }
 
     // The limits that two of the errors tell.
     int64_t number = 0;
@@ -1811,12 +1883,15 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
 
     // A text that the specialization wrote is told at the place of the source that it is made of.
     subject = specialize_source_of(reporter->texts, subject);
+    // A name that was given a package name is told as it is, at the place of the name that it was
+    // made of.
+    Str place = packages_source_of(reporter->packages, subject);
     char const *file_path = path;
     Str file_source = source;
-    if (reporter->packages != NULL && subject.bytes != NULL) {
+    if (reporter->packages != NULL && place.bytes != NULL) {
         char const *imported_path = NULL;
         Str imported_source = STR_EMPTY;
-        if (packages_locate(reporter->packages, subject, &imported_path, &imported_source)) {
+        if (packages_locate(reporter->packages, place, &imported_path, &imported_source)) {
             file_path = imported_path;
             file_source = imported_source;
         }
@@ -1830,7 +1905,7 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
         .other = texts.other,
         .target = texts.target,
         .span_offset = 0,
-        .span_length = subject.length,
+        .span_length = place.length,
         .number = texts.number,
         .second_offset = texts.second_offset,
         .code = code,
@@ -1839,13 +1914,29 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
     };
     // The subject views the source, so its distance from the start is its offset. Something that
     // the compiler adds, such as the built-in struct of `type_info_of`, is not in any source.
-    if (subject.bytes != NULL && subject.bytes >= file_source.bytes &&
-        subject.bytes <= file_source.bytes + file_source.length) {
+    if (place.bytes != NULL && place.bytes >= file_source.bytes &&
+        place.bytes <= file_source.bytes + file_source.length) {
         error.has_span = true;
-        error.span_offset = (size_t)(subject.bytes - file_source.bytes);
+        error.span_offset = (size_t)(place.bytes - file_source.bytes);
         error.has_second = texts.has_second;
     }
     report_emit(reporter, &error);
+}
+
+/**
+ * Returns whether `name` is the name of a package that the program imports, in some file.
+ */
+static bool report_is_package(Reporter const *reporter, Str name) {
+    Packages const *packages = reporter->packages;
+    if (packages == NULL || name.bytes == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < packages->unit_count; i += 1) {
+        if (str_equals(packages->units[i].name, name)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**

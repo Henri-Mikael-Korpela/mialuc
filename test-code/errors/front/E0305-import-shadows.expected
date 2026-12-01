@@ -1,0 +1,11 @@
+error[E0305]: 'limit' has the name of a definition of the same package
+ --> test-code/errors/front/packages/shadows/doubled.mu:4:17
+  |
+2 |
+3 | /// The parameter would hide the constant of the other file of the package.
+4 | doubled :: proc(limit: Int) Int ->
+  |                 ^^^^^ this would hide the definition
+5 |     return limit * 2
+  |
+  = note: a parameter, a variable or an iterator cannot have the name of a definition of the package
+          that it is in, which it would hide

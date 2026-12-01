@@ -1,4 +1,4 @@
-package errors
+package E0704_wasm_definition_name_reserved
 
 memory :: 1
 

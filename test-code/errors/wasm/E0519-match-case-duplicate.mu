@@ -1,4 +1,4 @@
-package errors
+package E0519_match_case_duplicate
 
 main :: proc() Int ->
     n := 1

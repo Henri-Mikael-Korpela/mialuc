@@ -1,0 +1,13 @@
+error[E0307]: the package 'packages/nothing-here' has no source files
+ --> test-code/errors/front/E0307-import-folder-empty.mu:3:9
+  |
+1 | package E0307_import_folder_empty
+2 |
+3 | import "packages/nothing-here"
+  |         ^^^^^^^^^^^^^^^^^^^^^ no package here
+4 |
+5 | main :: proc() Int ->
+  |
+  = note: a package is a folder with '.mu' files, named from the folder of the file that is
+          compiled, or from the one of '--root'. Looked in:
+          test-code/errors/front/packages/nothing-here

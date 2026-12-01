@@ -1,4 +1,4 @@
-package errors
+package E0429_type_argument_invalid
 
 zero :: proc($T: type_id) T ->
     nothing : T

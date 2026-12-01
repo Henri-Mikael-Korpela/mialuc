@@ -1,4 +1,4 @@
-package errors
+package E0541_union_field_unmatched
 
 Token_Kind :: enum Int ->
     IDENTIFIER

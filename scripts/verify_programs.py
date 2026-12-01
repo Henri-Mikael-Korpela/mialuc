@@ -8,6 +8,10 @@
 Next to every program there is a file with the same name and the suffix `.expected`, which has
 exactly what the program prints to the standard output, and then a line with its exit code.
 
+A program is a file `<name>.mu` in test-code/x64 or test-code/wasm, or `main.mu` in a folder
+below one of them, which is a program of several packages, whose other files are next to it and in
+folders below it.
+
     test-code/x64    built for x64-win32 and run, with no input and in an empty directory, with
                      the arguments of PROGRAM_ARGUMENTS
     test-code/wasm   built for wasm and run under Node with the JavaScript next to it, `.client.js`
@@ -165,7 +169,7 @@ def main():
     counts = {}
     for target in ("x64", "wasm"):
         directory = TEST_DIRECTORY / target
-        programs = sorted(directory.glob("*.mu"))
+        programs = sorted(directory.glob("*.mu")) + sorted(directory.glob("*/main.mu"))
         counts[target] = len(programs)
         if not programs:
             failures.append(f"test-code/{target}: there are no programs")
@@ -181,7 +185,7 @@ def main():
                     failures.append(f"{name}: {failure}")
                     continue
             failures += check(name, program.with_suffix(".expected"), result, arguments.bless)
-        for expected_path in sorted(directory.glob("*.expected")):
+        for expected_path in sorted(directory.glob("**/*.expected")):
             if not expected_path.with_suffix(".mu").exists():
                 name = expected_path.relative_to(ROOT).as_posix()
                 failures.append(f"{name}: there is no program that it is the result of")

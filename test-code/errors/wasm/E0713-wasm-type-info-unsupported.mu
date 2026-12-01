@@ -1,4 +1,4 @@
-package errors
+package E0713_wasm_type_info_unsupported
 
 Point :: struct ->
     x: Int

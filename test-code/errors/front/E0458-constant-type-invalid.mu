@@ -1,4 +1,4 @@
-package errors
+package E0458_constant_type_invalid
 
 Point :: struct ->
     x: Int

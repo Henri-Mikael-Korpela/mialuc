@@ -1,7 +1,7 @@
 error[E0415]: global variable 'counter' must have the attribute #(static)
  --> test-code/errors/front/E0415-global-not-static.mu:3:1
   |
-1 | package errors
+1 | package E0415_global_not_static
 2 |
 3 | counter := 0
   | ^^^^^^^ needs #(static)

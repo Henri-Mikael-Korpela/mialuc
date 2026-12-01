@@ -1,7 +1,7 @@
 error[E0460]: the number at 'X' does not fit in a Byte
  --> test-code/errors/front/E0460-constant-cast-byte-not-representable.mu:3:1
   |
-1 | package errors
+1 | package E0460_constant_cast_byte_not_representable
 2 |
 3 | X : Byte : cast(Byte)'芋'
   | ^

@@ -1,4 +1,4 @@
-package errors
+package E0535_struct_field_unknown
 
 Point :: struct ->
     x: Int

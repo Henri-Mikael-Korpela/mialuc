@@ -1,4 +1,4 @@
-package errors
+package E0515_field_target_read_only
 
 Point :: struct ->
     x: Int

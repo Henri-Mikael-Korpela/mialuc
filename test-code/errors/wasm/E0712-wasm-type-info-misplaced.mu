@@ -1,4 +1,4 @@
-package errors
+package E0712_wasm_type_info_misplaced
 
 Color :: enum Int ->
     RED

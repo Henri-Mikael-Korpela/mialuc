@@ -1,7 +1,7 @@
 error[E0413]: 'shared' is not an attribute of a global variable
  --> test-code/errors/front/E0413-attribute-unknown.mu:3:19
   |
-1 | package errors
+1 | package E0413_attribute_unknown
 2 |
 3 | counter #(static)(shared) := 0
   |                   ^^^^^^ unknown attribute

@@ -1,4 +1,4 @@
-package errors
+package E0523_match_range_empty
 
 main :: proc() Int ->
     n := 1

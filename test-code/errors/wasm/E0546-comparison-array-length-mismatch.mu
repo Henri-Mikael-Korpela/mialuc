@@ -1,4 +1,4 @@
-package errors
+package E0546_comparison_array_length_mismatch
 
 SIZE :: 2 + 1
 

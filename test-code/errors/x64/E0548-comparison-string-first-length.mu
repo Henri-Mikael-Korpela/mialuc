@@ -1,4 +1,4 @@
-package errors
+package E0548_comparison_string_first_length
 
 WORD :: "f"
 

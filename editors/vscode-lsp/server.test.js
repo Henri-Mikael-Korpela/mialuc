@@ -7,7 +7,10 @@
 
 const assert = require("node:assert");
 const childProcess = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const url = require("node:url");
 const { test } = require("node:test");
 
 const COMPILER = process.env.MIALUC ||
@@ -743,4 +746,65 @@ test("the cast of a rune that is given to a Byte parameter is shown inline", asy
         assert.strictEqual(hover, null);
         assert.strictEqual((await request("shutdown", null)).result, null);
     });
+});
+
+test("a document is checked with the files of its package and the packages that it imports", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mialu-lsp-test-"));
+    const write = (file, lines) => {
+        fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+        fs.writeFileSync(path.join(folder, file), [...lines, ""].join("\n"));
+    };
+    write("helpers.mu", ["package game", "", "twice :: proc(n: Int) Int ->", "    return n * 2"]);
+    write("shapes/shapes.mu", ["package shapes", "", "SIDES :: 4"]);
+    write("world/world.mu", ["package world", "", "import \"shapes\"", "",
+        "corners :: proc() Int ->", "    return shapes.SIDES"]);
+    // The file on the disk is not what is in the editor.
+    const main = ["package game", "", "import \"shapes\"", "", "main :: proc() Int ->",
+        "    return twice(shapes.SIDES)", ""].join("\n");
+    write("main.mu", ["package game"]);
+    try {
+        await withServer(async (request, notify, notifications) => {
+            await request("initialize", {
+                processId: null, rootUri: null, capabilities: {},
+                initializationOptions: { compilerPath: COMPILER, rootDirectory: folder },
+            });
+            notify("initialized", {});
+            const published = async (uri) => {
+                for (let i = 0; i < 100; i += 1) {
+                    const found = notifications.findLast((item) => item.params.uri === uri);
+                    if (found !== undefined) {
+                        return found.params.diagnostics;
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                }
+                return undefined;
+            };
+
+            const mainUri = url.pathToFileURL(path.join(folder, "main.mu")).toString();
+            notify("textDocument/didOpen", {
+                textDocument: { uri: mainUri, languageId: "mialu", version: 1, text: main },
+            });
+            assert.deepStrictEqual(await published(mainUri), []);
+            const hover = await request("textDocument/hover", {
+                textDocument: { uri: mainUri }, position: { line: 5, character: 13 },
+            });
+            assert.ok(hover.result.contents.value.includes("twice: proc(n: Int) Int"));
+
+            // A file in a folder below the program imports from the root that is set.
+            const worldPath = path.join(folder, "world", "world.mu");
+            const worldUri = url.pathToFileURL(worldPath).toString();
+            notify("textDocument/didOpen", {
+                textDocument: {
+                    uri: worldUri, languageId: "mialu", version: 1,
+                    text: fs.readFileSync(worldPath, "utf8").replace("shapes.SIDES", "shapes.AREA"),
+                },
+            });
+            const diagnostics = await published(worldUri);
+            assert.strictEqual(diagnostics.length, 1);
+            assert.strictEqual(diagnostics[0].code, "E0402");
+            assert.strictEqual(diagnostics[0].range.start.line, 5);
+        });
+    } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
 });

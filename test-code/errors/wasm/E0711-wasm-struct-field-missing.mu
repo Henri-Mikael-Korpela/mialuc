@@ -1,4 +1,4 @@
-package errors
+package E0711_wasm_struct_field_missing
 
 Point :: struct ->
     x: Int

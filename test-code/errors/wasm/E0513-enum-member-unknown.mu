@@ -1,4 +1,4 @@
-package errors
+package E0513_enum_member_unknown
 
 Color :: enum Int ->
     RED

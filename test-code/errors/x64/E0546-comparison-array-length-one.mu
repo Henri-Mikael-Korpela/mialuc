@@ -1,4 +1,4 @@
-package errors
+package E0546_comparison_array_length_one
 
 main :: proc() Int ->
     x := [const]Int { 1 }

@@ -286,6 +286,7 @@ enum {
     X64_DWARF_LNS_COPY = 0x01,
     X64_DWARF_LNS_ADVANCE_PC = 0x02,
     X64_DWARF_LNS_ADVANCE_LINE = 0x03,
+    X64_DWARF_LNS_SET_FILE = 0x04,
     X64_DWARF_LNS_SET_COLUMN = 0x05,
     X64_DWARF_LNE_END_SEQUENCE = 0x01,
     X64_DWARF_LNE_SET_ADDRESS = 0x02,
@@ -458,11 +459,12 @@ typedef struct {
 } X64_Debug_Section;
 
 /**
- * Where the reading of the source to count lines got to. The source is read forward once for all
- * the places that are in the order of the source, see `x64_debug_cursor_move`. `line` is counted
- * from 1, and `line_start` is the offset of its first byte.
+ * Where the reading of the sources to count lines got to. A source is read forward once for all
+ * the places that are in the order of the source, see `x64_debug_cursor_move`. `file` is the file
+ * whose source it is, `line` is counted from 1, and `line_start` is the offset of its first byte.
  */
 typedef struct {
+    size_t file;
     size_t offset;
     size_t line_start;
     uint32_t line;
@@ -739,8 +741,10 @@ static void         x64_data_start_write         (X64_Builder *builder);
 static uint32_t     x64_debug_address_rva        (X64_Builder const *builder, size_t code_offset);
 static void         x64_debug_blocks_write       (X64_Builder *builder, size_t start,
                                                   size_t end);
-static X64_Debug_Cursor x64_debug_cursor_move    (Str source, X64_Debug_Cursor cursor,
-                                                  size_t offset);
+static void         x64_debug_file_write         (X64_Writer *writer, size_t file);
+static X64_Debug_Cursor x64_debug_cursor_move(X64_Debug const *debug,
+                                              X64_Debug_Cursor cursor, size_t file,
+                                              size_t offset);
 static void         x64_debug_entry_close        (X64_Builder *builder, size_t entry_start);
 static void         x64_debug_enums_write        (X64_Builder *builder, X64_Debug_Types types);
 static void         x64_debug_frame_write        (X64_Builder *builder, size_t text_size_bytes);
@@ -1157,18 +1161,18 @@ static byte const X64_DEBUG_ABBREVIATIONS[] = {
     // A procedure with a result: name, file, line, low_pc, high_pc as a size, frame base,
     // external, type.
     X64_DWARF_ABBREVIATION_SUBPROGRAM, 0x2E, 1,
-    0x03, 0x08, 0x3A, 0x0B, 0x3B, 0x06, 0x11, 0x01, 0x12, 0x07, 0x40, 0x18, 0x3F, 0x19,
+    0x03, 0x08, 0x3A, 0x0F, 0x3B, 0x06, 0x11, 0x01, 0x12, 0x07, 0x40, 0x18, 0x3F, 0x19,
     0x49, 0x13, 0, 0,
     // A procedure without a result: the same without the type.
     X64_DWARF_ABBREVIATION_SUBPROGRAM_VOID, 0x2E, 1,
-    0x03, 0x08, 0x3A, 0x0B, 0x3B, 0x06, 0x11, 0x01, 0x12, 0x07, 0x40, 0x18, 0x3F, 0x19, 0, 0,
+    0x03, 0x08, 0x3A, 0x0F, 0x3B, 0x06, 0x11, 0x01, 0x12, 0x07, 0x40, 0x18, 0x3F, 0x19, 0, 0,
     // A parameter: name, file, line, type, location.
     X64_DWARF_ABBREVIATION_PARAMETER, 0x05, 0,
-    0x03, 0x08, 0x3A, 0x0B, 0x3B, 0x06, 0x49, 0x13, 0x02, 0x18, 0, 0,
+    0x03, 0x08, 0x3A, 0x0F, 0x3B, 0x06, 0x49, 0x13, 0x02, 0x18, 0, 0,
     // A variable, or a constant, which is a variable that the program does not change: name,
     // file, line, type, location.
     X64_DWARF_ABBREVIATION_VARIABLE, 0x34, 0,
-    0x03, 0x08, 0x3A, 0x0B, 0x3B, 0x06, 0x49, 0x13, 0x02, 0x18, 0, 0,
+    0x03, 0x08, 0x3A, 0x0F, 0x3B, 0x06, 0x49, 0x13, 0x02, 0x18, 0, 0,
     // An array, the bytes of a constant: type of the elements, and the range below it.
     X64_DWARF_ABBREVIATION_ARRAY_TYPE, 0x01, 1,
     0x49, 0x13, 0, 0,
@@ -1263,8 +1267,8 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
     X64_Debug_Row *rows = NULL;
     size_t row_capacity = 0;
     if (debug != NULL) {
-        assert(debug->source.bytes != NULL);
-        assert(debug->source_path.bytes != NULL);
+        assert(debug->files != NULL);
+        assert(debug->file_count > 0);
         assert(debug->row_buffer.elements != NULL);
         assert(debug->row_buffer.length >= X64_DEBUG_ROWS_PER_NODE * nodes.length);
         section_count += X64_DEBUG_SECTION_COUNT;
@@ -10087,17 +10091,18 @@ static void x64_debug_row_add(X64_Builder *builder, X64_Debug_Row_Kind kind,
     if (builder->debug == NULL || builder->row_count == builder->row_capacity) {
         return;
     }
-    // The procedures of the files that the program imports come before it in the nodes, and their
-    // places are in other sources than the one that the debug information is about.
-    if (builder->definition != AST_NODE_INDEX_NONE && builder->definition < builder->module) {
-        return;
-    }
     assert(builder->row_count < builder->row_capacity);
     assert(builder->writer.length >= builder->text_start);
 
+    // The code of a procedure is of the file of its definition.
+    uint32_t file = 0;
+    if (builder->definition != AST_NODE_INDEX_NONE) {
+        file = builder->nodes[builder->definition].file;
+    }
     builder->rows[builder->row_count] = (X64_Debug_Row){
         .code_offset = (uint32_t)(builder->writer.length - builder->text_start),
         .source_offset = source_offset,
+        .file = file,
         .kind = kind,
     };
     builder->row_count += 1;
@@ -10264,10 +10269,11 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
 
     // The directory of the source file is the path up to its last separator.
     Str directory = STR(".");
-    for (size_t i = debug->source_path.length; i > 0; i -= 1) {
-        char character = debug->source_path.bytes[i - 1];
+    Str source_path = debug->files[0].path;
+    for (size_t i = source_path.length; i > 0; i -= 1) {
+        char character = source_path.bytes[i - 1];
         if (character == '/' || character == '\\') {
-            directory = str_make(debug->source_path.bytes, i - 1);
+            directory = str_make(source_path.bytes, i - 1);
             break;
         }
     }
@@ -10275,7 +10281,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
     x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_COMPILE_UNIT);
     x64_write_string(writer, STR("mialuc " MIALU_VERSION_STRING));
     x64_write_u16(writer, X64_DWARF_LANGUAGE_C99);
-    x64_write_string(writer, debug->source_path);
+    x64_write_string(writer, source_path);
     x64_write_string(writer, directory);
     x64_write_u64(writer, X64_IMAGE_BASE + builder->text_rva);
     x64_write_u64(writer, text_size_bytes);
@@ -10362,7 +10368,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
 
     // A constant that is a string is an array of its bytes and the zero after them, at its place
     // in `.rdata`.
-    X64_Debug_Cursor cursor = {.offset = 0, .line_start = 0, .line = 1};
+    X64_Debug_Cursor cursor = {.file = 0, .offset = 0, .line_start = 0, .line = 1};
     for (size_t i = 0; i < builder->constant_count; i += 1) {
         if (builder->constants[i].kind != X64_CONSTANT_KIND_STRING) {
             continue;
@@ -10372,7 +10378,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
         // that it is defined as.
         Ast_Node_Index literal = builder->constant_values[definition].string;
         Str text = builder->nodes[literal].payload.string_literal.text;
-        cursor = x64_debug_cursor_move(debug->source, cursor,
+        cursor = x64_debug_cursor_move(debug, cursor, builder->nodes[definition].file,
                                        builder->nodes[definition].source_offset);
 
         uint32_t array_type = (uint32_t)(writer->length - unit_start);
@@ -10384,7 +10390,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
 
         x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_VARIABLE);
         x64_write_string(writer, builder->nodes[definition].payload.constant_definition.name);
-        x64_write_byte(writer, 1);
+        x64_debug_file_write(writer, builder->nodes[definition].file);
         x64_write_u32(writer, cursor.line);
         x64_write_u32(writer, array_type);
         x64_write_unsigned_leb128(writer, 1 + X64_DEBUG_ADDRESS_SIZE_BYTES);
@@ -10400,10 +10406,10 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
         }
         uint32_t reference = x64_debug_type_write(builder, types, builder->layouts[node].type);
         assert(reference != 0);
-        cursor = x64_debug_cursor_move(debug->source, cursor, builder->nodes[node].source_offset);
+        cursor = x64_debug_cursor_move(debug, cursor, builder->nodes[node].file, builder->nodes[node].source_offset);
         x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_VARIABLE);
         x64_write_string(writer, builder->nodes[node].payload.global_variable_definition.name);
-        x64_write_byte(writer, 1);
+        x64_debug_file_write(writer, builder->nodes[node].file);
         x64_write_u32(writer, cursor.line);
         x64_write_u32(writer, reference);
         x64_write_unsigned_leb128(writer, 1 + X64_DEBUG_ADDRESS_SIZE_BYTES);
@@ -10428,7 +10434,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
 
     // The procedures are in the order of the source, and so are their parameters and variables,
     // so the source is read once more from its start for them.
-    cursor = (X64_Debug_Cursor){.offset = 0, .line_start = 0, .line = 1};
+    cursor = (X64_Debug_Cursor){.file = 0, .offset = 0, .line_start = 0, .line = 1};
     for (size_t i = 0; i < builder->constant_count; i += 1) {
         if (builder->constants[i].kind != X64_CONSTANT_KIND_PROCEDURE) {
             continue;
@@ -10438,7 +10444,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
         size_t start = builder->constants[i].offset;
         size_t end = x64_debug_procedure_end(builder, i, text_size_bytes);
         X64_Type return_type = x64_return_type(builder, procedure);
-        cursor = x64_debug_cursor_move(debug->source, cursor,
+        cursor = x64_debug_cursor_move(debug, cursor, builder->nodes[definition].file,
                                        builder->nodes[definition].source_offset);
 
         // The type of the result is an entry before the procedure, at the level of the unit.
@@ -10449,7 +10455,7 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
             x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_SUBPROGRAM);
         }
         x64_write_string(writer, builder->nodes[definition].payload.constant_definition.name);
-        x64_write_byte(writer, 1);
+        x64_debug_file_write(writer, builder->nodes[definition].file);
         x64_write_u32(writer, cursor.line);
         x64_write_u64(writer, X64_IMAGE_BASE + x64_debug_address_rva(builder, start));
         x64_write_u64(writer, end - start);
@@ -10468,11 +10474,11 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
             uint32_t parameter_reference =
                 x64_debug_type_write(builder, types, x64_parameter_type(builder, procedure, j));
             assert(parameter_reference != 0);
-            cursor = x64_debug_cursor_move(debug->source, cursor,
+            cursor = x64_debug_cursor_move(debug, cursor, builder->nodes[parameter].file,
                                            builder->nodes[parameter].source_offset);
             x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_PARAMETER);
             x64_write_string(writer, builder->nodes[parameter].payload.parameter.name);
-            x64_write_byte(writer, 1);
+            x64_debug_file_write(writer, builder->nodes[parameter].file);
             x64_write_u32(writer, cursor.line);
             x64_write_u32(writer, parameter_reference);
             x64_debug_location_write(
@@ -10494,11 +10500,11 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
             assert(type.kind != X64_TYPE_KIND_NONE);
             uint32_t reference = x64_debug_type_write(builder, types, type);
             assert(reference != 0);
-            cursor = x64_debug_cursor_move(debug->source, cursor,
+            cursor = x64_debug_cursor_move(debug, cursor, builder->nodes[node].file,
                                            builder->nodes[node].source_offset);
             x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_VARIABLE);
             x64_write_string(writer, builder->nodes[node].payload.variable_definition.name);
-            x64_write_byte(writer, 1);
+            x64_debug_file_write(writer, builder->nodes[node].file);
             x64_write_u32(writer, cursor.line);
             x64_write_u32(writer, reference);
             x64_debug_location_write(writer, -(int64_t)builder->layouts[node].frame_offset -
@@ -10514,11 +10520,11 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
             X64_Type type = builder->layouts[node].type;
             uint32_t reference = x64_debug_type_write(builder, types, type);
             assert(reference != 0);
-            cursor = x64_debug_cursor_move(debug->source, cursor,
+            cursor = x64_debug_cursor_move(debug, cursor, builder->nodes[node].file,
                                            builder->nodes[node].source_offset);
             x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_VARIABLE);
             x64_write_string(writer, builder->nodes[node].payload.for_statement.name);
-            x64_write_byte(writer, 1);
+            x64_debug_file_write(writer, builder->nodes[node].file);
             x64_write_u32(writer, cursor.line);
             x64_write_u32(writer, reference);
             x64_debug_location_write(writer, -(int64_t)builder->layouts[node].frame_offset -
@@ -10592,11 +10598,14 @@ static void x64_debug_line_write(X64_Builder *builder, size_t text_size_bytes) {
     static byte const HEADER[] = {1, 1, 1, 0xFB, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1};
     x64_write_bytes(writer, HEADER, sizeof(HEADER));
     x64_write_byte(writer, 0);                            // No directories besides the unit's.
-    // The one file: its path, in the directory of the unit, with no time and size.
-    x64_write_string(writer, debug->source_path);
-    x64_write_unsigned_leb128(writer, 0);
-    x64_write_unsigned_leb128(writer, 0);
-    x64_write_unsigned_leb128(writer, 0);
+    // The files, which are numbered from 1 here: the path of each, in the directory of the unit,
+    // with no time and size.
+    for (size_t i = 0; i < debug->file_count; i += 1) {
+        x64_write_string(writer, debug->files[i].path);
+        x64_write_unsigned_leb128(writer, 0);
+        x64_write_unsigned_leb128(writer, 0);
+        x64_write_unsigned_leb128(writer, 0);
+    }
     x64_write_byte(writer, 0);
     x64_patch_u32(writer, header_size_offset, (uint32_t)(writer->length - header_start));
 
@@ -10607,14 +10616,21 @@ static void x64_debug_line_write(X64_Builder *builder, size_t text_size_bytes) {
 
     size_t address = 0;
     uint32_t line = 1;
-    X64_Debug_Cursor cursor = {.offset = 0, .line_start = 0, .line = 1};
+    uint32_t file = 0;
+    X64_Debug_Cursor cursor = {.file = 0, .offset = 0, .line_start = 0, .line = 1};
     for (size_t i = 0; i < builder->row_count; i += 1) {
         X64_Debug_Row row = builder->rows[i];
         if (row.kind != X64_DEBUG_ROW_KIND_LINE) {
             continue;
         }
         assert(row.code_offset >= address);
-        cursor = x64_debug_cursor_move(debug->source, cursor, row.source_offset);
+        // The table of the lines starts in the first file.
+        if (row.file != file) {
+            x64_write_byte(writer, X64_DWARF_LNS_SET_FILE);
+            x64_write_unsigned_leb128(writer, (size_t)row.file + 1);
+            file = row.file;
+        }
+        cursor = x64_debug_cursor_move(debug, cursor, row.file, row.source_offset);
         if (row.code_offset > address) {
             x64_write_byte(writer, X64_DWARF_LNS_ADVANCE_PC);
             x64_write_unsigned_leb128(writer, row.code_offset - address);
@@ -11063,19 +11079,29 @@ static void x64_debug_structs_write(X64_Builder *builder, X64_Debug_Types types)
 }
 
 /**
- * Returns the cursor at `offset` in `source`, read on from `cursor`, or from the start when the
- * offset is before it, so that places in the order of the source are counted in one pass.
+ * Writes the attribute of the file of a declaration, which is a node of the file `file`: the
+ * files are numbered from 1 in the table of the lines.
  */
-static X64_Debug_Cursor x64_debug_cursor_move(Str source, X64_Debug_Cursor cursor,
-                                              size_t offset) {
-    // The place of a node of an imported file is in the source of that file, which this is not, so
-    // it is taken as the end of this one. Nothing about the program is in it.
+static void x64_debug_file_write(X64_Writer *writer, size_t file) {
+    x64_write_unsigned_leb128(writer, file + 1);
+}
+
+/**
+ * Returns the cursor at `offset` of the source of the file `file`, which `debug` has, from
+ * `cursor`: further on in the same source from where it was, and from the start of the source
+ * otherwise.
+ */
+static X64_Debug_Cursor x64_debug_cursor_move(X64_Debug const *debug, X64_Debug_Cursor cursor,
+                                              size_t file, size_t offset) {
+    assert(file < debug->file_count);
+
+    Str source = debug->files[file].source;
     if (offset > source.length) {
         offset = source.length;
     }
 
-    if (offset < cursor.offset) {
-        cursor = (X64_Debug_Cursor){.offset = 0, .line_start = 0, .line = 1};
+    if (file != cursor.file || offset < cursor.offset) {
+        cursor = (X64_Debug_Cursor){.file = file, .offset = 0, .line_start = 0, .line = 1};
     }
     for (size_t i = cursor.offset; i < offset; i += 1) {
         if (source.bytes[i] == '\n') {
