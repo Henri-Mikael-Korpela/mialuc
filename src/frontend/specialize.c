@@ -736,6 +736,7 @@ static Specialize_Deduction specialize_call_deduce(Specializer *specializer, Ast
                               (constant.type == CONSTANT_TYPE_UNTYPED_BOOL ||
                                constant.type == CONSTANT_TYPE_UNTYPED_FLOAT ||
                                constant.type == CONSTANT_TYPE_UNTYPED_INTEGER ||
+                               constant.type == CONSTANT_TYPE_UNTYPED_RUNE ||
                                constant.type == CONSTANT_TYPE_UNTYPED_STRING ||
                                constant.type == CONSTANT_TYPE_RUNE);
             if (is_type && not is_untyped_pass) {
@@ -1660,6 +1661,7 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         case CONSTANT_TYPE_UNTYPED_BOOL:
         case CONSTANT_TYPE_UNTYPED_FLOAT:
         case CONSTANT_TYPE_UNTYPED_INTEGER:
+        case CONSTANT_TYPE_UNTYPED_RUNE:
         case CONSTANT_TYPE_UNTYPED_STRING:
             break;
         }

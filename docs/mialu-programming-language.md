@@ -415,7 +415,7 @@ rocket : Rune = '\U0001F680'
 
 The source of a program is UTF-8, and a character in it can take one to four bytes, which a rune does not care about: `'A'` takes one byte and is 65, `'é'` takes two and is 233, `'芋'` takes three and is 33419, and `'🚀'` takes four and is 128640. What a rune holds is the number of the character and not its bytes, so it is the same whatever the encoding of the text that the character is in. A rune is one character, which is one code point: a letter with an accent that is written as a letter and a combining mark is two code points, and so is two runes, and a literal of both is an error, while the one code point of the letter, `'é'`, is a rune. A character that is not valid UTF-8 is an error, and so is a number that is not a Unicode character: a surrogate, U+D800 to U+DFFF, and a number above 0x10FFFF.
 
-A rune literal has the type `Rune`, and it is not an untyped number: `'A'` is not an `Int` and not a `Byte`, `x : Int = 'A'` is an error and so is `x : Rune = 65`. A `Rune` is converted to an `Int`, to the 4 bytes of its UTF-8 encoding, and from a `Byte` with a [cast](#casts), as in `cast(Int)'A'`, which is 65. A rune literal is one literal, so it is a constant, which can be a [constant](#constants) with or without its type, `FIRST :: 'A'` and `LAST : Rune : 'Z'`, and a global variable, a parameter, a field, an element of an array and what a pointer points to can be one. The default value of a `Rune` is the character with the code point 0.
+A rune literal is untyped, but it is not an untyped number: it is a `Rune`, or a [`Byte`](#bytes) where one is wanted and the character is in the ASCII range. It is never an `Int` or another number, so `x : Int = 'A'` is an error and so is `x : Rune = 65`. A `Rune` is converted to an `Int`, to the 4 bytes of its UTF-8 encoding, and from a `Byte` with a [cast](#casts), as in `cast(Int)'A'`, which is 65. A rune literal is one literal, so it is a constant, which can be a [constant](#constants) with or without its type: `FIRST :: 'A'` is untyped, like the literal, and `LAST : Rune : 'Z'` has the type `Rune`. And a global variable, a parameter, a field, an element of an array and what a pointer points to can be one. The default value of a `Rune` is the character with the code point 0.
 
 Runes have an order, the order of their code points, so all six [comparison operators](#comparison-operators) work on two runes, and `character >= 'A' and character <= 'Z'` is true for an upper case letter of the ASCII range. Which characters come where in the order is the order of Unicode and not of an alphabet, so it is not the order of a dictionary, and the characters of other alphabets and the emojis are above the letters of ASCII. A rune has no arithmetic, because a sum of two characters is not a character: `'a' + 1` is an error.
 
@@ -441,7 +441,7 @@ The escape sequences are:
 
 The digits of a hexadecimal number are of either case, so `'\u00e9'` and `'\u00E9'` are the same rune. A number has all of its digits, so `'\x4'` is an error, and so is a number that is not a Unicode character: `'\ud800'` is a surrogate, and `'\U00110000'` is above the last code point. The octal form takes exactly three digits, so the character with the code point 0 is `'\000'` or `'\x00'`, and not `'\0'`. A backslash followed by anything else, such as `'\q'`, is an error. The single quote is written `'\''` in a rune literal, because a quote that is not escaped ends it, while the double quote, which is no problem there, can be written either way. A character that is a line break cannot be written as itself, because a literal is on one line, so a new line is `'\n'`.
 
-An escape sequence is a way to write one character, so a rune literal that has one is the same rune as the character: `'\u0041'`, `'\x41'`, `'\101'` and `'A'` are all 65. The ones that are in the ASCII range, such as `'\n'`, `'\t'` and `'\x41'`, are one byte in UTF-8, so a rune that has one is compared with a [`Byte`](#bytes) with `==` and `not=`. The escape sequences are only for rune literals now: a string has no escape sequences yet, and a backslash in one is an error.
+An escape sequence is a way to write one character, so a rune literal that has one is the same rune as the character: `'\u0041'`, `'\x41'`, `'\101'` and `'A'` are all 65. The ones that are in the ASCII range, such as `'\n'`, `'\t'` and `'\x41'`, are one byte in UTF-8, so a rune that has one is a [`Byte`](#bytes) where one is wanted. The escape sequences are only for rune literals now: a string has no escape sequences yet, and a backslash in one is an error.
 
 > **Lessons learnt from C** In C, a character literal such as `'A'` is an `int`, and the type `char` is a byte that may or may not be signed, so text in UTF-8 is a sequence of numbers that are not characters, and a character that takes several bytes cannot be one literal. In Mialu a character is a `Rune`, which is as wide as the largest code point, and its literal is one character in any alphabet.
 
@@ -542,14 +542,24 @@ A `Byte` is made an `Int` with a [cast](#casts), `cast(Int)b`, which never loses
 
 An untyped integer from 0 to 255, which is a literal, a constant without a type or a constant expression of them, is a `Byte` where a `Byte` is wanted, so `b : Byte = 200`, `b >= 65` and `[3]Byte { 1, 2, 3 }` need no conversion, and `b : Byte = 300` is an error, see [Untyped constants](#untyped-constants). An `Int` is never a `Byte`, whatever its value, because its value is known only when the program runs.
 
-A `Byte` can be compared with `==` and `not=` to a rune, which is how a character is looked for in bytes: `b == 'A'` holds when the byte is 65, and `b == '\n'` when it is the new line, which is a rune that is written as an [escape sequence](#characters). The rune must be known when the program is compiled, so a rune literal or a constant, and it must be in the ASCII range, from 0 to 127, because a character in that range is one byte in UTF-8, and is the byte that has its number, which no other character is. A rune above 127, such as `'é'`, takes more than one byte, so `b == 'é'` is an error, and so is comparing a `Byte` with a `Rune` that is a variable, which can be any character. The order of the two is not defined, so `b < 'z'` is an error, and a rune can come on either side. A `Byte` above 127 is never the same as a rune in the range:
+An untyped rune, which is a rune literal or a constant of one that has no type, such as `ZERO :: '0'`, is a `Byte` where a `Byte` is wanted too, when it is in the ASCII range, from 0 to 127, because a character in that range is one byte in UTF-8, and is the byte that has its number, which no other character is. So a character is looked for, ordered and kept in bytes without a number or a [cast](#casts): in a comparison with a `Byte`, with all six [comparison operators](#comparison-operators) and the rune on either side, in a [bitwise operator](#bitwise-operators) with a `Byte`, and in a definition, an assignment, an argument, a returned value, a field of a struct, an element of an array, a typed constant such as `DOT : Byte : '.'`, the initial value of a global variable and the pattern of a [match statement](#match-statements). `b == '\n'` holds when the byte is the new line, which is a rune that is written as an [escape sequence](#characters). A rune above 127, such as `'é'`, takes more than one byte, so `b == 'é'` is an error, and a `Byte` above 127 is never the same as a rune in the range. Where nothing wants a `Byte`, an untyped rune is a `Rune`, so `character := ZERO` defines a `Rune`.
 
 ```mialu
-is_line_end :: proc(b: Byte) Bool ->
-    return b == '\n' or b == '\r'
+ZERO :: '0'
+NINE :: '9'
+
+is_digit :: proc(b: Byte) Bool ->
+    return b >= ZERO and b <= NINE
+
+digit_or_question :: proc(b: Byte) Byte ->
+    if is_digit(b) ->
+        return b
+    return '?'
 ```
 
-A rune of the same kind is also given to a procedure where the parameter is a `Byte`, as the byte that it is, so a character does not have to be written as a number or a cast: with `is_byte :: proc(b: Byte, wanted: Byte) Bool`, `is_byte(b, '.')` is the same as `is_byte(b, 46)`. It must be known when the program is compiled and be in the ASCII range, from 0 to 127, for the reason that a comparison has, so `is_byte(b, 'é')` is an error, and so is a `Rune` that is a variable. This is the only place where a rune is converted to a `Byte` without a [cast](#casts): an assignment, `b : Byte = '.'`, a return value, a field and an element of an array still need `cast(Byte)'.'`. In a call of a [polymorphic procedure](#polymorphic-procedures) the rune does not give a type parameter its type when another argument does, so `find_first_index_of(bytes, '.')` with `bytes` of `[]Byte` makes `T` a `Byte`, and the rune is the byte of the dot. When nothing else gives the type parameter its type, the rune gives it `Rune`:
+A `Rune` can be any character, so it is not a `Byte`: a variable of the type `Rune` is not compared with a `Byte` or given to one. A constant that has the type, such as `LETTER : Rune : 'a'`, is known when the program is compiled, so when it is in the ASCII range it is compared with a `Byte` with `==` and `not=`, given to a parameter of the type `Byte` and matched by a `Byte`. It is not ordered with a `Byte`, and it is not a `Byte` anywhere else, which a constant without a type is, `LETTER :: 'a'`.
+
+In a call of a [polymorphic procedure](#polymorphic-procedures) a rune does not give a type parameter its type when another argument does, so `find_first_index_of(bytes, '.')` with `bytes` of `[]Byte` makes `T` a `Byte`, and the rune is the byte of the dot. When nothing else gives the type parameter its type, the rune gives it `Rune`:
 
 ```mialu
 dot_index := mu.find_first_index_of(name, '.')
@@ -952,7 +962,7 @@ is_even :: proc(n: Int) Bool ->
     return n / 2 * 2 == n
 ```
 
-Both operands must have the same type, because nothing is converted. Two [`Int`](#integers) values can be compared with all six operators, and the comparison is signed. Two [`Rune`](#characters) values can be compared with all six operators too, and the comparison is of their code points. Two [floats](#floating-point-numbers) of one type can be compared with all six operators too, and an untyped float is of that type there, so `x < 0.5` is allowed whether `x` is an `F32` or an `F64`. A comparison with not a number is false, except `not=`, which is true. `Int`, `Byte`, `Rune` and the floats are the only types that have an order, so `<`, `<=`, `>` and `>=` are defined for them only. Two [`Bool`](#booleans) values can be compared with `==` and `not=`, so `a not= b` holds when exactly one of them is `true`. Two pointers can be compared with `==` and `not=` as well, and so can two [pointers to procedures](#pointers-to-procedures), see [Null and lifetime](#null-and-lifetime). Two members of one [enum](#enumerations) can be compared with `==` and `not=` too. Two [`Byte`](#bytes) values can be compared with all six operators, and the comparison is of the numbers from 0 to 255; an untyped integer from 0 to 255 is a `Byte` when the other operand is one, so `b >= 65` is allowed, but a `Byte` is never compared with an `Int`. Two [strings](#strings) can be compared with `==` and `not=`: they are the same when they have the same length and the same bytes, so `"go"` is not the same as `"gone"` or `"Go"`, and `""` is the same as the empty string only. A string has no order, so `<`, `<=`, `>` and `>=` are errors for strings, and so is the comparison of a [`C_Str`](#c-strings), which has no length that is known, with anything. An operand is a `Str` or an untyped string, such as a literal, which is a `Str` there. The comparison of two constants is a constant, which is worked out when the program is compiled, so `SAME :: "a" == "b"` is the untyped truth value `false`. Strings that are known only when the program runs are compared then, byte by byte, and the comparison stops at the first byte that differs. Two arrays, two dynamic arrays or two array slices of the same type of elements, such as `Byte` or `Int`, can be compared with `==` and `not=` too, but not an array, a dynamic array and a slice with each other, see [Comparing arrays and slices](#comparing-arrays-and-slices). A `Byte` can be compared with `==` and `not=` to a rune that is known when the program is compiled and is in the ASCII range, see [Bytes](#bytes), and an array, a dynamic array or an array slice of `Byte` to a string that is known then and is ASCII, see [Comparing bytes with a string](#comparing-bytes-with-a-string). Example:
+Both operands must have the same type, because nothing is converted. Two [`Int`](#integers) values can be compared with all six operators, and the comparison is signed. Two [`Rune`](#characters) values can be compared with all six operators too, and the comparison is of their code points. Two [floats](#floating-point-numbers) of one type can be compared with all six operators too, and an untyped float is of that type there, so `x < 0.5` is allowed whether `x` is an `F32` or an `F64`. A comparison with not a number is false, except `not=`, which is true. `Int`, `Byte`, `Rune` and the floats are the only types that have an order, so `<`, `<=`, `>` and `>=` are defined for them only. Two [`Bool`](#booleans) values can be compared with `==` and `not=`, so `a not= b` holds when exactly one of them is `true`. Two pointers can be compared with `==` and `not=` as well, and so can two [pointers to procedures](#pointers-to-procedures), see [Null and lifetime](#null-and-lifetime). Two members of one [enum](#enumerations) can be compared with `==` and `not=` too. Two [`Byte`](#bytes) values can be compared with all six operators, and the comparison is of the numbers from 0 to 255; an untyped integer from 0 to 255 is a `Byte` when the other operand is one, so `b >= 65` is allowed, but a `Byte` is never compared with an `Int`. Two [strings](#strings) can be compared with `==` and `not=`: they are the same when they have the same length and the same bytes, so `"go"` is not the same as `"gone"` or `"Go"`, and `""` is the same as the empty string only. A string has no order, so `<`, `<=`, `>` and `>=` are errors for strings, and so is the comparison of a [`C_Str`](#c-strings), which has no length that is known, with anything. An operand is a `Str` or an untyped string, such as a literal, which is a `Str` there. The comparison of two constants is a constant, which is worked out when the program is compiled, so `SAME :: "a" == "b"` is the untyped truth value `false`. Strings that are known only when the program runs are compared then, byte by byte, and the comparison stops at the first byte that differs. Two arrays, two dynamic arrays or two array slices of the same type of elements, such as `Byte` or `Int`, can be compared with `==` and `not=` too, but not an array, a dynamic array and a slice with each other, see [Comparing arrays and slices](#comparing-arrays-and-slices). A `Byte` can be compared with a rune that is known when the program is compiled and is in the ASCII range, with all six operators when the rune is untyped, see [Bytes](#bytes), and an array, a dynamic array or an array slice of `Byte` to a string that is known then and is ASCII, see [Comparing bytes with a string](#comparing-bytes-with-a-string). Example:
 
 ```mialu
 is_help :: proc(command: Str) Bool ->
@@ -1169,15 +1179,17 @@ A rune that is known when the program is compiled, which is a rune literal or a 
 
 ```mialu
 SPACE :: cast(Int)' '
-LETTER : Byte : cast(Byte)'a'
+LATIN : Byte : cast(Byte)'é'
 NEXT :: SPACE + 1
 ```
 
-`SPACE` is the `Int` 32 and `LETTER` the `Byte` 97, and they are typed constants like any that is written `SPACE : Int : 32`, so `SPACE` is not given to a `Byte`, and `NEXT` is the `Int` 33. Every integer type but a `Byte` holds the code point of every character, but a `Byte` holds the characters up to 255, so `cast(Byte)'é'` is the `Byte` 233 and `cast(Byte)'芋'` is an error, [E0460](error-codes.md). The cast of anything else, such as an `Int`, a `Byte` or a variable, is not a constant: in a procedure, `cast(Int)c` for a variable `c` is worked out when the program runs. A rune that is not known then is not cast to a `Byte`, because it may not fit.
+`SPACE` is the `Int` 32 and `LATIN` the `Byte` 233, and they are typed constants like any that is written `SPACE : Int : 32`, so `SPACE` is not given to a `Byte`, and `NEXT` is the `Int` 33. Every integer type but a `Byte` holds the code point of every character, but a `Byte` holds the characters up to 255, so `cast(Byte)'é'` is the `Byte` 233 and `cast(Byte)'芋'` is an error, [E0460](error-codes.md). The cast of anything else, such as an `Int`, a `Byte` or a variable, is not a constant: in a procedure, `cast(Int)c` for a variable `c` is worked out when the program runs. A rune that is not known then is not cast to a `Byte`, because it may not fit.
+
+A character of the ASCII range needs no cast to be a `Byte`, since an [untyped rune](#bytes) is one where a `Byte` is wanted. The cast to a `Byte` is for the characters from 128 to 255, whose number is then the byte, which is not how UTF-8 writes them:
 
 ```mialu
-question_mark :: proc() Byte ->
-    return cast(Byte)'?'
+degree_sign :: proc() Byte ->
+    return cast(Byte)'°'
 ```
 
 > **Lessons learnt from C** In C, a cast is written `(int)x` whatever it does, so one spelling converts a number, throws away the high bits of another, and reinterprets a pointer as an integer, and it is easy to confuse with a parenthesized expression. In Mialu a cast is a keyword that is found by searching for it, and it is allowed only where nothing is lost.
@@ -1220,18 +1232,19 @@ both :: proc() Int ->
     return count + cast(Int)small
 ```
 
-An untyped constant becomes a value of its type when the program is compiled, so nothing is converted while the program runs, and only where its value fits: `b : Byte = 300` and `b : Byte = LIMIT + 100` are errors, because 300 is not a `Byte`. There are four untyped kinds. Each has a default type, which is the type that an untyped constant has where its place does not say which type it wants, such as the value of a variable without a type, `x := LIMIT`:
+An untyped constant becomes a value of its type when the program is compiled, so nothing is converted while the program runs, and only where its value fits: `b : Byte = 300` and `b : Byte = LIMIT + 100` are errors, because 300 is not a `Byte`. There are five untyped kinds. Each has a default type, which is the type that an untyped constant has where its place does not say which type it wants, such as the value of a variable without a type, `x := LIMIT`:
 
 | Kind | Literals | Becomes | Default type |
 | ---- | -------- | ------- | ------------ |
 | Untyped integer | `42`, `0b101010`, `0x2A` | `Int`, an `I64`, a `U64` when it is not negative, an `I32` when it is from -2147483648 to 2147483647, a `U32` when it is from 0 to 4294967295, a `Byte` when it is from 0 to 255, or a [type of C](#untyped-numbers-as-types-of-c) that it fits | `Int` |
 | Untyped float | `1.42`, `0.5` | `F32`, when it is not above the largest `F32`, `F64`, or a [type of C](#untyped-numbers-as-types-of-c) that it fits, which for `C_Int` and `C_UInt` takes no fraction | `F64` |
+| Untyped rune | `'A'`, `'\n'` | `Rune`, or a [`Byte`](#bytes) when it is in the ASCII range, from 0 to 127 | `Rune` |
 | Untyped boolean | `true`, `false` | `Bool` | `Bool` |
 | Untyped string | `"Hello"` | `Str`, or a `C_Str` | `Str` |
 
 `nil` is untyped in the same way: it is a pointer of any type, see [Null and lifetime](#null-and-lifetime).
 
-Two untyped operands give an untyped result, so `LIMIT * 2` is the untyped integer 400. A comparison of constants, such as `LIMIT > 100`, gives an untyped boolean, and so do `and`, `or` and `not` of untyped booleans. An untyped integer next to an `Int` that is known only when the program runs, as in `x + 1`, becomes an `Int`, and one that is compared with a `Byte`, as in `b == 65`, becomes a `Byte`, which it must fit in.
+Two untyped operands give an untyped result, so `LIMIT * 2` is the untyped integer 400. A comparison of constants, such as `LIMIT > 100`, gives an untyped boolean, and so do `and`, `or` and `not` of untyped booleans. An untyped integer next to an `Int` that is known only when the program runs, as in `x + 1`, becomes an `Int`, and one that is compared with a `Byte`, as in `b == 65`, becomes a `Byte`, which it must fit in, and so does an untyped rune, as in `b == 'A'`.
 
 An untyped string is a `C_Str` where one is wanted, such as for a parameter of a [foreign procedure](#foreign-procedures), and it is then what `str_to_c_str` of it gives, see [Strings](#strings). So `puts("Hello")` passes the string to the C library without a call of `str_to_c_str`.
 
@@ -2798,7 +2811,7 @@ The procedures whose second value is always `true` give the same value as a cast
 `try_int_to_byte` makes a `Byte` of an `Int`, when there is a `Byte` that has its number. An `Int` is never a `Byte` without it, whatever its value, because its value is known only when the program runs, see [Bytes](#bytes). It takes one `Int`, or an untyped integer, and it gives two values, which is why the call is written as the definition of two names, see [Multiple return values](#multiple-return-values): the first is the `Byte` that has the same number, and the second is a `Bool` that says whether the number is from 0 to 255, which are the numbers that a `Byte` holds:
 
 ```mialu
-NOT_A_DIGIT : Byte : cast(Byte)'?'
+NOT_A_DIGIT : Byte : '?'
 
 digit_of :: proc(number: Int) Byte ->
     digit, is_byte := try_int_to_byte(48 + number)

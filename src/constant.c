@@ -97,6 +97,7 @@ static bool           constant_type_is_float   (Constant_Type type);
 static bool           constant_type_is_integer (Constant_Type type);
 static bool           constant_type_is_string  (Constant_Type type);
 static bool           constant_type_is_untyped (Constant_Type type);
+static bool           constant_type_is_rune    (Constant_Type type);
 
 Constant_Value constant_evaluate(Ast_Node *nodes, size_t node_count,
                                  Semantic_Binding const *bindings, Constant_Value *values,
@@ -206,8 +207,15 @@ static Ast_Node_Index constant_definition_type(Ast_Node const *nodes, Ast_Node_I
 bool constant_is_byte(Constant_Value value) {
     assert(value.status == CONSTANT_STATUS_OK);
 
-    return value.type == CONSTANT_TYPE_UNTYPED_INTEGER && value.integer >= 0 &&
-           value.integer <= 255;
+    int64_t largest = 0;
+    if (value.type == CONSTANT_TYPE_UNTYPED_INTEGER) {
+        largest = UINT8_MAX;
+    } else if (value.type == CONSTANT_TYPE_UNTYPED_RUNE) {
+        largest = INT8_MAX;
+    } else {
+        return false;
+    }
+    return value.integer >= 0 && value.integer <= largest;
 }
 
 bool constant_is_i32(Constant_Value value) {
@@ -388,6 +396,8 @@ Constant_Type constant_type_default(Constant_Type type) {
         return CONSTANT_TYPE_BOOL;
     case CONSTANT_TYPE_UNTYPED_INTEGER:
         return CONSTANT_TYPE_INT;
+    case CONSTANT_TYPE_UNTYPED_RUNE:
+        return CONSTANT_TYPE_RUNE;
     case CONSTANT_TYPE_UNTYPED_STRING:
         return CONSTANT_TYPE_STR;
     }
@@ -455,7 +465,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         return constant_step_done(constant_make(CONSTANT_TYPE_UNTYPED_INTEGER,
                                                 current->payload.integer_literal.value));
     case AST_NODE_TYPE_RUNE_LITERAL:
-        return constant_step_done(constant_make(CONSTANT_TYPE_RUNE,
+        return constant_step_done(constant_make(CONSTANT_TYPE_UNTYPED_RUNE,
                                                 (int64_t)current->payload.rune_literal.value));
     case AST_NODE_TYPE_STRING_LITERAL: {
         Constant_Value string = constant_make(CONSTANT_TYPE_UNTYPED_STRING, 0);
@@ -538,8 +548,22 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         }
 
         // An untyped number takes the type of C of the other operand, of every operator but a
-        // shift, whose count is not of the type of what is shifted.
+        // shift, whose count is not of the type of what is shifted. An untyped rune that is
+        // compared or worked bit by bit with a `Byte` is the byte that it is.
         Constant_Value operands[2] = {values[left], values[right]};
+        bool is_byte_rune_taken = current->node_type == AST_NODE_TYPE_COMPARISON ||
+                                  ast_node_type_is_bitwise(current->node_type);
+        for (size_t i = 0; i < 2 && is_byte_rune_taken; i += 1) {
+            if (operands[i].type != CONSTANT_TYPE_UNTYPED_RUNE ||
+                operands[1 - i].type != CONSTANT_TYPE_BYTE) {
+                continue;
+            }
+            if (not constant_is_byte(operands[i])) {
+                return constant_step_done(
+                    constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, node));
+            }
+            operands[i].type = CONSTANT_TYPE_UNTYPED_INTEGER;
+        }
         if (not ast_node_type_is_shift(current->node_type)) {
             for (size_t i = 0; i < 2; i += 1) {
                 Constant_Type other = operands[1 - i].type;
@@ -584,7 +608,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         }
         Constant_Value value = values[operand];
         Constant_Type target = CONSTANT_TYPE_INT;
-        if (value.status != CONSTANT_STATUS_OK || value.type != CONSTANT_TYPE_RUNE ||
+        if (value.status != CONSTANT_STATUS_OK || not constant_type_is_rune(value.type) ||
             not constant_cast_target(current->payload.cast.type_name, &target)) {
             return constant_step_done(constant_fail(CONSTANT_STATUS_NOT_CONSTANT,
                                                     AST_NODE_INDEX_NONE));
@@ -745,9 +769,9 @@ static Constant_Value constant_convert(Ast_Node const *nodes, Ast_Node_Index def
         target = CONSTANT_TYPE_F64;
         untyped = CONSTANT_TYPE_UNTYPED_FLOAT;
     } else if (str_equals(name, STR("Rune"))) {
-        // No untyped constant is a rune, so only a rune literal or a rune constant is.
+        // A rune literal, or a rune constant. No number is a rune.
         target = CONSTANT_TYPE_RUNE;
-        untyped = CONSTANT_TYPE_RUNE;
+        untyped = CONSTANT_TYPE_UNTYPED_RUNE;
     } else if (str_equals(name, STR("Bool"))) {
         target = CONSTANT_TYPE_BOOL;
         untyped = CONSTANT_TYPE_UNTYPED_BOOL;
@@ -768,7 +792,9 @@ static Constant_Value constant_convert(Ast_Node const *nodes, Ast_Node_Index def
         }
         return constant_to_c(target, value);
     }
-    if (value.type != untyped) {
+    // A `Byte` is made of an untyped rune too, when it is in the ASCII range.
+    bool is_byte_rune = target == CONSTANT_TYPE_BYTE && value.type == CONSTANT_TYPE_UNTYPED_RUNE;
+    if (value.type != untyped && not is_byte_rune) {
         return constant_fail(CONSTANT_STATUS_TYPE_MISMATCH, definition);
     }
     if (target == CONSTANT_TYPE_BYTE && not constant_is_byte(value)) {
@@ -841,8 +867,8 @@ static Constant_Value constant_concatenate(Constant_Evaluation const *evaluation
 
     bool is_left_string = constant_type_is_string(left.type);
     bool is_right_string = constant_type_is_string(right.type);
-    bool is_left_rune = left.type == CONSTANT_TYPE_RUNE;
-    bool is_right_rune = right.type == CONSTANT_TYPE_RUNE;
+    bool is_left_rune = constant_type_is_rune(left.type);
+    bool is_right_rune = constant_type_is_rune(right.type);
     if (not ((is_left_string and (is_right_string or is_right_rune)) or
              (is_left_rune and is_right_string))) {
         return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, concatenation);
@@ -1505,8 +1531,9 @@ static Constant_Value constant_comparison(Ast_Node const *nodes, Ast_Node_Index 
         return constant_make(CONSTANT_TYPE_UNTYPED_BOOL, integer);
     } else if ((left.type == CONSTANT_TYPE_BYTE && right.type == CONSTANT_TYPE_RUNE) ||
                (left.type == CONSTANT_TYPE_RUNE && right.type == CONSTANT_TYPE_BYTE)) {
-        // A `Byte` and a rune are compared with `==` and `not=` when the rune is in the ASCII range,
-        // which is one byte in UTF-8, by the number that both are.
+        // A `Byte` and a rune that has the type `Rune` are compared with `==` and `not=` when the
+        // rune is in the ASCII range, which is one byte in UTF-8, by the number that both are. An
+        // untyped rune is a `Byte` there, see `constant_step`.
         if (not is_equality) {
             return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, comparison);
         }
@@ -1514,7 +1541,7 @@ static Constant_Value constant_comparison(Ast_Node const *nodes, Ast_Node_Index 
         if (rune.integer < 0 || rune.integer > 0x7F) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
         }
-    } else if (left.type == CONSTANT_TYPE_RUNE && right.type == CONSTANT_TYPE_RUNE) {
+    } else if (constant_type_is_rune(left.type) && constant_type_is_rune(right.type)) {
         // Runes are compared by their code points, with every operator, like numbers.
     } else if (constant_type_is_bool(left.type) && constant_type_is_bool(right.type)) {
         if (not is_equality) {
@@ -1630,13 +1657,18 @@ static bool constant_type_is_integer(Constant_Type type) {
            type == CONSTANT_TYPE_UNTYPED_INTEGER;
 }
 
+static bool constant_type_is_rune(Constant_Type type) {
+    return type == CONSTANT_TYPE_RUNE || type == CONSTANT_TYPE_UNTYPED_RUNE;
+}
+
 static bool constant_type_is_string(Constant_Type type) {
     return type == CONSTANT_TYPE_STR || type == CONSTANT_TYPE_UNTYPED_STRING;
 }
 
 static bool constant_type_is_untyped(Constant_Type type) {
     return type == CONSTANT_TYPE_UNTYPED_BOOL || type == CONSTANT_TYPE_UNTYPED_FLOAT ||
-           type == CONSTANT_TYPE_UNTYPED_INTEGER || type == CONSTANT_TYPE_UNTYPED_STRING;
+           type == CONSTANT_TYPE_UNTYPED_INTEGER || type == CONSTANT_TYPE_UNTYPED_RUNE ||
+           type == CONSTANT_TYPE_UNTYPED_STRING;
 }
 
 static Constant_Value constant_float_make(Constant_Type type, double floating) {

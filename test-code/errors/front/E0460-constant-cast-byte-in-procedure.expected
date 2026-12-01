@@ -1,4 +1,4 @@
-error[E0460]: the number at 'Byte' does not fit in its type
+error[E0460]: the value at 'Byte' does not fit in its type
  --> test-code/errors/front/E0460-constant-cast-byte-in-procedure.mu:4:15
   |
 2 |
@@ -7,6 +7,6 @@ error[E0460]: the number at 'Byte' does not fit in its type
   |               ^^^^
 5 |     return 0
   |
-  = note: an untyped number must fit in the type that it becomes: a Byte holds 0 to 255, an integer
-          type holds the numbers of its range, and a C_Int or a C_UInt takes a float only when it
-          has no fraction
+  = note: an untyped number or rune must fit in the type that it becomes: a Byte holds 0 to 255 and
+          takes an ASCII rune, from 0 to 127, an integer type holds the numbers of its range, and a
+          C_Int or a C_UInt takes a float only when it has no fraction

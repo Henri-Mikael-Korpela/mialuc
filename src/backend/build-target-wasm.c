@@ -539,7 +539,7 @@ static void            wasm_remainder_write                   (Wasm_Builder *bui
                                                                Ast_Node_Index procedure,
                                                                Ast_Node_Index operation);
 static bool            wasm_type_is_32_bit_integer            (Wasm_Type type);
-static bool            wasm_is_ascii_rune_constant            (Wasm_Builder const *builder,
+static bool            wasm_is_typed_ascii_rune            (Wasm_Builder const *builder,
                                                                Ast_Node_Index expression);
 static bool            wasm_is_ascii_string_constant          (Wasm_Builder const *builder,
                                                                Ast_Node_Index expression);
@@ -3184,7 +3184,7 @@ static Wasm_Type wasm_match_subject_type(Wasm_Builder const *builder, Ast_Node_I
  */
 static bool wasm_match_constant_is_accepted(Wasm_Builder const *builder, Wasm_Type subject,
                                             Ast_Node_Index pattern) {
-    if (subject.kind == WASM_VALUE_TYPE_BYTE && wasm_is_ascii_rune_constant(builder, pattern)) {
+    if (subject.kind == WASM_VALUE_TYPE_BYTE && wasm_is_typed_ascii_rune(builder, pattern)) {
         return true;
     }
     return wasm_constant_is_accepted(subject, builder->constants[pattern]);
@@ -3894,7 +3894,7 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
         // A rune that is known when the program is compiled and is in the ASCII range is the byte
         // that is its UTF-8 encoding, which a `Byte` parameter is given, as in a comparison.
         bool is_byte_rune = parameter_type.kind == WASM_VALUE_TYPE_BYTE &&
-                            wasm_is_ascii_rune_constant(builder, argument);
+                            wasm_is_typed_ascii_rune(builder, argument);
         if (not is_byte_rune &&
             not wasm_expression_is_accepted(builder, parameter_type, argument)) {
             return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
@@ -5395,8 +5395,10 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
     // there is no untyped number that is one. A `Byte` is compared with one that is in the ASCII
     // range below.
     bool is_byte_and_rune_constant =
-        (left_type.kind == WASM_VALUE_TYPE_BYTE && wasm_is_ascii_rune_constant(builder, right)) ||
-        (right_type.kind == WASM_VALUE_TYPE_BYTE && wasm_is_ascii_rune_constant(builder, left));
+        (left_type.kind == WASM_VALUE_TYPE_BYTE &&
+         (wasm_is_byte_literal(builder, right) || wasm_is_typed_ascii_rune(builder, right))) ||
+        (right_type.kind == WASM_VALUE_TYPE_BYTE &&
+         (wasm_is_byte_literal(builder, left) || wasm_is_typed_ascii_rune(builder, left)));
     if (not is_byte_and_rune_constant &&
         (left_type.kind == WASM_VALUE_TYPE_RUNE || right_type.kind == WASM_VALUE_TYPE_RUNE)) {
         Wasm_Type rune_type = wasm_type_make(WASM_VALUE_TYPE_RUNE);
@@ -5474,13 +5476,13 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
             node->payload.comparison.operator == AST_COMPARISON_OPERATOR_NOT_EQUAL;
         if (left_type.kind != WASM_VALUE_TYPE_BYTE &&
             not wasm_is_byte_literal(builder, left) &&
-            not(is_equality_here && wasm_is_ascii_rune_constant(builder, left))) {
+            not(is_equality_here && wasm_is_typed_ascii_rune(builder, left))) {
             return wasm_comparison_fail(builder, left_type, right_type,
                              wasm_expression_subject(builder, definition, left));
         }
         if (right_type.kind != WASM_VALUE_TYPE_BYTE &&
             not wasm_is_byte_literal(builder, right) &&
-            not(is_equality_here && wasm_is_ascii_rune_constant(builder, right))) {
+            not(is_equality_here && wasm_is_typed_ascii_rune(builder, right))) {
             return wasm_comparison_fail(builder, left_type, right_type,
                              wasm_expression_subject(builder, definition, right));
         }
@@ -5929,10 +5931,12 @@ static bool wasm_type_is_byte_sequence(Wasm_Type type) {
 }
 
 /**
- * Returns whether `expression` is known when the program is compiled to be a rune in the ASCII
- * range, from 0 to 127, which is the same number as the byte that is its UTF-8 encoding.
+ * Returns whether `expression` is a constant that has the type `Rune` and is in the ASCII range,
+ * from 0 to 127, which is the same number as the byte that is its UTF-8 encoding. Such a constant
+ * is a `Byte` only where it is compared with `==` or `not=`, is an argument or is a pattern of a
+ * match. An untyped rune of the range is a `Byte` wherever one is wanted, see `constant_is_byte`.
  */
-static bool wasm_is_ascii_rune_constant(Wasm_Builder const *builder, Ast_Node_Index expression) {
+static bool wasm_is_typed_ascii_rune(Wasm_Builder const *builder, Ast_Node_Index expression) {
     return wasm_is_constant(builder, expression) &&
            builder->constants[expression].type == CONSTANT_TYPE_RUNE &&
            builder->constants[expression].integer >= 0 &&
@@ -9989,8 +9993,8 @@ static bool wasm_expression_is_accepted(Wasm_Builder const *builder, Wasm_Type t
 }
 
 /**
- * Returns whether `expression` is an untyped integer constant that is a `Byte` where one is wanted:
- * its number is from 0 to 255.
+ * Returns whether `expression` is an untyped constant that is a `Byte` where one is wanted: an
+ * integer from 0 to 255, or a rune in the ASCII range.
  */
 static bool wasm_is_byte_literal(Wasm_Builder const *builder, Ast_Node_Index expression) {
     assert(expression < builder->node_count);
@@ -10061,6 +10065,7 @@ static Wasm_Type wasm_constant_type(Constant_Type type) {
     case CONSTANT_TYPE_UNTYPED_BOOL:
     case CONSTANT_TYPE_UNTYPED_FLOAT:
     case CONSTANT_TYPE_UNTYPED_INTEGER:
+    case CONSTANT_TYPE_UNTYPED_RUNE:
     case CONSTANT_TYPE_UNTYPED_STRING:
         // The default type is never untyped.
         assert(false);
@@ -10072,7 +10077,8 @@ static Wasm_Type wasm_constant_type(Constant_Type type) {
 /**
  * Returns whether the constant `value` can be given where `target` is wanted. A typed constant must
  * have that type, like any value. An untyped one becomes any type that holds its value: an untyped
- * integer is an `Int`, or a `Byte` when it is from 0 to 255, an untyped float is an `F64`, or an
+ * integer is an `Int`, or a `Byte` when it is from 0 to 255, an untyped rune is a `Rune`, or a
+ * `Byte` when it is in the ASCII range, an untyped float is an `F64`, or an
  * `F32` when it is not above the largest one, an untyped truth value is a `Bool`, and an untyped
  * string is a `Str`, or a `C_Str`, which is the address of the bytes of its literal, because they
  * have a zero after them.
@@ -10117,6 +10123,9 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
                (target.kind == WASM_VALUE_TYPE_I32 && constant_is_i32(value)) ||
                (target.kind == WASM_VALUE_TYPE_U32 && constant_is_u32(value)) ||
                (target.kind == WASM_VALUE_TYPE_U64 && constant_is_u64(value));
+    case CONSTANT_TYPE_UNTYPED_RUNE:
+        return target.kind == WASM_VALUE_TYPE_RUNE ||
+               (target.kind == WASM_VALUE_TYPE_BYTE && constant_is_byte(value));
     case CONSTANT_TYPE_UNTYPED_STRING:
         return target.kind == WASM_VALUE_TYPE_STR || target.kind == WASM_VALUE_TYPE_C_STR;
     }

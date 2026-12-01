@@ -1102,7 +1102,8 @@ static bool main_node_type_is_arithmetic(Ast_Node_Type node_type) {
  */
 static bool main_constant_type_is_untyped(Constant_Type type) {
     return type == CONSTANT_TYPE_UNTYPED_BOOL || type == CONSTANT_TYPE_UNTYPED_FLOAT ||
-           type == CONSTANT_TYPE_UNTYPED_INTEGER || type == CONSTANT_TYPE_UNTYPED_STRING;
+           type == CONSTANT_TYPE_UNTYPED_INTEGER || type == CONSTANT_TYPE_UNTYPED_RUNE ||
+           type == CONSTANT_TYPE_UNTYPED_STRING;
 }
 
 /**
@@ -1279,6 +1280,8 @@ static char const *main_constant_type_text(Constant_Type type, bool is_constant)
         return is_constant ? "untyped float" : "F64";
     case CONSTANT_TYPE_UNTYPED_INTEGER:
         return is_constant ? "untyped Int" : "Int";
+    case CONSTANT_TYPE_UNTYPED_RUNE:
+        return is_constant ? "untyped Rune" : "Rune";
     case CONSTANT_TYPE_UNTYPED_STRING:
         return is_constant ? "untyped Str" : "Str";
     }
@@ -1809,6 +1812,7 @@ static bool main_constant_value_write(Ast_Node const *nodes, Semantic_Binding co
         }
         break;
     case CONSTANT_TYPE_RUNE:
+    case CONSTANT_TYPE_UNTYPED_RUNE:
         if (value.integer >= 0x20 && value.integer < 0x7F && value.integer != '\'' &&
             value.integer != '\\') {
             written = snprintf(text, text_size_bytes, "'%c' (%" PRId64 ")", (int)value.integer,
@@ -2045,8 +2049,10 @@ static void main_rune_arguments_print(Str source, Ast_Node const *nodes,
         }
 
         Constant_Value constant = constants[argument];
-        if (constant.status != CONSTANT_STATUS_OK || constant.type != CONSTANT_TYPE_RUNE ||
-            constant.integer < 0 || constant.integer > 0x7F) {
+        bool is_rune = constant.status == CONSTANT_STATUS_OK &&
+                       (constant.type == CONSTANT_TYPE_RUNE ||
+                        constant.type == CONSTANT_TYPE_UNTYPED_RUNE);
+        if (not is_rune || constant.integer < 0 || constant.integer > 0x7F) {
             continue;
         }
         char type[32] = "";

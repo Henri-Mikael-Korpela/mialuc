@@ -1,0 +1,5 @@
+The number of the bytes '42.x' is 42: 42n
+'4' is a digit and stays 52, '.' is not and is '?', 63: 52 63
+'?', then 'a' without its lower case bit, then '.', add up to 174: 174n
+A variable that is given '0' is a Rune, which can be the euro sign, 8364: 8364
+exit code: 0

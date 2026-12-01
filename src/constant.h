@@ -73,8 +73,7 @@ typedef enum {
     CONSTANT_TYPE_I64,
     CONSTANT_TYPE_INT,
     /**
-     * A rune literal, such as `'A'`, whose code point is in `integer`, and a constant that is
-     * defined with the type `Rune`.
+     * A constant that is defined with the type `Rune`, whose code point is in `integer`.
      * A rune has no arithmetic, and no untyped integer is one.
      */
     CONSTANT_TYPE_RUNE,
@@ -104,6 +103,12 @@ typedef enum {
      * An integer literal, and arithmetic of untyped integers.
      */
     CONSTANT_TYPE_UNTYPED_INTEGER,
+    /**
+     * A rune literal, such as `'A'`, whose code point is in `integer`.
+     * It is a `Rune`, or a `Byte` where one is wanted and it is in the ASCII range, see
+     * `constant_is_byte`.
+     */
+    CONSTANT_TYPE_UNTYPED_RUNE,
     /**
      * A string literal.
      */
@@ -265,8 +270,9 @@ Constant_Value constant_evaluate(Ast_Node *nodes, size_t node_count,
 bool constant_definition_is_value(Ast_Node const *nodes, Ast_Node_Index definition);
 
 /**
- * Returns whether `value`, which must be `CONSTANT_STATUS_OK`, is an untyped integer that fits in a
- * `Byte`, which is a number from 0 to 255, so that it becomes one where a `Byte` is wanted.
+ * Returns whether `value`, which must be `CONSTANT_STATUS_OK`, becomes a `Byte` where one is
+ * wanted: an untyped integer from 0 to 255, or an untyped rune in the ASCII range, from 0 to 127,
+ * which is the one byte that it is in UTF-8.
  */
 bool constant_is_byte(Constant_Value value);
 

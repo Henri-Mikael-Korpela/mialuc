@@ -1,0 +1,13 @@
+error[E0460]: the value at 'ACCENT' does not fit in its type
+ --> test-code/errors/front/E0460-constant-byte-rune-not-ascii.mu:4:1
+  |
+2 |
+3 | // A rune above 127 takes more than one byte in UTF-8, so it is not a `Byte`.
+4 | ACCENT : Byte : 'é'
+  | ^^^^^^
+5 |
+6 | main :: proc() Int ->
+  |
+  = note: an untyped number or rune must fit in the type that it becomes: a Byte holds 0 to 255 and
+          takes an ASCII rune, from 0 to 127, an integer type holds the numbers of its range, and a
+          C_Int or a C_UInt takes a float only when it has no fraction

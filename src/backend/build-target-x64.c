@@ -1110,7 +1110,7 @@ static X64_Type     x64_arithmetic_type          (X64_Builder const *builder,
                                                   Ast_Node_Index operation);
 static X64_Type_Kind x64_parameter_float_at       (X64_Builder const *builder,
                                                   Ast_Node_Index procedure, size_t word);
-static bool         x64_is_ascii_rune_constant   (X64_Builder const *builder,
+static bool         x64_is_typed_ascii_rune   (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static bool         x64_is_ascii_string_constant (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
@@ -3235,7 +3235,7 @@ static X64_Match_Pattern x64_match_pattern(X64_Builder const *builder, X64_Type 
         }
         // A rune in the ASCII range is the byte that is its UTF-8 encoding, as in a comparison.
         bool is_byte_rune = subject.kind == X64_TYPE_KIND_BYTE &&
-                            x64_is_ascii_rune_constant(builder, ends[i]);
+                            x64_is_typed_ascii_rune(builder, ends[i]);
         if (not is_byte_rune and not x64_type_accepts(builder, subject, ends[i])) {
             result.status = X64_BUILD_STATUS_MATCH_PATTERN_TYPE_MISMATCH;
             return result;
@@ -6546,8 +6546,8 @@ static bool x64_comparison_write(X64_Builder *builder, X64_Expression_Frame cons
     // A `Byte` is the same as a rune that is known when the program is compiled and is in the ASCII
     // range, which is one byte in UTF-8, so the two are compared with `==` and `not=` as bytes.
     bool is_ascii_pair = (left_type.kind == X64_TYPE_KIND_BYTE &&
-                          x64_is_ascii_rune_constant(builder, right)) ||
-                         (x64_is_ascii_rune_constant(builder, left) &&
+                          x64_is_typed_ascii_rune(builder, right)) ||
+                         (x64_is_typed_ascii_rune(builder, left) &&
                           right_type.kind == X64_TYPE_KIND_BYTE);
     if (is_ascii_pair) {
         type = x64_type_make(X64_TYPE_KIND_BYTE);
@@ -6564,9 +6564,9 @@ static bool x64_comparison_write(X64_Builder *builder, X64_Expression_Frame cons
     if (is_ascii_pair && not is_equality) {
         is_valid = false;
     }
-    bool is_left_accepted = (is_ascii_pair && x64_is_ascii_rune_constant(builder, left)) ||
+    bool is_left_accepted = (is_ascii_pair && x64_is_typed_ascii_rune(builder, left)) ||
                             x64_type_accepts(builder, type, left);
-    bool is_right_accepted = (is_ascii_pair && x64_is_ascii_rune_constant(builder, right)) ||
+    bool is_right_accepted = (is_ascii_pair && x64_is_typed_ascii_rune(builder, right)) ||
                              x64_type_accepts(builder, type, right);
     if (not is_valid || not is_left_accepted || not is_right_accepted) {
         return x64_comparison_fail(builder, left_type, right_type,
@@ -6642,10 +6642,12 @@ static bool x64_comparison_write(X64_Builder *builder, X64_Expression_Frame cons
 }
 
 /**
- * Returns whether `expression` is known when the program is compiled to be a rune in the ASCII range,
- * from 0 to 127, which is the same number as the byte that is its UTF-8 encoding.
+ * Returns whether `expression` is a constant that has the type `Rune` and is in the ASCII range,
+ * from 0 to 127, which is the same number as the byte that is its UTF-8 encoding. Such a constant
+ * is a `Byte` only where it is compared with `==` or `not=`, is an argument or is a pattern of a
+ * match. An untyped rune of the range is a `Byte` wherever one is wanted, see `constant_is_byte`.
  */
-static bool x64_is_ascii_rune_constant(X64_Builder const *builder, Ast_Node_Index expression) {
+static bool x64_is_typed_ascii_rune(X64_Builder const *builder, Ast_Node_Index expression) {
     Constant_Value constant = builder->constant_values[expression];
     return constant.status == CONSTANT_STATUS_OK && constant.type == CONSTANT_TYPE_RUNE &&
            constant.integer >= 0 && constant.integer <= 0x7F;
@@ -6836,7 +6838,7 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
         // A rune that is known when the program is compiled and is in the ASCII range is the byte
         // that is its UTF-8 encoding, which a `Byte` parameter is given, as in a comparison.
         bool is_byte_rune = parameter_type.kind == X64_TYPE_KIND_BYTE &&
-                            x64_is_ascii_rune_constant(builder, argument);
+                            x64_is_typed_ascii_rune(builder, argument);
         if (not is_byte_rune and not x64_type_accepts(builder, parameter_type, argument)) {
             // An expression that the target does not build has no type.
             if (x64_expression_type_for(builder, argument, parameter_type).kind ==
@@ -7749,6 +7751,7 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
         case CONSTANT_TYPE_UNTYPED_BOOL:
         case CONSTANT_TYPE_UNTYPED_FLOAT:
         case CONSTANT_TYPE_UNTYPED_INTEGER:
+        case CONSTANT_TYPE_UNTYPED_RUNE:
         case CONSTANT_TYPE_UNTYPED_STRING:
             break;
         }

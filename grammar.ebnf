@@ -54,8 +54,10 @@
        of the object of `js` is not checked, because it is not known until the program runs.
      - A literal is untyped: it becomes the type that its place wants, when its value fits in it,
        and else it has its default type. An integer literal is an `Int`, or a `Byte` where one is
-       wanted and its value is from 0 to 255. A rune literal is not untyped: it is a `Rune`. A float literal is an `F64`, or an `F32` where one is wanted. An integer or a float literal is a
-       type of C where one is wanted and it fits, which for `C_Int` and `C_UInt` is with no fraction. A string literal is a `Str`, or a `C_Str` where one is
+       wanted and its value is from 0 to 255. A rune literal is a `Rune`, or a `Byte` where one is
+       wanted and it is from 0 to 127. A float literal is an `F64`, or an `F32` where one is wanted.
+       An integer or a float literal is a type of C where one is wanted and it fits, which for
+       `C_Int` and `C_UInt` is with no fraction. A string literal is a `Str`, or a `C_Str` where one is
        wanted, `true` and `false` are a `Bool`, and `nil` is a pointer of any type. A constant that
        is defined without a type, such as `LIMIT :: 200`, is untyped in the same way, and so is
        an operator of untyped constants, such as `LIMIT * 2`, which the compiler works out. A
@@ -152,7 +154,7 @@
        from the names of variables.
      - The subject of a match statement must be an `Int`, a `Byte`, a `Str` or an enum, and every
        pattern a constant of its type: a literal, a constant or arithmetic of them, a range of
-       them for an `Int` or a `Byte`, a rune of ASCII for a `Byte`, and a member of the enum of the subject, written `.MEMBER`
+       them for an `Int` or a `Byte`, which a rune of ASCII is, and a member of the enum of the subject, written `.MEMBER`
        or `Enum.MEMBER`, for an enum. A range must have a number in it, and no two cases may match
        a value in common. A match of an enum without a default case must have a case for every
        member of the enum, unless it has the attribute `partial`, which is its only attribute and
@@ -161,17 +163,19 @@
        `break` or a `continue` in it must not leave it, because it runs while its block is being
        left. The names in a deferred statement are looked up where the `defer` is.
      - The operands of `|`, `~`, `&` and `&~` are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64`
-       or `Byte`, or an untyped integer that fits in the type of the other one, or two members of
+       or `Byte`, or an untyped integer, or for a `Byte` an untyped rune, that fits in the type of
+       the other one, or two members of
        one enum, at least one of which names the enum. The result has their type.
      - The operands of `mod` and `rem` are integers of one type, which is not `Byte`.
      - The left operand of `<<` and `>>` is an integer, which the result has the type of, and the count on
        the right an integer of any type that is not below zero.
      - The condition of an if statement must be a `Bool`, so a number or a string is not one, and
        the operands of a comparison must both be `Int`, or both floats of one type (or an untyped
-       float, which is of that type there), or both `Byte` (or an untyped integer from 0 to 255, which is a `Byte` there),
+       float, which is of that type there), or both `Byte` (or an untyped integer from 0 to 255 or an
+       untyped rune from 0 to 127, which is a `Byte` there),
        or both `Bool` or both `Str` (or an untyped string, which is a `Str` there) or both arrays or
-       array slices of `Byte` for `==` and `not=`, which also take a `Byte` and a rune literal or a
-       constant rune from 0 to 127. A
+       array slices of `Byte` for `==` and `not=`, which also take a `Byte` and a constant of the
+       type `Rune` from 0 to 127. A
        variable defined in a block can only be used in that block. All are checked after parsing.
      - The elements of an array and of an array slice must be `Int`, `Bool`, `Byte`, `Str` or a struct, an
        array literal must have as many elements as the length of its type when that is a number,
