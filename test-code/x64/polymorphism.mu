@@ -84,7 +84,7 @@ integers_and_floats :: proc() Int ->
 slices_of_types :: proc() Int ->
     integers := [const]Int { 1, 2, 3, 4 }
     floats := [const]F64 { 0.5, 0.25 }
-    total_floats := sum(floats[:]) * 100.0
+    total_floats := sum(floats) * 100.0
     return sum(integers) + cast(Int)total_floats
 
 pointers_of_types :: proc() Int ->

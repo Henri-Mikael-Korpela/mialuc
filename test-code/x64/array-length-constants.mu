@@ -40,12 +40,12 @@ main :: proc() Int ->
     // The length is a constant, which has the elements that are listed.
     listed := [SIZE]Int { 1, 2, 3, 4 }
     wrong += check("[SIZE]Int has the length %lld", length_of(listed), 4)
-    wrong += check("[SIZE]Int has the sum %lld", total(listed[:]), 10)
+    wrong += check("[SIZE]Int has the sum %lld", total(listed), 10)
 
     // And the array that is filled has as many as the constant says, whatever the arithmetic is.
     filled := [DOUBLE]Int { .. = 5 }
     wrong += check("[DOUBLE]Int has the length %lld", length_of(filled), 8)
-    wrong += check("[DOUBLE]Int has the sum %lld", total(filled[:]), 40)
+    wrong += check("[DOUBLE]Int has the sum %lld", total(filled), 40)
     wrong += check("[SIZE * 2]Int has the length %lld", length_of([SIZE * 2]Int { .. = 0 }), 8)
 
     // Arithmetic of constants of several kinds, in the type of a variable as well.

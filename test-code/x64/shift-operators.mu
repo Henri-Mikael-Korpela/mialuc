@@ -180,7 +180,7 @@ check_hashes :: proc() Int ->
     wrong += check("the fifth random number is %lld", cast(Int)state, 3532304609)
     // The bytes of mialu.
     name := [5]Byte { 109, 105, 97, 108, 117 }
-    wrong += check("the hash of mialu is %lld", cast(Int)hash_bytes(name[:]), 1502262065)
+    wrong += check("the hash of mialu is %lld", cast(Int)hash_bytes(name), 1502262065)
     wrong += check("1 mixed is %lld", cast(Int)mix(1), 1364076727)
     wrong += check("12345 mixed is %lld", cast(Int)mix(12345), 1011272156)
     return wrong

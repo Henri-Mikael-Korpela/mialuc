@@ -22,7 +22,7 @@ number_of :: proc(bytes: []Byte) Int ->
 
 parsed :: proc() Int ->
     text := [const]Byte { '4', '2', DOT, 'x' }
-    return number_of(text[:])
+    return number_of(text)
 
 /// A rune is a value that is returned where a `Byte` is.
 digit_or_question :: proc(value: Byte) Byte ->

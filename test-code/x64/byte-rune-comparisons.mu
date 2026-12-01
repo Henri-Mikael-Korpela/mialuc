@@ -94,8 +94,8 @@ main :: proc() Int ->
     wrong += check("an escape sequence is a Byte parameter %lld", flag(is_byte(bytes[1], '\n')), 1)
     wrong += check("a constant rune is a Byte parameter %lld", flag(is_byte(bytes[8], LETTER)), 1)
     wrong += check("the last of the range is a Byte parameter %lld", flag(is_byte(bytes[7], '')), 1)
-    wrong += check("the first of a polymorphic search is at %lld", find_first(bytes[:], '\n'), 1)
-    wrong += check("a rune that is not there is at %lld", find_first(bytes[:], 'z'), -1)
+    wrong += check("the first of a polymorphic search is at %lld", find_first(bytes, '\n'), 1)
+    wrong += check("a rune that is not there is at %lld", find_first(bytes, 'z'), -1)
 
     // Two constants, which the compiler compares.
     wrong += check("constants are %lld", flag(LINE_FEED == '\n'), 1)

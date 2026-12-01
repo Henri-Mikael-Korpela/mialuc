@@ -21,12 +21,12 @@ total :: proc(items: []Int) Int ->
 /// The array that lists its elements: its length and its sum.
 listed :: proc() Int ->
     a := [SIZE]Int { 1, 2, 3, 4 }
-    return length_of(a) * 100 + total(a[:])
+    return length_of(a) * 100 + total(a)
 
 /// The array that is filled, with arithmetic as its length: the length and the sum.
 filled :: proc() Int ->
     a := [DOUBLE]Int { .. = 5 }
-    return length_of(a) * 100 + total(a[:])
+    return length_of(a) * 100 + total(a)
 
 /// Arithmetic of constants of several kinds, in the type of a variable as well: the length.
 sum_of_two :: proc() Int ->

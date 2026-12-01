@@ -57,21 +57,21 @@ main :: proc() Int ->
     // that is not open is an error. The whole of a file that is not there is not read.
     reader, reader_error := mu.file_open("NUL", .READ, wide)
     data := [16]Byte { .. = 0 }
-    count, read_error := mu.file_read(reader, data[:])
+    count, read_error := mu.file_read(reader, data)
     wrong += check("NUL gives %lld bytes", count, 0)
     wrong += check("and no error: %lld", flag(read_error == mu.File_Error.NONE), 1)
     wrong += check("NUL is closed again: %lld", flag(mu.file_close(reader) == mu.File_Error.NONE), 1)
-    after_close, after_error := mu.file_read(reader, data[:])
+    after_close, after_error := mu.file_read(reader, data)
     wrong += check("a read of a closed file is FILE_INVALID, %lld", flag(after_error == mu.File_Error.FILE_INVALID), 1)
     // A line of NUL: it has none, so there is no first byte of one.
     nul_reader, nul_reader_error := mu.file_open("NUL", .READ, wide)
-    line_length, line_error := mu.file_read_line(nul_reader, data[:])
+    line_length, line_error := mu.file_read_line(nul_reader, data)
     wrong += check("a line of NUL is %lld bytes", line_length, 0)
     wrong += check("and the end of the file: %lld", flag(line_error == mu.File_Error.END_OF_FILE), 1)
     wrong += check("NUL is closed once more: %lld", flag(mu.file_close(nul_reader) == mu.File_Error.NONE), 1)
-    all_count, all_error := mu.file_read_all("no-such-directory/none.txt", wide, data[:])
+    all_count, all_error := mu.file_read_all("no-such-directory/none.txt", wide, data)
     wrong += check("the whole of a missing file is NOT_FOUND: %lld", flag(all_error == mu.File_Error.NOT_FOUND), 1)
-    nul_count, nul_error := mu.file_read_all("NUL", wide, data[:])
+    nul_count, nul_error := mu.file_read_all("NUL", wide, data)
     wrong += check("the whole of NUL has %lld bytes", nul_count, 0)
 
     // The size of a file: NUL has no bytes, a file of Windows has the size that its entry says, and a
@@ -114,18 +114,18 @@ main :: proc() Int ->
     // that is listened on is closed after, and a port that is taken cannot be listened on again.
     local := [4]Byte { 127, 0, 0, 1 }
     short := [3]Byte { 127, 0, 1 }
-    bad_socket, bad_address_error := mu.net_listen(short[:], 52731, 4)
+    bad_socket, bad_address_error := mu.net_listen(short, 52731, 4)
     wrong += check("an address of 3 bytes is ADDRESS_INVALID: %lld", flag(bad_address_error == mu.Net_Error.ADDRESS_INVALID), 1)
-    zero_socket, zero_error := mu.net_listen(local[:], 0, 4)
+    zero_socket, zero_error := mu.net_listen(local, 0, 4)
     wrong += check("port 0 is ADDRESS_INVALID: %lld", flag(zero_error == mu.Net_Error.ADDRESS_INVALID), 1)
-    listener, listen_error := mu.net_listen(local[:], 52731, 4)
+    listener, listen_error := mu.net_listen(local, 52731, 4)
     wrong += check("a port is listened on: %lld", flag(listen_error == mu.Net_Error.NONE), 1)
     negative_error := mu.net_set_receive_timeout(listener, -1)
     wrong += check("a negative time is TIMEOUT_INVALID: %lld", flag(negative_error == mu.Net_Error.TIMEOUT_INVALID), 1)
     // A negative time whose lowest 4 bytes are zero, which are the bytes that are given to the system.
     large_error := mu.net_set_receive_timeout(listener, -4294967296)
     wrong += check("also a large one: %lld", flag(large_error == mu.Net_Error.TIMEOUT_INVALID), 1)
-    taken, taken_error := mu.net_listen(local[:], 52731, 4)
+    taken, taken_error := mu.net_listen(local, 52731, 4)
     wrong += check("a port that is taken is ADDRESS_IN_USE: %lld", flag(taken_error == mu.Net_Error.ADDRESS_IN_USE), 1)
     wrong += check("the listener is closed: %lld", flag(mu.net_close(listener) == mu.Net_Error.NONE), 1)
     wrong += check("a socket that is not open is SOCKET_INVALID: %lld", flag(mu.net_close(taken) == mu.Net_Error.SOCKET_INVALID), 1)

@@ -277,7 +277,7 @@ file_write :: proc(file: File, buffer: []Byte) (Int, File_Error) ->
 /// system took it. A byte that the system took none of is `File_Error.OTHER`.
 file_write_byte :: proc(file: File, value: Byte) File_Error ->
     bytes := [1]Byte { value }
-    count, error := file_write(file, bytes[:])
+    count, error := file_write(file, bytes)
     if error == .NONE and count == 0 ->
         return .OTHER
     return error
@@ -405,6 +405,6 @@ find_entry_first :: proc(directory_path: Str, target_entry: Str) (Directory_Entr
     FindClose(handle)
 
     // The attribute of a directory is the bit of 16 among the attributes.
-    is_directory := find_data_u32(data[:], FIND_DATA_ATTRIBUTES) & 16 not= 0
-    size_bytes := find_data_u32(data[:], FIND_DATA_SIZE_HIGH) * 4294967296 + find_data_u32(data[:], FIND_DATA_SIZE_LOW)
+    is_directory := find_data_u32(data, FIND_DATA_ATTRIBUTES) & 16 not= 0
+    size_bytes := find_data_u32(data, FIND_DATA_SIZE_HIGH) * 4294967296 + find_data_u32(data, FIND_DATA_SIZE_LOW)
     return Directory_Entry { is_directory = is_directory, size_bytes = size_bytes }, .NONE

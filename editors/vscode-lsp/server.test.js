@@ -714,9 +714,9 @@ test("the cast of a rune that is given to a Byte parameter is shown inline", asy
             "    bytes := [const]Byte { 97, 46, 98 }",
             "    a := is_byte(97, '.')",
             "    b := is_byte(98, LETTER)",
-            "    c := find_first(bytes[:], '.')",
+            "    c := find_first(bytes, '.')",
             "    d := is_byte(98, 98)",
-            "    return find_first(bytes[:], 46)",
+            "    return find_first(bytes, 46)",
             "",
         ].join("\n");
         const uri = "file:///casts.mu";

@@ -58,7 +58,7 @@ main :: proc() Int ->
     wrong := 0
 
     text := [const]Byte { '4', '2', '.', 'x' }
-    check(%wrong, number_of(text[:]), 42)
+    check(%wrong, number_of(text), 42)
     check(%wrong, cast(Int)digit_or_question(text[0]), 52)
     check(%wrong, cast(Int)digit_or_question(text[2]), 63)
 

@@ -17,7 +17,7 @@ foreign libc ->
 
 main :: proc() Int ->
     buffer := [1024]Byte { .. = 0 }
-    length := mu.process_command_line(buffer[:])
+    length := mu.process_command_line(buffer)
     start := mu.process_arguments_start(buffer[:length])
     arguments, is_text := utf8_decode(buffer[start:length])
     if not is_text ->

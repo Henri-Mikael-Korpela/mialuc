@@ -125,14 +125,14 @@ main :: proc() Int ->
     wrong += check("guarded_division_or(1, 1) is %lld", as_number(guarded_division_or(1, 1)), 0)
 
     values := [3]Int { 5, 20, 30 }
-    wrong += check("guarded_index(values, 1) is %lld", as_number(guarded_index(values[:], 1)), 1)
-    wrong += check("guarded_index(values, 0) is %lld", as_number(guarded_index(values[:], 0)), 0)
-    wrong += check("guarded_index(values, 3) is %lld", as_number(guarded_index(values[:], 3)), 0)
-    wrong += check("guarded_index(values, -1) is %lld", as_number(guarded_index(values[:], -1)), 0)
-    wrong += check("guarded_index_or(values, 3) is %lld", as_number(guarded_index_or(values[:], 3)), 1)
-    wrong += check("guarded_index_or(values, -1) is %lld", as_number(guarded_index_or(values[:], -1)), 1)
-    wrong += check("guarded_index_or(values, 1) is %lld", as_number(guarded_index_or(values[:], 1)), 1)
-    wrong += check("guarded_index_or(values, 0) is %lld", as_number(guarded_index_or(values[:], 0)), 0)
+    wrong += check("guarded_index(values, 1) is %lld", as_number(guarded_index(values, 1)), 1)
+    wrong += check("guarded_index(values, 0) is %lld", as_number(guarded_index(values, 0)), 0)
+    wrong += check("guarded_index(values, 3) is %lld", as_number(guarded_index(values, 3)), 0)
+    wrong += check("guarded_index(values, -1) is %lld", as_number(guarded_index(values, -1)), 0)
+    wrong += check("guarded_index_or(values, 3) is %lld", as_number(guarded_index_or(values, 3)), 1)
+    wrong += check("guarded_index_or(values, -1) is %lld", as_number(guarded_index_or(values, -1)), 1)
+    wrong += check("guarded_index_or(values, 1) is %lld", as_number(guarded_index_or(values, 1)), 1)
+    wrong += check("guarded_index_or(values, 0) is %lld", as_number(guarded_index_or(values, 0)), 0)
 
     wrong += check("and_case(false, false) is %lld", and_case(false, false), 0)
     wrong += check("and_case(false, true) is %lld", and_case(false, true), 0)
@@ -159,7 +159,7 @@ main :: proc() Int ->
     wrong += check("grouped(true, true, false) is %lld", grouped(true, true, false), 21)
 
     text := [5]Byte { 97, 98, 32, 99, 100 }
-    wrong += check("leading_non_spaces(text) is %lld", leading_non_spaces(text[:]), 2)
+    wrong += check("leading_non_spaces(text) is %lld", leading_non_spaces(text), 2)
     wrong += check("leading_non_spaces(text[0:2]) is %lld", leading_non_spaces(text[0:2]), 2)
     wrong += check("leading_non_spaces(text[0:0]) is %lld", leading_non_spaces(text[0:0]), 0)
 

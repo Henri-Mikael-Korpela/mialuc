@@ -85,7 +85,7 @@ ask :: proc(question: Str) Bool ->
     printf("%s ", str_to_c_str(question))
     fflush(nil)
     line := [16]Byte { .. = 0 }
-    count, error := mu.file_read_line(mu.file_standard_input(), line[:])
+    count, error := mu.file_read_line(mu.file_standard_input(), line)
     answer := line[0]
     return error == .NONE and count > 0 and (answer == 'y' or answer == 'Y')
 
@@ -108,7 +108,7 @@ git :: proc(command: []Byte, length: Int) ([]Byte, Bool) ->
     size := OUTPUT_BYTES
     for ->
         output := make([]Byte, size)
-        count, error := mu.file_read_all(OUTPUT_PATH, wide_path[:], output[:size - 1])
+        count, error := mu.file_read_all(OUTPUT_PATH, wide_path, output[:size - 1])
         if error not= .NONE ->
             destroy(output)
             remove(str_to_c_str(OUTPUT_PATH))
@@ -124,44 +124,44 @@ git :: proc(command: []Byte, length: Int) ([]Byte, Bool) ->
 /// Runs `git` with the arguments, which have no quotes, like `git`.
 git_arguments :: proc(arguments: Str) ([]Byte, Bool) ->
     command := [COMMAND_BYTES]Byte { .. = 0 }
-    length := text_append(command[:], 0, "git ")
-    length = text_append(command[:], length, arguments)
-    output, is_ok := git(command[:], length)
+    length := text_append(command, 0, "git ")
+    length = text_append(command, length, arguments)
+    output, is_ok := git(command, length)
     return output, is_ok
 
 /// Runs `git` with the arguments, then a space, `value` and `suffix`, like `git`.
 git_with :: proc(arguments: Str, value: Str, suffix: Str) ([]Byte, Bool) ->
     command := [COMMAND_BYTES]Byte { .. = 0 }
-    length := text_append(command[:], 0, "git ")
-    length = text_append(command[:], length, arguments)
-    length = byte_append(command[:], length, SPACE)
-    length = text_append(command[:], length, value)
-    length = text_append(command[:], length, suffix)
-    output, is_ok := git(command[:], length)
+    length := text_append(command, 0, "git ")
+    length = text_append(command, length, arguments)
+    length = byte_append(command, length, SPACE)
+    length = text_append(command, length, value)
+    length = text_append(command, length, suffix)
+    output, is_ok := git(command, length)
     return output, is_ok
 
 /// Makes the tag `tag` that has the message `Release ` and `version`, which is of the commit that is
 /// checked out, and with `is_replacing` it is the tag that exists, made again. Gives whether it was.
 tag_make :: proc(tag: Str, version: Str, is_replacing: Bool) Bool ->
     command := [COMMAND_BYTES]Byte { .. = 0 }
-    length := text_append(command[:], 0, "git tag ")
+    length := text_append(command, 0, "git tag ")
     if is_replacing ->
-        length = text_append(command[:], length, "-f ")
-    length = text_append(command[:], length, "-a ")
-    length = text_append(command[:], length, tag)
-    length = text_append(command[:], length, " -m ")
-    length = byte_append(command[:], length, QUOTE)
-    length = text_append(command[:], length, "Release ")
-    length = text_append(command[:], length, version)
-    length = byte_append(command[:], length, QUOTE)
-    output, is_ok := git(command[:], length)
+        length = text_append(command, length, "-f ")
+    length = text_append(command, length, "-a ")
+    length = text_append(command, length, tag)
+    length = text_append(command, length, " -m ")
+    length = byte_append(command, length, QUOTE)
+    length = text_append(command, length, "Release ")
+    length = text_append(command, length, version)
+    length = byte_append(command, length, QUOTE)
+    output, is_ok := git(command, length)
     destroy(output)
     return is_ok
 
 main :: proc() Int ->
     // What follows the name of the program in its command line is the arguments.
     command_line := [256]Byte { .. = 0 }
-    command_length := mu.process_command_line(command_line[:])
+    command_length := mu.process_command_line(command_line)
     arguments_bytes := command_line[mu.process_arguments_start(command_line[:command_length]):command_length]
     arguments, is_arguments_text := utf8_decode(arguments_bytes)
     is_yes := arguments == "--yes"
@@ -171,7 +171,7 @@ main :: proc() Int ->
     // The version is the one line of the file VERSION.
     version_bytes := [64]Byte { .. = 0 }
     wide_path := [128]Byte { .. = 0 }
-    read_length, read_error := mu.file_read_all(VERSION_PATH, wide_path[:], version_bytes[:])
+    read_length, read_error := mu.file_read_all(VERSION_PATH, wide_path, version_bytes)
     if read_error not= .NONE ->
         puts("The file VERSION cannot be read: run this from the root of the project.")
         return 2
@@ -181,8 +181,8 @@ main :: proc() Int ->
         return fail("That is not of the form MAJOR.MINOR.PATCH, such as 0.5.0.")
 
     tag_bytes := [80]Byte { .. = 0 }
-    tag_length := text_append(tag_bytes[:], 0, "v")
-    tag_length = text_append(tag_bytes[:], tag_length, version)
+    tag_length := text_append(tag_bytes, 0, "v")
+    tag_length = text_append(tag_bytes, tag_length, version)
     tag, is_tag_text := utf8_decode(tag_bytes[:tag_length])
 
     // Each output is in its own memory, which is given back when the program ends, as the text that

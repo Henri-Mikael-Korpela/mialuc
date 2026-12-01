@@ -50,7 +50,7 @@ think_of_number :: proc() Int ->
 /// buffer is cut where the buffer ends, which no guess is long enough to be.
 read_guess :: proc(input: mu.File) Int ->
     buffer := [64]Byte { .. = 0 }
-    length, error := mu.file_read_line(input, buffer[:])
+    length, error := mu.file_read_line(input, buffer)
     if error not= .NONE ->
         return END_OF_INPUT
 

@@ -60,7 +60,7 @@ main :: proc() Int ->
     found := -2
     if is_first and first == 'k' ->
         letters := [const]Byte { 111, 107 }
-        found = mu.find_first_index_of(letters[:], first)
+        found = mu.find_first_index_of(letters, first)
     wrong += check("the byte is found at %lld", found, 1)
     wrong += check("the byte alone gives the type: %lld", cast(Int)same(first), 107)
     asked_again := 0

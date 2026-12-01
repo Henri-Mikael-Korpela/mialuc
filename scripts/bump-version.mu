@@ -36,7 +36,7 @@ NEWLINE :: '\n'
 /// emptied when it is. Gives whether all of it was written.
 write_line :: proc(path: Str, bytes: []Byte) Bool ->
     wide_path := [128]Byte { .. = 0 }
-    file, open_error := mu.file_open(path, .WRITE, wide_path[:])
+    file, open_error := mu.file_open(path, .WRITE, wide_path)
     if open_error not= .NONE ->
         return false
     defer mu.file_close(file)
@@ -50,7 +50,7 @@ main :: proc() Int ->
     // The version is what follows the name of the program in its command line, the arguments as they
     // were written, so a version with a space is not one.
     command_line := [1024]Byte { .. = 0 }
-    command_length := mu.process_command_line(command_line[:])
+    command_length := mu.process_command_line(command_line)
     version_bytes := command_line[mu.process_arguments_start(command_line[:command_length]):command_length]
 
     // Without an argument the version is a line of the input.
@@ -58,7 +58,7 @@ main :: proc() Int ->
     if length_of(version_bytes) == 0 ->
         puts("The new version of the compiler, MAJOR.MINOR.PATCH, such as 0.5.0:")
         fflush(nil)
-        line_length, error := mu.file_read_line(mu.file_standard_input(), line[:])
+        line_length, error := mu.file_read_line(mu.file_standard_input(), line)
         if error not= .NONE ->
             puts("There is no version: give it as an argument, or on a line of the input.")
             return 1

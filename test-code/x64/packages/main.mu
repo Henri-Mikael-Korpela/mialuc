@@ -30,9 +30,9 @@ run :: proc() Int ->
     check(%totals, shapes.made_count, 3)
     check(%totals, create(1), 8)
     heights := [const]Int { tile.height, 9 }
-    check(%totals, shapes.first_of(heights[:]), 2)
+    check(%totals, shapes.first_of(heights), 2)
     tiles := [const]terrain.Tile { tile }
-    first := shapes.first_of(tiles[:])
+    first := shapes.first_of(tiles)
     check(%totals, first.ground.width, 4)
     check(%totals, length_of(own_kind_name()), 3)
     return report(%totals)

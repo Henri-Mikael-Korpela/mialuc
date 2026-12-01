@@ -44,8 +44,8 @@ main :: proc() Int ->
     wrong += check("same parameters: %lld", flag(same(bytes[0], bytes[1])), 1)
     wrong += check("different parameters: %lld", flag(differ(bytes[0], bytes[2])), 1)
     line := [5]Byte { 72, 105, 32, 10, 33 }
-    wrong += check("the first space is at %lld", mu.find_first_index_of(line[:], SPACE), 2)
-    wrong += check("the first new line is at %lld", mu.find_first_index_of(line[:], NEWLINE), 3)
-    wrong += check("a byte that is not there is at %lld", mu.find_first_index_of(line[:], 0), -1)
+    wrong += check("the first space is at %lld", mu.find_first_index_of(line, SPACE), 2)
+    wrong += check("the first new line is at %lld", mu.find_first_index_of(line, NEWLINE), 3)
+    wrong += check("a byte that is not there is at %lld", mu.find_first_index_of(line, 0), -1)
     wrong += check("a constant is a byte: %lld", flag(line[3] == NEWLINE), 1)
     return wrong

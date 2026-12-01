@@ -45,4 +45,4 @@ find_first :: proc(elements: []$T, target: T) Int ->
 
 first_dot :: proc() Int ->
     bytes := [const]Byte { 97, 46, 98, 46 }
-    return find_first(bytes[:], '.')
+    return find_first(bytes, '.')
