@@ -54,7 +54,8 @@
        of the object of `js` is not checked, because it is not known until the program runs.
      - A literal is untyped: it becomes the type that its place wants, when its value fits in it,
        and else it has its default type. An integer literal is an `Int`, or a `Byte` where one is
-       wanted and its value is from 0 to 255. A rune literal is not untyped: it is a `Rune`. A float literal is an `F64`, or an `F32` where one is wanted. A string literal is a `Str`, or a `C_Str` where one is
+       wanted and its value is from 0 to 255. A rune literal is not untyped: it is a `Rune`. A float literal is an `F64`, or an `F32` where one is wanted. An integer or a float literal is a
+       type of C where one is wanted and it fits, which for `C_Int` and `C_UInt` is with no fraction. A string literal is a `Str`, or a `C_Str` where one is
        wanted, `true` and `false` are a `Bool`, and `nil` is a pointer of any type. A constant that
        is defined without a type, such as `LIMIT :: 200`, is untyped in the same way, and so is
        an operator of untyped constants, such as `LIMIT * 2`, which the compiler works out. A

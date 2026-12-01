@@ -301,6 +301,26 @@ bool constant_is_f32(Constant_Value value);
 Constant_Type constant_type_base(Constant_Type type);
 
 /**
+ * Returns whether `type` is a type of C.
+ */
+bool constant_type_is_c(Constant_Type type);
+
+/**
+ * Returns whether `value`, which must be `CONSTANT_STATUS_OK`, is an untyped number that becomes
+ * the type of C `target`: an untyped integer that is in its range, which every integer is for the
+ * floats, or an untyped float that is in its range, which for `C_Int` and `C_UInt` has no
+ * fraction either, such as `2.0`. A number with more digits than a float has is rounded.
+ */
+bool constant_fits_c(Constant_Type target, Constant_Value value);
+
+/**
+ * Returns `value`, for which `constant_fits_c` is true or which has the type already, as a value of
+ * the type of C `target`: an integer type has the number in `integer`, and a float type in
+ * `floating`, rounded to an `F32` for a `C_Float`.
+ */
+Constant_Value constant_to_c(Constant_Type target, Constant_Value value);
+
+/**
  * Returns the type that a value of `type` has where nothing says which type it should be, such as
  * the value of `x := 42`: `Int` for an untyped integer, `F64` for an untyped float, `Bool` for an
  * untyped truth value and `Str` for an untyped string. A typed value keeps its type.

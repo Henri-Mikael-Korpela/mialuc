@@ -21,6 +21,7 @@
   - [Floating-point numbers](#floating-point-numbers)
   - [Strings](#strings)
   - [Types of C](#types-of-c)
+    - [Untyped numbers as types of C](#untyped-numbers-as-types-of-c)
 - [Operators](#operators)
   - [Grouping with parentheses](#grouping-with-parentheses)
   - [Arithmetic operators](#arithmetic-operators)
@@ -675,7 +676,7 @@ main :: proc() Str ->
 | `C_Float` | `float` | [`F32`](#floating-point-numbers) | 4 |
 | `C_Double` | `double` | [`F64`](#floating-point-numbers) | 8 |
 
-A type of C has the values and the operators of the type that it works like, and the same range: arithmetic of a `C_Int` wraps around as that of an `I32` does. It is a type of its own, though, so nothing is converted between it and any other type implicitly, not even the type that it works like: a [cast](#casts) does.
+A type of C has the values and the operators of the type that it works like, and the same range: arithmetic of a `C_Int` wraps around as that of an `I32` does. It is a type of its own, though, so nothing is converted between it and any other type implicitly, not even the type that it works like: a [cast](#casts) does. [Untyped numbers](#untyped-numbers-as-types-of-c), such as `3` and `2.0`, are values of it where one is wanted.
 
 What makes them different is how they are kept in memory: exactly as C keeps them. The elements of an array, of an array slice and of a dynamic array of one of them take the bytes of the table, next to each other, so the address of the first element, `%values[0]`, is an array of C. A value that C writes through a pointer, to a variable, an element or a field of a struct, is read as the 4 bytes that C wrote. An `I32`, a `U32` and an `F32` take 8 bytes in an array instead, so use the types of C for what C reads and writes.
 
@@ -689,11 +690,49 @@ foreign libc ->
     printf :: proc(format: C_Str, first: C_Int, second: C_Int) -> ...
 
 main :: proc() Int ->
-    numbers : [2]C_Int = [2]C_Int { .. = cast(C_Int)int_to_i32(7) }
+    numbers : [2]C_Int = [2]C_Int { .. = 7 }
     sscanf("-1", "%d", %numbers[1])
     printf("%d %d\n", numbers[0], numbers[1])
     return 0
 ```
+
+#### Untyped numbers as types of C
+
+An untyped integer or float, which is a literal or an [untyped constant](#constants), is a value of a type of C where one is wanted, when it is in the range of the type:
+
+| Type | An untyped integer | An untyped float |
+|------|--------------------|------------------|
+| `C_Int` | from -2147483648 to 2147483647 | in that range, with no fraction, such as `2.0` |
+| `C_UInt` | from 0 to 4294967295 | in that range, with no fraction |
+| `C_Float` | any | not above the largest `F32`, about 3.4e38 |
+| `C_Double` | any | any |
+
+A number with more digits than a float has is rounded to the nearest one, so `16777217` as a `C_Float` is 16777216. A number that does not fit, such as `1.5` or `3000000000` as a `C_Int`, is an error. That goes for every place that wants the type: a definition, an assignment, an argument, a returned value, a field of a struct, an element of an array, the pattern of a [match](#match-statements), and the other operand of an operator, except the count of a [shift](#shift-operators), which is an integer of its own. The other types do not change with this: an untyped integer is not an `F32`, and a float is not an `I32`, even with no fraction.
+
+```mialu
+package program
+
+LIMIT :: 100.0
+
+SCALE : C_Float : 2
+
+take :: proc(count: C_Int, weight: C_Float) C_Int ->
+    if weight > 1 ->
+        return count + 1.0
+    return count
+
+main :: proc() Int ->
+    count : C_Int = LIMIT
+    ratio : C_Double = 3
+    count += 2
+    match count ->
+        case 102.0 ->
+            return cast(Int)take(count, SCALE) - 103
+        case ->
+            return cast(Int)(ratio == 3.0)
+```
+
+An untyped expression is worked out before it becomes the type, with its own kind of arithmetic: `ratio : C_Double = 5 / 2` is 2, since `5 / 2` is the untyped integer 2, and integers and floats are not mixed in one untyped expression.
 
 The fields of a struct take 8 bytes each, also those of a type of C, so a struct is not laid out like a struct of C that has such fields next to each other. A procedure of C that takes a variable number of arguments, such as `printf`, expects a `double` for a `float`, as C converts it, and Mialu does not, so a `C_Float` is made a `C_Double` with a cast first.
 
@@ -1182,8 +1221,8 @@ An untyped constant becomes a value of its type when the program is compiled, so
 
 | Kind | Literals | Becomes | Default type |
 | ---- | -------- | ------- | ------------ |
-| Untyped integer | `42`, `0b101010`, `0x2A` | `Int`, an `I64`, a `U64` when it is not negative, an `I32` when it is from -2147483648 to 2147483647, a `U32` when it is from 0 to 4294967295, or a `Byte` when it is from 0 to 255 | `Int` |
-| Untyped float | `1.42`, `0.5` | `F32`, when it is not above the largest `F32`, or `F64` | `F64` |
+| Untyped integer | `42`, `0b101010`, `0x2A` | `Int`, an `I64`, a `U64` when it is not negative, an `I32` when it is from -2147483648 to 2147483647, a `U32` when it is from 0 to 4294967295, a `Byte` when it is from 0 to 255, or a [type of C](#untyped-numbers-as-types-of-c) that it fits | `Int` |
+| Untyped float | `1.42`, `0.5` | `F32`, when it is not above the largest `F32`, `F64`, or a [type of C](#untyped-numbers-as-types-of-c) that it fits, which for `C_Int` and `C_UInt` takes no fraction | `F64` |
 | Untyped boolean | `true`, `false` | `Bool` | `Bool` |
 | Untyped string | `"Hello"` | `Str`, or a `C_Str` | `Str` |
 

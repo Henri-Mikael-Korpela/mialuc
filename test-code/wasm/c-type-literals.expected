@@ -1,0 +1,8 @@
+1 + 2.0 - 3 + 40.0, with 2.0 added to the first, is 42: 42n
+The largest C_UInt is 4294967295: 4294967295n
+The lowest C_Int is -2147483648: -2147483648
+3, with 0.5 added, times 4 is 14: 14
+16777217 as a C_Float is rounded to 16777216: 16777216
+16777217 as a C_Double is exact: 16777217
+The kinds of 0, 1, 3 and 6 are 10, 20, 30 and 40: 10n 20n 30n 40n
+exit code: 0

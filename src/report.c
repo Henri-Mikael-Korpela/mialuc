@@ -624,9 +624,10 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .label = "not of the type of the constant",
     },
     [ERROR_CODE_CONSTANT_VALUE_NOT_REPRESENTABLE] = {
-        .title = "the number at '{subject}' does not fit in a Byte",
-        .note = "an untyped integer must fit in the Byte that it becomes, which is a number from "
-                "0 to 255",
+        .title = "the number at '{subject}' does not fit in its type",
+        .note = "an untyped number must fit in the type that it becomes: a Byte holds 0 to 255, "
+                "an integer type holds the numbers of its range, and a C_Int or a C_UInt takes "
+                "a float only when it has no fraction",
     },
     [ERROR_CODE_CONCATENATION_NOT_CONSTANT] = {
         .title = "the operands of '++' at '{subject}' are not known when the program is compiled",

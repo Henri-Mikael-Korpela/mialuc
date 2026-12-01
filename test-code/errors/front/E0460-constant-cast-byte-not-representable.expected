@@ -1,4 +1,4 @@
-error[E0460]: the number at 'X' does not fit in a Byte
+error[E0460]: the number at 'X' does not fit in its type
  --> test-code/errors/front/E0460-constant-cast-byte-not-representable.mu:3:1
   |
 1 | package E0460_constant_cast_byte_not_representable
@@ -8,4 +8,6 @@ error[E0460]: the number at 'X' does not fit in a Byte
 4 |
 5 | main :: proc() Int ->
   |
-  = note: an untyped integer must fit in the Byte that it becomes, which is a number from 0 to 255
+  = note: an untyped number must fit in the type that it becomes: a Byte holds 0 to 255, an integer
+          type holds the numbers of its range, and a C_Int or a C_UInt takes a float only when it
+          has no fraction

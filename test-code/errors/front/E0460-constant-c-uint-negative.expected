@@ -1,0 +1,13 @@
+error[E0460]: the number at 'LIMIT' does not fit in its type
+ --> test-code/errors/front/E0460-constant-c-uint-negative.mu:6:10
+  |
+4 |
+5 | // The untyped number is the type of the other operand, which cannot be below zero.
+6 | BELOW :: LIMIT - -1
+  |          ^^^^^
+7 |
+8 | main :: proc() Int ->
+  |
+  = note: an untyped number must fit in the type that it becomes: a Byte holds 0 to 255, an integer
+          type holds the numbers of its range, and a C_Int or a C_UInt takes a float only when it
+          has no fraction

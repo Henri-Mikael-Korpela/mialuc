@@ -855,6 +855,8 @@ static bool         x64_main_check               (X64_Builder *builder);
 static Ast_Node_Index x64_match_case_write       (X64_Builder *builder,
                                                   X64_Statement_Frame *frame,
                                                   Ast_Node_Index first);
+static int64_t x64_pattern_number(X64_Builder const *builder,
+                                    X64_Type subject, Ast_Node_Index pattern);
 static X64_Match_Pattern x64_match_pattern       (X64_Builder const *builder, X64_Type subject,
                                                   Ast_Node_Index pattern);
 static bool         x64_match_patterns_overlap   (X64_Builder const *builder, X64_Type subject,
@@ -978,6 +980,7 @@ static X64_Type     x64_type_info_type           (X64_Builder const *builder,
                                                   Ast_Node_Index access);
 static bool         x64_type_info_write          (X64_Builder *builder, Ast_Node_Index access);
 static bool         x64_type_is_scalar           (X64_Builder const *builder, X64_Type type);
+static Constant_Type x64_c_constant_type(X64_Type type);
 static X64_Type x64_type_make_c(X64_Type_Kind kind);
 static Str x64_c_type_text(X64_Type_Kind kind, int shape);
 static X64_Type     x64_type_make                (X64_Type_Kind kind);
@@ -3230,8 +3233,8 @@ static X64_Match_Pattern x64_match_pattern(X64_Builder const *builder, X64_Type 
         assert(result.string != AST_NODE_INDEX_NONE);
         return result;
     }
-    result.low = builder->constant_values[ends[0]].integer;
-    result.high = builder->constant_values[ends[1]].integer;
+    result.low = x64_pattern_number(builder, subject, ends[0]);
+    result.high = x64_pattern_number(builder, subject, ends[1]);
     if (node->node_type != AST_NODE_TYPE_RANGE) {
         return result;
     }
@@ -3247,6 +3250,19 @@ static X64_Match_Pattern x64_match_pattern(X64_Builder const *builder, X64_Type 
         result.high -= 1;
     }
     return result;
+}
+
+/**
+ * Returns the number of the pattern `pattern`, which a subject of `subject` accepts: that of the
+ * constant, which for a type of C can be written as a float with no fraction.
+ */
+static int64_t x64_pattern_number(X64_Builder const *builder, X64_Type subject,
+                                  Ast_Node_Index pattern) {
+    Constant_Value constant = builder->constant_values[pattern];
+    if (subject.is_c) {
+        constant = constant_to_c(x64_c_constant_type(subject), constant);
+    }
+    return constant.integer;
 }
 
 /**
@@ -5854,6 +5870,11 @@ static bool x64_constant_write(X64_Builder *builder, X64_Expression_Frame const 
     if (type.kind == X64_TYPE_KIND_NONE) {
         return x64_fail_unsupported(builder);
     }
+    // A number that becomes a type of C is made the number of that type, such as the float of an
+    // integer.
+    if (type.is_c && type.kind != X64_TYPE_KIND_POINTER) {
+        constant = constant_to_c(x64_c_constant_type(type), constant);
+    }
     if (x64_type_is_float(type)) {
         // The word is the bits of the float, which are 32 for an `F32` and the others zero.
         x64_write_load_integer(builder, X64_REGISTER_RAX,
@@ -7413,9 +7434,12 @@ static bool x64_type_accepts(X64_Builder const *builder, X64_Type wanted,
 static X64_Type x64_expression_type_for(X64_Builder const *builder, Ast_Node_Index expression,
                                         X64_Type wanted) {
     Constant_Value constant = builder->constant_values[expression];
-    // No untyped constant becomes a type of C yet.
+    // An untyped integer or float becomes a type of C when it fits, see `constant_fits_c`.
     if (wanted.is_c && wanted.kind != X64_TYPE_KIND_POINTER &&
         constant.status == CONSTANT_STATUS_OK) {
+        if (constant_fits_c(x64_c_constant_type(wanted), constant)) {
+            return wanted;
+        }
         return x64_expression_type(builder, expression);
     }
     if (constant.status == CONSTANT_STATUS_OK && constant.type == CONSTANT_TYPE_UNTYPED_STRING &&
@@ -9179,6 +9203,25 @@ static X64_Type x64_type_make_c(X64_Type_Kind kind) {
     X64_Type type = x64_type_make(kind);
     type.is_c = true;
     return type;
+}
+
+/**
+ * Returns the type of C, as the analysis names it, of `type`, a type of C that is not a pointer.
+ */
+static Constant_Type x64_c_constant_type(X64_Type type) {
+    assert(type.is_c);
+
+    if (type.kind == X64_TYPE_KIND_F64) {
+        return CONSTANT_TYPE_C_DOUBLE;
+    }
+    if (type.kind == X64_TYPE_KIND_F32) {
+        return CONSTANT_TYPE_C_FLOAT;
+    }
+    if (type.kind == X64_TYPE_KIND_I32) {
+        return CONSTANT_TYPE_C_INT;
+    }
+    assert(type.kind == X64_TYPE_KIND_U32);
+    return CONSTANT_TYPE_C_UINT;
 }
 
 /**

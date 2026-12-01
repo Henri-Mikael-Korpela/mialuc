@@ -453,6 +453,8 @@ static bool            wasm_match_check                       (Wasm_Builder *bui
 static bool            wasm_match_constant_is_accepted        (Wasm_Builder const *builder,
                                                                Wasm_Type subject,
                                                                Ast_Node_Index pattern);
+static int64_t wasm_pattern_number(Wasm_Builder const *builder,
+                                    Wasm_Type subject, Ast_Node_Index pattern);
 static Wasm_Match_Pattern wasm_match_pattern                  (Wasm_Builder const *builder,
                                                                Wasm_Type subject,
                                                                Ast_Node_Index pattern);
@@ -825,6 +827,7 @@ static Wasm_Type       wasm_expression_type                   (Wasm_Builder cons
                                                                Ast_Node_Index expression);
 static Wasm_Type       wasm_variable_type                     (Wasm_Builder const *builder,
                                                                Ast_Node_Index variable);
+static Constant_Type wasm_c_constant_type(Wasm_Type type);
 static Wasm_Type wasm_type_make_c(Wasm_Value_Type kind);
 static Str wasm_c_type_text(Wasm_Value_Type kind, int shape);
 static Wasm_Type       wasm_type_make                         (Wasm_Value_Type kind);
@@ -3237,8 +3240,8 @@ static Wasm_Match_Pattern wasm_match_pattern(Wasm_Builder const *builder, Wasm_T
                 return result;
             }
         }
-        result.low = builder->constants[ends[0]].integer;
-        int64_t end = builder->constants[ends[1]].integer;
+        result.low = wasm_pattern_number(builder, subject, ends[0]);
+        int64_t end = wasm_pattern_number(builder, subject, ends[1]);
         // The end of an exclusive range is above its last number, so it is above the first one
         // too, and one less than it does not overflow.
         if (node->payload.range.is_inclusive) {
@@ -3269,10 +3272,23 @@ static Wasm_Match_Pattern wasm_match_pattern(Wasm_Builder const *builder, Wasm_T
         assert(constant.string != AST_NODE_INDEX_NONE);
         result.string = constant.string;
     } else {
-        result.low = constant.integer;
-        result.high = constant.integer;
+        result.low = wasm_pattern_number(builder, subject, pattern);
+        result.high = result.low;
     }
     return result;
+}
+
+/**
+ * Returns the number of the pattern `pattern`, which a subject of `subject` accepts: that of the
+ * constant, which for a type of C can be written as a float with no fraction.
+ */
+static int64_t wasm_pattern_number(Wasm_Builder const *builder, Wasm_Type subject,
+                                   Ast_Node_Index pattern) {
+    Constant_Value constant = builder->constants[pattern];
+    if (subject.is_c) {
+        constant = constant_to_c(wasm_c_constant_type(subject), constant);
+    }
+    return constant.integer;
 }
 
 /**
@@ -5122,6 +5138,15 @@ static Wasm_Type wasm_comparison_float_type(Wasm_Builder const *builder, Ast_Nod
                                             Ast_Node_Index right) {
     Wasm_Type left_type = wasm_expression_type(builder, left);
     Wasm_Type right_type = wasm_expression_type(builder, right);
+    // A `C_Int` and a `C_UInt` take an untyped float with no fraction, so a comparison with one is
+    // of integers.
+    bool is_left_c_integer = left_type.is_c && (left_type.kind == WASM_VALUE_TYPE_I32 ||
+                                                left_type.kind == WASM_VALUE_TYPE_U32);
+    bool is_right_c_integer = right_type.is_c && (right_type.kind == WASM_VALUE_TYPE_I32 ||
+                                                  right_type.kind == WASM_VALUE_TYPE_U32);
+    if (is_left_c_integer || is_right_c_integer) {
+        return wasm_type_make(WASM_VALUE_TYPE_NONE);
+    }
     if (wasm_type_is_float(left_type) && not wasm_is_constant(builder, left)) {
         return left_type;
     }
@@ -10043,15 +10068,17 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
     case CONSTANT_TYPE_UNTYPED_BOOL:
         return target.kind == WASM_VALUE_TYPE_BOOL;
     case CONSTANT_TYPE_UNTYPED_FLOAT:
-        // No untyped constant becomes a type of C yet.
+        // An untyped number becomes a type of C when it fits, see `constant_fits_c`.
         if (target.is_c) {
-            return false;
+            return target.kind != WASM_VALUE_TYPE_POINTER &&
+                   constant_fits_c(wasm_c_constant_type(target), value);
         }
         return (target.kind == WASM_VALUE_TYPE_F32 && constant_is_f32(value)) ||
                target.kind == WASM_VALUE_TYPE_F64;
     case CONSTANT_TYPE_UNTYPED_INTEGER:
         if (target.is_c) {
-            return false;
+            return target.kind != WASM_VALUE_TYPE_POINTER &&
+                   constant_fits_c(wasm_c_constant_type(target), value);
         }
         return target.kind == WASM_VALUE_TYPE_INT || target.kind == WASM_VALUE_TYPE_I64 ||
                (target.kind == WASM_VALUE_TYPE_BYTE && constant_is_byte(value)) ||
@@ -10079,6 +10106,11 @@ static void wasm_constant_write(Wasm_Builder *builder, Constant_Value value, Was
     Wasm_Type type = target;
     if (not wasm_constant_is_accepted(target, value)) {
         type = wasm_constant_type(value.type);
+    }
+    // A number that becomes a type of C is made the number of that type, such as the float of an
+    // integer.
+    if (type.is_c && type.kind != WASM_VALUE_TYPE_POINTER) {
+        value = constant_to_c(wasm_c_constant_type(type), value);
     }
 
     switch (type.kind) {
@@ -12267,6 +12299,25 @@ static Wasm_Type wasm_type_make_c(Wasm_Value_Type kind) {
     Wasm_Type type = wasm_type_make(kind);
     type.is_c = true;
     return type;
+}
+
+/**
+ * Returns the type of C, as the analysis names it, of `type`, a type of C that is not a pointer.
+ */
+static Constant_Type wasm_c_constant_type(Wasm_Type type) {
+    assert(type.is_c);
+
+    if (type.kind == WASM_VALUE_TYPE_F64) {
+        return CONSTANT_TYPE_C_DOUBLE;
+    }
+    if (type.kind == WASM_VALUE_TYPE_F32) {
+        return CONSTANT_TYPE_C_FLOAT;
+    }
+    if (type.kind == WASM_VALUE_TYPE_I32) {
+        return CONSTANT_TYPE_C_INT;
+    }
+    assert(type.kind == WASM_VALUE_TYPE_U32);
+    return CONSTANT_TYPE_C_UINT;
 }
 
 /**

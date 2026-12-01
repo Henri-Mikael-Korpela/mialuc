@@ -1,0 +1,8 @@
+error[E0543]: variable 'count' is given a value that is not of its type
+ --> test-code/errors/x64/E0543-variable-c-int-fraction.mu:4:5
+  |
+2 |
+3 | main :: proc() Int ->
+4 |     count : C_Int = 2.5
+  |     ^^^^^
+5 |     return 0

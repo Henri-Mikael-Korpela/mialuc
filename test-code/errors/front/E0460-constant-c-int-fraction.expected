@@ -1,0 +1,13 @@
+error[E0460]: the number at 'HALF' does not fit in its type
+ --> test-code/errors/front/E0460-constant-c-int-fraction.mu:4:1
+  |
+2 |
+3 | // A float with a fraction is not a `C_Int`.
+4 | HALF : C_Int : 2.5
+  | ^^^^
+5 |
+6 | main :: proc() Int ->
+  |
+  = note: an untyped number must fit in the type that it becomes: a Byte holds 0 to 255, an integer
+          type holds the numbers of its range, and a C_Int or a C_UInt takes a float only when it
+          has no fraction
