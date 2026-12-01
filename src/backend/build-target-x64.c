@@ -881,6 +881,7 @@ static void         x64_match_string_write       (X64_Builder *builder, int32_t 
 static bool         x64_member_write             (X64_Builder *builder, Ast_Node_Index enum_node,
                                                   Str member);
 static bool x64_type_is_c_word(X64_Type type);
+static bool x64_type_is_word_of_32(X64_Type type);
 static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
 static void         x64_memory_load              (X64_Builder *builder, X64_Type type, byte base);
 static void         x64_memory_load_words        (X64_Builder *builder, X64_Type type, byte base);
@@ -5818,13 +5819,24 @@ static bool x64_type_is_c_word(X64_Type type) {
 }
 
 /**
- * Loads the 4 bytes of a value of `type`, for which `x64_type_is_c_word` is true, at the address
- * in `base` and `offset` into `rax`, with the other half of the word filled in: `movsxd` copies
- * the sign of a `C_Int`, and a `mov` of 32 bits makes the half of a `C_UInt` and of a `C_Float`
- * zero. Only these 4 bytes are read, wherever the value is, because C writes no more.
+ * Returns whether a value of `type` is a number of 32 bits, an `I32`, a `U32` or an `F32`, or one
+ * of C, which `x64_type_is_c_word` tells. Both are read from their 4 bytes, see
+ * `x64_c_word_load`, but only a type of C is written as 4 bytes: the others are a whole word.
+ */
+static bool x64_type_is_word_of_32(X64_Type type) {
+    return type.kind == X64_TYPE_KIND_F32 || type.kind == X64_TYPE_KIND_I32 ||
+           type.kind == X64_TYPE_KIND_U32;
+}
+
+/**
+ * Loads the 4 bytes of a value of `type`, for which `x64_type_is_word_of_32` is true, at the
+ * address in `base` and `offset` into `rax`, with the other half of the word filled in: `movsxd`
+ * copies the sign of an `I32`, and a `mov` of 32 bits makes the half of a `U32` and of an `F32`
+ * zero. Only these 4 bytes are read, wherever the value is, because C writes no more through a
+ * pointer, and the upper half of an argument that C passes is not defined.
  */
 static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset) {
-    assert(x64_type_is_c_word(type));
+    assert(x64_type_is_word_of_32(type));
 
     if (type.kind == X64_TYPE_KIND_I32) {
         x64_write_memory(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RAX, base, offset);
@@ -5835,8 +5847,8 @@ static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int3
 
 /**
  * Puts the value of `type` that is in memory at the address in `base` on the stack of values. A
- * `Byte` is one byte there, which `movzx` widens to its word, a type of C of 4 bytes is loaded
- * with `x64_c_word_load`, and every other value is its words.
+ * `Byte` is one byte there, which `movzx` widens to its word, a number of 32 bits is loaded with
+ * `x64_c_word_load`, and every other value is its words.
  * `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
@@ -5850,7 +5862,7 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
     }
-    if (x64_type_is_c_word(type)) {
+    if (x64_type_is_word_of_32(type)) {
         x64_c_word_load(builder, type, base, 0);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
@@ -5866,8 +5878,9 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
 /**
  * Puts the value of `type` that is in memory at the address in `base` on the stack of values, as
  * its words, also for a `Byte`, which is a word in the place of a variable, see `x64_memory_load`.
- * A type of C of 4 bytes is the exception: C can have written the variable through a pointer, so
- * only its 4 bytes are read.
+ * A number of 32 bits is the exception: C can have written the variable through a pointer, as 4
+ * bytes, and the upper half of a parameter that C passes is not defined, so only its 4 bytes are
+ * read.
  * `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base) {
@@ -5875,7 +5888,7 @@ static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base
 
     size_t word_count = x64_type_word_count(builder, type);
     int32_t target = x64_stack_push(builder, word_count);
-    if (x64_type_is_c_word(type)) {
+    if (x64_type_is_word_of_32(type)) {
         x64_c_word_load(builder, type, base, 0);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
