@@ -1108,7 +1108,8 @@ static bool main_constant_type_is_untyped(Constant_Type type) {
 /**
  * Writes the type of the value at `result_index` that the built-in procedure `name` gives, to
  * `text`: `Byte` for the first value of `try_int_to_byte` and `Bool` for the second, `Int` and
- * `Bool` for `try_str_to_int`, `Str` and `Bool` for `utf8_decode`, and the one type of the others,
+ * `Bool` for `try_str_to_int`, `Str` and `Bool` for `utf8_decode`, the type of C and `Bool` for a
+ * conversion to one, and the one type of the others,
  * which have one value. Returns false when
  * `name` is not a built-in procedure, or it has no value at `result_index`, or the text does not
  * fit.
@@ -1116,7 +1117,10 @@ static bool main_constant_type_is_untyped(Constant_Type type) {
 static bool main_built_in_result_write(Str name, size_t result_index, char *text,
                                        size_t text_size_bytes) {
     char const *type = NULL;
-    if (str_equals(name, STR("try_int_to_byte")) && result_index < 2) {
+    Constant_C_Conversion const *conversion = constant_c_conversion_find(name);
+    if (conversion != NULL && result_index < 2) {
+        type = result_index == 0 ? conversion->result_name : "Bool";
+    } else if (str_equals(name, STR("try_int_to_byte")) && result_index < 2) {
         type = result_index == 0 ? "Byte" : "Bool";
     } else if (str_equals(name, STR("try_str_to_int")) && result_index < 2) {
         type = result_index == 0 ? "Int" : "Bool";
@@ -2196,6 +2200,10 @@ static void main_struct_literal_rows_print(Str source, Ast_Node const *nodes,
  * source is, and a built-in that gives two values has them between parentheses.
  */
 static char const *main_built_in_signature(Str name) {
+    Constant_C_Conversion const *conversion = constant_c_conversion_find(name);
+    if (conversion != NULL) {
+        return conversion->signature;
+    }
     if (str_equals(name, STR("append"))) {
         return "proc(array: ^[dynamic]T, value: T, ...)";
     }

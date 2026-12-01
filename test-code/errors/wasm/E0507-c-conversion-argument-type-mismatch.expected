@@ -1,0 +1,8 @@
+error[E0507]: an argument of the call of 'try_i64_to_c_int' is not of the type of its parameter
+ --> test-code/errors/wasm/E0507-c-conversion-argument-type-mismatch.mu:6:21
+  |
+4 |     number := 65
+5 |     // An `Int` is not an `I64`, and nothing is converted implicitly.
+6 |     value, is_ok := try_i64_to_c_int(number)
+  |                     ^^^^^^^^^^^^^^^^
+7 |     return 0

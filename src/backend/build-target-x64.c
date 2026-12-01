@@ -397,6 +397,10 @@ enum {
     X64_STATEMENT_DEPTH_MAX = 4 * AST_BLOCK_DEPTH_MAX + 4,
 };
 
+// The bits of two `F64` numbers: infinity, and the number that follows the largest `F32`, which is
+// 0x47EFFFFFE0000000. A number between them, without its sign, is finite and has no `F32`.
+static int64_t const X64_F64_INFINITY_BITS = 0x7FF0000000000000;
+static int64_t const X64_F64_ABOVE_F32_BITS = 0x47EFFFFFE0000001;
 // The end of a chain of jumps, see `x64_jump_write`. No place in the code is this far.
 static uint32_t const X64_JUMP_NONE = UINT32_MAX;
 // What the walk over the words of a struct answers when it has to stop, see
@@ -705,6 +709,15 @@ static bool         x64_make_write               (X64_Builder *builder,
                                                   bool is_result_used);
 static bool         x64_call_gives_built_in_pair (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
+static Constant_C_Conversion const *x64_call_c_conversion(X64_Builder const *builder,
+                                                          Ast_Node_Index expression);
+static void         x64_c_conversion_write       (X64_Builder *builder,
+                                                  X64_Expression_Frame const *frame,
+                                                  Constant_C_Conversion const *conversion,
+                                                  int32_t place);
+static X64_Type     x64_number_type              (Constant_Type type);
+static void         x64_float_convert_write      (X64_Builder *builder, X64_Type_Kind source,
+                                                  X64_Type_Kind target);
 static bool         x64_call_is_try_int_to_byte  (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static void         x64_try_int_to_byte_write    (X64_Builder *builder,
@@ -4469,6 +4482,10 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
     }
     case AST_NODE_TYPE_CALL: {
         if (x64_call_is_built_in(builder, parent->node)) {
+            Constant_C_Conversion const *conversion = x64_call_c_conversion(builder, parent->node);
+            if (conversion != NULL) {
+                return x64_number_type(conversion->parameter);
+            }
             // The number of elements that `make` makes is an `Int`.
             if (str_equals(node->payload.call.name, STR("try_int_to_byte")) ||
                 str_equals(node->payload.call.name, STR("int_to_i32")) ||
@@ -5315,12 +5332,8 @@ static bool x64_cast_write(X64_Builder *builder, X64_Expression_Frame const *fra
         x64_write_float_move(builder, target.kind, false, X64_REGISTER_XMM0, X64_REGISTER_RAX);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
     } else if (x64_type_is_float(target) && target.kind != source.kind) {
-        // `cvtss2sd` widens an `F32` to an `F64`, and `cvtsd2ss` rounds an `F64` to an `F32`.
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
-        x64_write_float_move(builder, source.kind, true, X64_REGISTER_XMM0, X64_REGISTER_RAX);
-        x64_write_sse(builder, x64_float_prefix(source.kind), false, X64_OPCODE_SSE_CONVERT_FLOAT,
-                      X64_REGISTER_XMM0, X64_REGISTER_XMM0);
-        x64_write_float_move(builder, target.kind, false, X64_REGISTER_XMM0, X64_REGISTER_RAX);
+        x64_float_convert_write(builder, source.kind, target.kind);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
     }
     return true;
@@ -5369,6 +5382,14 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
         x64_utf8_decode_bytes_write(builder, frame, type, place);
         return true;
     }
+    Constant_C_Conversion const *conversion = constant_c_conversion_find(name);
+    if (conversion != NULL) {
+        if (not x64_type_accepts(builder, x64_number_type(conversion->parameter), argument)) {
+            return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+        }
+        x64_c_conversion_write(builder, frame, conversion, place);
+        return true;
+    }
     if (str_equals(name, STR("try_int_to_byte"))) {
         if (not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_INT), argument)) {
             return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
@@ -5400,6 +5421,85 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
     int32_t target = x64_stack_push(builder, 1);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
     return true;
+}
+
+/**
+ * Writes the instructions that make the float of the kind `source` in `rax` the float of the other
+ * kind, `target`, also in `rax`: `cvtss2sd` widens an `F32` to an `F64`, and `cvtsd2ss` rounds an
+ * `F64` to an `F32`.
+ */
+static void x64_float_convert_write(X64_Builder *builder, X64_Type_Kind source,
+                                    X64_Type_Kind target) {
+    assert(source != target);
+
+    x64_write_float_move(builder, source, true, X64_REGISTER_XMM0, X64_REGISTER_RAX);
+    x64_write_sse(builder, x64_float_prefix(source), false, X64_OPCODE_SSE_CONVERT_FLOAT,
+                  X64_REGISTER_XMM0, X64_REGISTER_XMM0);
+    x64_write_float_move(builder, target, false, X64_REGISTER_XMM0, X64_REGISTER_RAX);
+}
+
+/**
+ * Writes the built-in procedure `conversion`, whose argument, a number, is on the stack of values
+ * at `place`. It gives two values on the stack in place of it: the value of the type of C that has
+ * the number and a `Bool` that says whether there is one. Both are 0 when there is none, which is
+ * so for an `I64` or a `U64` outside of the range of 32 bits, and for an `F64` that is finite and
+ * further from zero than the largest float. Every other argument has a value of the type of C.
+ */
+static void x64_c_conversion_write(X64_Builder *builder, X64_Expression_Frame const *frame,
+                                   Constant_C_Conversion const *conversion, int32_t place) {
+    X64_Type_Kind source = x64_number_type(conversion->parameter).kind;
+    X64_Type_Kind target = x64_number_type(conversion->result).kind;
+    uint32_t fails_jumps = X64_JUMP_NONE;
+    uint32_t done_jumps = X64_JUMP_NONE;
+
+    // The number is in `rax`, and the jump to the failure is taken when it does not fit.
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
+    if (source == X64_TYPE_KIND_I64) {
+        // The number is the same after it is cut down to 32 bits and given its sign again only when
+        // it fits, as in `int_to_i32`.
+        x64_write_registers(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        x64_jump_write(builder, X64_CONDITION_NOT_EQUAL, &fails_jumps);
+    } else if (source == X64_TYPE_KIND_U64) {
+        x64_write_load_integer(builder, X64_REGISTER_RCX, UINT32_MAX);
+        x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        x64_jump_write(builder, X64_CONDITION_ABOVE, &fails_jumps);
+    } else if (source == X64_TYPE_KIND_F64 && target == X64_TYPE_KIND_F32) {
+        // The bits of a float without its sign are in the order of the numbers, with infinity and
+        // then the values that are not a number after them. So the numbers that do not fit are the
+        // ones whose bits are between those of the largest float and those of infinity, which one
+        // unsigned comparison of the distance from the first of them finds.
+        x64_write_load_integer(builder, X64_REGISTER_RDX, INT64_MAX);
+        x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RCX);
+        x64_write_registers(builder, X64_OPCODE_AND, X64_REGISTER_RDX, X64_REGISTER_RCX);
+        x64_write_load_integer(builder, X64_REGISTER_RDX, X64_F64_ABOVE_F32_BITS);
+        x64_write_registers(builder, X64_OPCODE_SUB, X64_REGISTER_RDX, X64_REGISTER_RCX);
+        x64_write_load_integer(builder, X64_REGISTER_RDX,
+                               X64_F64_INFINITY_BITS - X64_F64_ABOVE_F32_BITS);
+        x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RDX, X64_REGISTER_RCX);
+        x64_jump_write(builder, X64_CONDITION_BELOW, &fails_jumps);
+    }
+
+    // A type of C is kept in a word as the type that it works like, so only a float that changes
+    // its size is converted.
+    bool is_float_resized = (source == X64_TYPE_KIND_F32 || source == X64_TYPE_KIND_F64) &&
+                            source != target;
+    if (is_float_resized) {
+        x64_float_convert_write(builder, source, target);
+    }
+    x64_write_load_integer(builder, X64_REGISTER_RCX, 1);
+    x64_jump_write(builder, X64_CONDITION_ALWAYS, &done_jumps);
+    x64_jumps_resolve(builder, fails_jumps);
+    x64_write_load_integer(builder, X64_REGISTER_RAX, 0);
+    x64_write_load_integer(builder, X64_REGISTER_RCX, 0);
+    x64_jumps_resolve(builder, done_jumps);
+
+    x64_stack_pop(builder, builder->stack_words - frame->stack_start);
+    // The first value is the one at the higher address, as in `x64_try_str_to_int_write`.
+    int32_t result = x64_stack_push(builder, 2);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                     result + X64_WORD_SIZE_BYTES);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RBP, result);
 }
 
 /**
@@ -7286,12 +7386,27 @@ static bool x64_call_is_built_in(X64_Builder const *builder, Ast_Node_Index expr
 
 /**
  * Returns whether `expression` is a call of a built-in procedure that gives two values, which are
- * what it made and whether it could: `try_int_to_byte`, `try_str_to_int` or `utf8_decode`.
+ * what it made and whether it could: `try_int_to_byte`, `try_str_to_int`, `utf8_decode` or a
+ * conversion to a type of C.
  */
 static bool x64_call_gives_built_in_pair(X64_Builder const *builder, Ast_Node_Index expression) {
-    return x64_call_is_try_int_to_byte(builder, expression) ||
+    return x64_call_c_conversion(builder, expression) != NULL ||
+           x64_call_is_try_int_to_byte(builder, expression) ||
            x64_call_is_try_str_to_int(builder, expression) ||
            x64_call_is_utf8_decode(builder, expression);
+}
+
+/**
+ * Returns the built-in procedure that makes a type of C that `expression` calls, or NULL when it
+ * is not a call of one.
+ */
+static Constant_C_Conversion const *x64_call_c_conversion(X64_Builder const *builder,
+                                                          Ast_Node_Index expression) {
+    if (builder->nodes[expression].node_type != AST_NODE_TYPE_CALL ||
+        not x64_call_is_built_in(builder, expression)) {
+        return NULL;
+    }
+    return constant_c_conversion_find(builder->nodes[expression].payload.call.name);
 }
 
 /**
@@ -7861,6 +7976,10 @@ static X64_Type x64_result_variable_type(X64_Builder const *builder, Ast_Node_In
     if (x64_call_gives_built_in_pair(builder, call)) {
         // The byte, the number or the string, and whether it was made.
         if (index == 0) {
+            Constant_C_Conversion const *conversion = x64_call_c_conversion(builder, call);
+            if (conversion != NULL) {
+                return x64_number_type(conversion->result);
+            }
             if (x64_call_is_try_int_to_byte(builder, call)) {
                 return x64_type_make(X64_TYPE_KIND_BYTE);
             }
@@ -9203,6 +9322,38 @@ static X64_Type x64_type_make_c(X64_Type_Kind kind) {
     X64_Type type = x64_type_make(kind);
     type.is_c = true;
     return type;
+}
+
+/**
+ * Returns the type of this target of `type`, the type of the argument or of the first value of a
+ * conversion to a type of C: a float or an integer of 32 or 64 bits, or a type of C.
+ */
+static X64_Type x64_number_type(Constant_Type type) {
+    X64_Type_Kind kind = X64_TYPE_KIND_NONE;
+    switch (constant_type_base(type)) {
+    case CONSTANT_TYPE_F32:
+        kind = X64_TYPE_KIND_F32;
+        break;
+    case CONSTANT_TYPE_F64:
+        kind = X64_TYPE_KIND_F64;
+        break;
+    case CONSTANT_TYPE_I32:
+        kind = X64_TYPE_KIND_I32;
+        break;
+    case CONSTANT_TYPE_I64:
+        kind = X64_TYPE_KIND_I64;
+        break;
+    case CONSTANT_TYPE_U32:
+        kind = X64_TYPE_KIND_U32;
+        break;
+    case CONSTANT_TYPE_U64:
+        kind = X64_TYPE_KIND_U64;
+        break;
+    default:
+        assert(false);
+        break;
+    }
+    return constant_type_is_c(type) ? x64_type_make_c(kind) : x64_type_make(kind);
 }
 
 /**

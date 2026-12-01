@@ -1,0 +1,13 @@
+2147483647 is a C_Int: 2147483647
+-2147483648 is a C_Int: -2147483648
+2147483648 and -2147483649 are not: -1 -1
+4294967296, whose low 32 bits are 0, is not: -1
+4294967295 is a C_UInt: 4294967295
+4294967296 and the largest U64 are not: 7 7
+0.1 is rounded to a C_Float: 0.10000000149011612
+4e38 is not a C_Float: -1
+Infinity and NaN are: -Infinity NaN
+The values that are rejected are 0: 1n
+The 5 checks at the limits of C_Float hold: 5n
+The 5 conversions that always fit are right: 5n
+exit code: 0

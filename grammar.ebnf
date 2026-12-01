@@ -119,6 +119,11 @@
      - `utf8_decode` is a built-in procedure like `length_of`. It takes an array or an array slice of
        `Byte` and gives two values, a `Str` and a `Bool`, so it is a call that is only accepted as
        the value of the definition of two names, `text, is_ok := utf8_decode(bytes)`.
+     - `try_f32_to_c_float`, `try_f32_to_c_double`, `try_f64_to_c_float`, `try_f64_to_c_double`,
+       `try_i32_to_c_int`, `try_i64_to_c_int`, `try_u32_to_c_uint` and `try_u64_to_c_uint` are
+       built-in procedures like `try_int_to_byte`. Each takes a number of the type before `_to_` and
+       gives two values, the type of C after it and a `Bool`, so it is a call that is only accepted
+       as the value of the definition of two names, `number, is_ok := try_i64_to_c_int(count)`.
      - `make` is a built-in procedure that takes the type of an array slice and an `Int`, the number
        of its elements, and gives an array slice of that many elements that are zero, in memory that
        outlives the procedure. `destroy` is a built-in procedure like `length_of` that takes such an

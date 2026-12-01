@@ -1,0 +1,8 @@
+error[E0529]: the number of names of 'value' is not the number of values that the call gives
+ --> test-code/errors/x64/E0529-c-conversion-one-name.mu:5:5
+  |
+3 | main :: proc() Int ->
+4 |     number : F64 = 1.5
+5 |     value := try_f64_to_c_float(number)
+  |     ^^^^^
+6 |     return 0

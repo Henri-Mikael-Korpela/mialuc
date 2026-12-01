@@ -950,6 +950,12 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
         case WASM_OPCODE_F64_PROMOTE_F32:
             wasm_text_write_instruction(&formatter->writer, STR("f64.promote_f32"));
             break;
+        case WASM_OPCODE_F64_REINTERPRET_I64:
+            wasm_text_write_instruction(&formatter->writer, STR("f64.reinterpret_i64"));
+            break;
+        case WASM_OPCODE_I64_REINTERPRET_F64:
+            wasm_text_write_instruction(&formatter->writer, STR("i64.reinterpret_f64"));
+            break;
         case WASM_OPCODE_F64_SUB:
             wasm_text_write_instruction(&formatter->writer, STR("f64.sub"));
             break;

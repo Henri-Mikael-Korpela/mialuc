@@ -124,6 +124,10 @@ STATIC_ASSERT(WASM_MEMORY_PAGE_SIZE_BYTES == 1 << WASM_MEMORY_PAGE_SHIFT,
 // What the walk over the slots of a struct answers when it has to stop, because the struct is
 // inside itself or is too large.
 static size_t const WASM_SLOT_COUNT_INVALID = SIZE_MAX;
+// The bits of two `F64` numbers: infinity, and the number that follows the largest `F32`, which is
+// 0x47EFFFFFE0000000. A number between them, without its sign, is finite and has no `F32`.
+static int64_t const WASM_F64_INFINITY_BITS = 0x7FF0000000000000;
+static int64_t const WASM_F64_ABOVE_F32_BITS = 0x47EFFFFFE0000001;
 
 byte const WASM_MODULE_HEADER[8] = {0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00};
 
@@ -975,11 +979,20 @@ static Ast_Node_Index  wasm_parent_find                       (Wasm_Builder cons
                                                                 Ast_Node_Index child);
 static bool            wasm_call_gives_built_in_pair          (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
+static Constant_C_Conversion const *wasm_call_c_conversion(Wasm_Builder const *builder,
+                                                           Ast_Node_Index call);
+static void            wasm_build_code_section_body_c_conversion
+    (Wasm_Builder *builder, Ast_Node_Index procedure, Constant_C_Conversion const *conversion);
 static bool            wasm_call_is_try_int_to_byte           (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static void            wasm_build_code_section_body_try_int_to_byte
                                                               (Wasm_Builder *builder,
                                                                Ast_Node_Index procedure);
+static void            wasm_c_float_fits_write                (Wasm_Builder *builder,
+                                                               size_t number);
+static void            wasm_c_integer_fits_write              (Wasm_Builder *builder,
+                                                               Wasm_Value_Type source,
+                                                               size_t number);
 static bool            wasm_call_is_try_str_to_int            (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static bool            wasm_call_is_utf8_decode               (Wasm_Builder const *builder,
@@ -3757,7 +3770,8 @@ static bool wasm_build_code_section_body_call_statement(Wasm_Builder *builder,
     Wasm_Type value_type = wasm_expression_type(builder, call);
     if (value_type.kind != WASM_VALUE_TYPE_NONE) {
         slot_count = wasm_type_slot_count(builder, value_type);
-    } else if (wasm_call_is_try_int_to_byte(builder, call) ||
+    } else if (wasm_call_c_conversion(builder, call) != NULL ||
+               wasm_call_is_try_int_to_byte(builder, call) ||
                wasm_call_is_try_str_to_int(builder, call)) {
         slot_count = 2;
     } else if (wasm_call_is_utf8_decode(builder, call)) {
@@ -3844,6 +3858,13 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
         if (str_equals(name, STR("utf8_decode"))) {
             is_argument_valid = wasm_type_is_sequence(argument_type) &&
                                 wasm_type_element(argument_type).kind == WASM_VALUE_TYPE_BYTE;
+        }
+        // A conversion to a type of C takes a number of one type, or an untyped one that fits.
+        Constant_C_Conversion const *conversion = wasm_call_c_conversion(builder, call);
+        if (conversion != NULL) {
+            is_argument_valid =
+                wasm_expression_is_accepted(builder, wasm_constant_type(conversion->parameter),
+                                            builder->nodes[call].first_child);
         }
         if (not is_argument_valid) {
             return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
@@ -6408,6 +6429,11 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE &&
             str_equals(node->payload.call.name, STR("utf8_decode"))) {
             wasm_build_code_section_body_utf8_decode(builder, procedure);
+            break;
+        }
+        Constant_C_Conversion const *conversion = wasm_call_c_conversion(builder, current);
+        if (conversion != NULL) {
+            wasm_build_code_section_body_c_conversion(builder, procedure, conversion);
             break;
         }
         if (wasm_call_is_make(builder, current)) {
@@ -9242,6 +9268,12 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
             }
             break;
         }
+        // The argument of a conversion to a type of C is of the type that it takes.
+        Constant_C_Conversion const *conversion = wasm_call_c_conversion(builder, parent);
+        if (conversion != NULL) {
+            expected = wasm_constant_type(conversion->parameter);
+            break;
+        }
         Ast_Node_Index callee = wasm_call_signature(builder, parent);
         size_t position = 0;
         Ast_Node_Index argument = parent_node->first_child;
@@ -10387,6 +10419,14 @@ static Wasm_Type wasm_call_result_type(Wasm_Builder const *builder, Ast_Node_Ind
         }
         return wasm_type_make(index == 1 ? WASM_VALUE_TYPE_BOOL : WASM_VALUE_TYPE_NONE);
     }
+    // The value of a type of C that is made of a number, and whether there is one.
+    Constant_C_Conversion const *conversion = wasm_call_c_conversion(builder, call);
+    if (conversion != NULL) {
+        if (index == 0) {
+            return wasm_constant_type(conversion->result);
+        }
+        return wasm_type_make(index == 1 ? WASM_VALUE_TYPE_BOOL : WASM_VALUE_TYPE_NONE);
+    }
     // The byte that `try_int_to_byte` makes of a number, and whether there is one.
     if (builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
         wasm_call_is_try_int_to_byte(builder, call)) {
@@ -11426,11 +11466,125 @@ static void wasm_build_code_section_body_utf8_decode(Wasm_Builder *builder,
 
 /**
  * Returns whether the call `call` is a call of a built-in procedure that gives two values, which
- * are what it made and whether it could: `try_int_to_byte`, `try_str_to_int` or `utf8_decode`.
+ * are what it made and whether it could: `try_int_to_byte`, `try_str_to_int`, `utf8_decode` or a
+ * conversion to a type of C.
  */
 static bool wasm_call_gives_built_in_pair(Wasm_Builder const *builder, Ast_Node_Index call) {
-    return wasm_call_is_try_int_to_byte(builder, call) ||
+    return wasm_call_c_conversion(builder, call) != NULL ||
+           wasm_call_is_try_int_to_byte(builder, call) ||
            wasm_call_is_try_str_to_int(builder, call) || wasm_call_is_utf8_decode(builder, call);
+}
+
+/**
+ * Returns the built-in procedure that makes a type of C that `call` calls, or NULL when it is not
+ * a call of one.
+ */
+static Constant_C_Conversion const *wasm_call_c_conversion(Wasm_Builder const *builder,
+                                                           Ast_Node_Index call) {
+    if (builder->nodes[call].node_type != AST_NODE_TYPE_CALL ||
+        not wasm_call_is_built_in(builder, call)) {
+        return NULL;
+    }
+    return constant_c_conversion_find(builder->nodes[call].payload.call.name);
+}
+
+/**
+ * Writes the instructions of the built-in procedure `conversion`, whose argument, a number, is on
+ * the stack. It leaves two values in place of it: the value of the type of C that has the number
+ * and a `Bool` that says whether there is one. Both are 0 when there is none, which is so for an
+ * `I64` or a `U64` outside of the range of 32 bits, and for an `F64` that is finite and further
+ * from zero than the largest float. Every other argument has a value of the type of C.
+ */
+static void wasm_build_code_section_body_c_conversion(Wasm_Builder *builder,
+                                                      Ast_Node_Index procedure,
+                                                      Constant_C_Conversion const *conversion) {
+    Wasm_Writer *writer = &builder->writer;
+    Wasm_Value_Type source = wasm_constant_type(conversion->parameter).kind;
+    Wasm_Value_Type target = wasm_constant_type(conversion->result).kind;
+
+    bool is_integer_narrowed = source == WASM_VALUE_TYPE_I64 || source == WASM_VALUE_TYPE_U64;
+    bool is_float_narrowed = source == WASM_VALUE_TYPE_F64 && target == WASM_VALUE_TYPE_F32;
+    if (not is_integer_narrowed && not is_float_narrowed) {
+        // A type of C is kept as the type that it works like, so only a float is made wider.
+        if (source != target) {
+            wasm_write_byte(writer, WASM_OPCODE_F64_PROMOTE_F32);
+        }
+        wasm_write_byte(writer, WASM_OPCODE_I32_CONST);
+        wasm_write_signed(writer, 1);
+        return;
+    }
+
+    size_t number = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_64);
+    if (is_float_narrowed) {
+        wasm_write_byte(writer, WASM_OPCODE_I64_REINTERPRET_F64);
+    }
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, number);
+
+    if (is_float_narrowed) {
+        // The number, or zero when it does not fit, is picked as the bits of the float, which
+        // are then rounded to the narrower one.
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, 0);
+        wasm_c_float_fits_write(builder, number);
+        wasm_write_byte(writer, WASM_OPCODE_SELECT);
+        wasm_write_byte(writer, WASM_OPCODE_F64_REINTERPRET_I64);
+        wasm_write_byte(writer, WASM_OPCODE_F32_DEMOTE_F64);
+        wasm_c_float_fits_write(builder, number);
+        return;
+    }
+
+    // The integer is the number times whether it fits, which is 0 when it does not.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+    wasm_c_integer_fits_write(builder, source, number);
+    wasm_write_byte(writer, WASM_OPCODE_I32_MUL);
+    wasm_c_integer_fits_write(builder, source, number);
+}
+
+/**
+ * Writes the instructions that push whether the `F64` whose bits are in the local `number` has a
+ * float: the bits of a float without its sign are in the order of the numbers, with infinity and
+ * then the values that are not a number after them, so the numbers that do not fit are the ones
+ * whose bits are between those of the largest float and those of infinity. One unsigned
+ * comparison of the distance from the first of them finds them.
+ */
+static void wasm_c_float_fits_write(Wasm_Builder *builder, size_t number) {
+    Wasm_Writer *writer = &builder->writer;
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(writer, INT64_MAX);
+    wasm_write_byte(writer, WASM_OPCODE_I64_AND);
+    wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(writer, WASM_F64_ABOVE_F32_BITS);
+    wasm_write_byte(writer, WASM_OPCODE_I64_SUB);
+    wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(writer, WASM_F64_INFINITY_BITS - WASM_F64_ABOVE_F32_BITS);
+    wasm_write_byte(writer, WASM_OPCODE_I64_GE_U);
+}
+
+/**
+ * Writes the instructions that push whether the integer of 64 bits in the local `number`, an
+ * `I64` or a `U64` as `source` says, is in the range of 32 bits.
+ */
+static void wasm_c_integer_fits_write(Wasm_Builder *builder, Wasm_Value_Type source,
+                                      size_t number) {
+    Wasm_Writer *writer = &builder->writer;
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    if (source == WASM_VALUE_TYPE_U64) {
+        wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
+        wasm_write_signed(writer, UINT32_MAX);
+        wasm_write_byte(writer, WASM_OPCODE_I64_LE_U);
+        return;
+    }
+    // The number is the same after it is cut down to 32 bits and given its sign again only when it
+    // fits, as in `int_to_i32`.
+    wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+    wasm_write_byte(writer, WASM_OPCODE_I64_EXTEND_I32_S);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, number);
+    wasm_write_byte(writer, WASM_OPCODE_I64_EQ);
 }
 
 /**

@@ -73,6 +73,7 @@
   - [int_to_i32](#int_to_i32)
   - [int_to_str](#int_to_str)
   - [str_to_c_str](#str_to_c_str)
+  - [Conversions to types of C](#conversions-to-types-of-c)
   - [try_int_to_byte](#try_int_to_byte)
   - [try_str_to_int](#try_str_to_int)
   - [utf8_decode](#utf8_decode)
@@ -734,6 +735,8 @@ main :: proc() Int ->
 
 An untyped expression is worked out before it becomes the type, with its own kind of arithmetic: `ratio : C_Double = 5 / 2` is 2, since `5 / 2` is the untyped integer 2, and integers and floats are not mixed in one untyped expression.
 
+A number that is known only when the program runs, and that may not fit, is made a value of a type of C with the built-in [conversions to types of C](#conversions-to-types-of-c), which say whether they could.
+
 The fields of a struct take 8 bytes each, also those of a type of C, so a struct is not laid out like a struct of C that has such fields next to each other. A procedure of C that takes a variable number of arguments, such as `printf`, expects a `double` for a `float`, as C converts it, and Mialu does not, so a `C_Float` is made a `C_Double` with a cast first.
 
 ## Operators
@@ -1158,7 +1161,7 @@ encode :: proc(character: Rune) Int ->
 
 `encode('🚀')` returns 4, `encode('é')` returns 2 and `encode('A')` returns 1. A rune is made of a `Byte` with `cast(Rune)`, and a `Rune` is made an `Int` with `cast(Int)`, which are the casts of a character to and from its number, and nothing makes a rune of an `Int` or of bytes, because those are not always characters.
 
-The other direction, to a type that holds fewer values, is not a cast, because a value may not fit: [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` and says whether it could, which it cannot when the number is not from 0 to 255, see [Bytes](#bytes). A `Bool` is never made out of an `Int`, which is written as a comparison, `n not= 0`, see [Booleans](#booleans).
+The other direction, to a type that holds fewer values, is not a cast, because a value may not fit: [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` and says whether it could, which it cannot when the number is not from 0 to 255, see [Bytes](#bytes), and the built-in [conversions to types of C](#conversions-to-types-of-c) make a `C_Int` of an `I64`, a `C_UInt` of a `U64` and a `C_Float` of an `F64` in the same way. A `Bool` is never made out of an `Int`, which is written as a comparison, `n not= 0`, see [Booleans](#booleans).
 
 A cast binds like `%`: it is written before an operand, which can have subscripts, fields and carets after it, and it binds tighter than every operator, so `cast(Int)a + b` is `(cast(Int)a) + b` and `cast(Int)a[2]` is the cast of the element. A cast cannot follow a cast, which would do nothing, and a cast is not a constant, so `LIMIT :: cast(Int)SMALL` is an error, with one exception: the cast of a rune that is known when the program is compiled to an integer type is a [constant](#constants). The type is a name, and the word `cast` is a [keyword](#reserved-words).
 
@@ -2648,6 +2651,14 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`int_to_i32`](#int_to_i32) | an `Int` or an `I64` | an `I32` of it, and stops the program when it is not from -2147483648 to 2147483647 |
 | [`int_to_str`](#int_to_str) | an integer that is known when the program is compiled | its decimal text, a string that is a constant |
 | [`str_to_c_str`](#str_to_c_str) | a `Str` | a `C_Str`, a copy of it that ends with a zero |
+| [`try_f32_to_c_float`](#conversions-to-types-of-c) | an `F32` | two values: the `C_Float` that has its number, and whether there is one |
+| [`try_f32_to_c_double`](#conversions-to-types-of-c) | an `F32` | two values: the `C_Double` that has its number, and whether there is one |
+| [`try_f64_to_c_float`](#conversions-to-types-of-c) | an `F64` | two values: the `C_Float` that has its number, and whether there is one |
+| [`try_f64_to_c_double`](#conversions-to-types-of-c) | an `F64` | two values: the `C_Double` that has its number, and whether there is one |
+| [`try_i32_to_c_int`](#conversions-to-types-of-c) | an `I32` | two values: the `C_Int` that has its number, and whether there is one |
+| [`try_i64_to_c_int`](#conversions-to-types-of-c) | an `I64` | two values: the `C_Int` that has its number, and whether there is one |
+| [`try_u32_to_c_uint`](#conversions-to-types-of-c) | a `U32` | two values: the `C_UInt` that has its number, and whether there is one |
+| [`try_u64_to_c_uint`](#conversions-to-types-of-c) | a `U64` | two values: the `C_UInt` that has its number, and whether there is one |
 | [`try_int_to_byte`](#try_int_to_byte) | an `Int` | two values: the `Byte` that has its number, and whether there is one |
 | [`try_str_to_int`](#try_str_to_int) | a `Str` | two values: the `Int` that it is, and whether it is one |
 | [`utf8_decode`](#utf8_decode) | an array or an array slice of `Byte` | two values: the `Str` of the bytes, and whether they are valid UTF-8 |
@@ -2740,6 +2751,47 @@ main :: proc() Int ->
 `str_to_c_str`, and an untyped string that is a `C_Str`, copies the bytes of the string and a zero after them to temporary storage, and gives the address of the copy. Temporary storage is a stack of strings that belongs to the program: a copy is made on top of it, and all the copies that a procedure made are given back when that procedure returns. So the `C_Str` that `str_to_c_str` gives is good until the procedure that called it returns, and it must not be returned from that procedure or kept anywhere that outlives it. Temporary storage has a fixed size, and a program that makes more copies than fit in it is stopped.
 
 See [Compilation targets](#compilation-targets) for which targets have it, and what they allow as the argument.
+
+### Conversions to types of C
+
+These built-in procedures make a value of a [type of C](#types-of-c) of a number that is known only when the program runs, and say whether there is one. Each takes one number of the type that its name says, or an untyped number that fits in that type, and gives two values, which is why the call is written as the definition of two names, see [Multiple return values](#multiple-return-values): the first is the value of the type of C that has the number, and the second is a `Bool` that says whether there is one:
+
+| Procedure | Takes | First value | The second value is `false` when |
+|-----------|-------|-------------|----------------------------------|
+| `try_f32_to_c_float` | `F32` | `C_Float` | never |
+| `try_f32_to_c_double` | `F32` | `C_Double` | never |
+| `try_f64_to_c_float` | `F64` | `C_Float` | the number is finite and further from zero than the largest `F32`, about 3.4e38 |
+| `try_f64_to_c_double` | `F64` | `C_Double` | never |
+| `try_i32_to_c_int` | `I32` | `C_Int` | never |
+| `try_i64_to_c_int` | `I64` | `C_Int` | the number is not from -2147483648 to 2147483647 |
+| `try_u32_to_c_uint` | `U32` | `C_UInt` | never |
+| `try_u64_to_c_uint` | `U64` | `C_UInt` | the number is above 4294967295 |
+
+```mialu
+package program
+
+import foreign libc
+
+foreign libc ->
+    abs :: proc(number: C_Int) C_Int -> ...
+
+magnitude :: proc(number: Int) Int ->
+    argument, is_c_int := try_i64_to_c_int(cast(I64)number)
+    if not is_c_int ->
+        return -1
+    return cast(Int)abs(argument)
+
+main :: proc() Int ->
+    if magnitude(-5) == 5 and magnitude(3000000000) == -1 ->
+        return 0
+    return 1
+```
+
+When there is no value, the first value is 0 and the second is `false`: a number is never cut down to its lowest 32 bits. A program has to look at the second value, because 0 is also the value of the number 0. The first value can be left out with the name `_`, and so can the second.
+
+An `F64` with more digits than a `C_Float` has is rounded to the nearest one, which is not a failure, so `try_f64_to_c_float` of 0.1 gives the `C_Float` that is closest to 0.1 and `true`. Infinity and what is not a number are values of `C_Float` as well, so they give `true`. A [cast](#casts) of an `F64` to a `C_Float` makes a number that is too large infinity, and this procedure says so instead.
+
+The procedures whose second value is always `true` give the same value as a cast, such as `cast(C_Int)n` for an `I32`, and let every conversion be written in the same way. There is no cast of an `I64` to a `C_Int`, or of a `U64` to a `C_UInt`. An `Int` is not an `I64`, so it is cast to one first, as in the example. An untyped integer is not an `F32` or an `F64`, so `try_f64_to_c_float(16)` is an error, and `try_f64_to_c_float(16.0)` is not. A number that is known when the program is compiled needs no conversion at all, see [Untyped numbers as types of C](#untyped-numbers-as-types-of-c).
 
 ### try_int_to_byte
 

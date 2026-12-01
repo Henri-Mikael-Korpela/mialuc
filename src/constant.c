@@ -272,6 +272,36 @@ Constant_Type constant_type_base(Constant_Type type) {
     return type;
 }
 
+Constant_C_Conversion const *constant_c_conversion_find(Str name) {
+    assert(name.bytes != NULL);
+
+    static Constant_C_Conversion const conversions[] = {
+        {"try_f32_to_c_double", "proc(number: F32) (C_Double, Bool)", "C_Double",
+         CONSTANT_TYPE_F32, CONSTANT_TYPE_C_DOUBLE},
+        {"try_f32_to_c_float", "proc(number: F32) (C_Float, Bool)", "C_Float",
+         CONSTANT_TYPE_F32, CONSTANT_TYPE_C_FLOAT},
+        {"try_f64_to_c_double", "proc(number: F64) (C_Double, Bool)", "C_Double",
+         CONSTANT_TYPE_F64, CONSTANT_TYPE_C_DOUBLE},
+        {"try_f64_to_c_float", "proc(number: F64) (C_Float, Bool)", "C_Float",
+         CONSTANT_TYPE_F64, CONSTANT_TYPE_C_FLOAT},
+        {"try_i32_to_c_int", "proc(number: I32) (C_Int, Bool)", "C_Int",
+         CONSTANT_TYPE_I32, CONSTANT_TYPE_C_INT},
+        {"try_i64_to_c_int", "proc(number: I64) (C_Int, Bool)", "C_Int",
+         CONSTANT_TYPE_I64, CONSTANT_TYPE_C_INT},
+        {"try_u32_to_c_uint", "proc(number: U32) (C_UInt, Bool)", "C_UInt",
+         CONSTANT_TYPE_U32, CONSTANT_TYPE_C_UINT},
+        {"try_u64_to_c_uint", "proc(number: U64) (C_UInt, Bool)", "C_UInt",
+         CONSTANT_TYPE_U64, CONSTANT_TYPE_C_UINT},
+    };
+    size_t const count = sizeof(conversions) / sizeof(conversions[0]);
+    for (size_t i = 0; i < count; i += 1) {
+        if (str_equals(name, str_make(conversions[i].name, strlen(conversions[i].name)))) {
+            return &conversions[i];
+        }
+    }
+    return NULL;
+}
+
 bool constant_type_is_c(Constant_Type type) {
     return type != constant_type_base(type);
 }

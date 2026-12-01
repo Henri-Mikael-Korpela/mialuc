@@ -327,4 +327,30 @@ Constant_Value constant_to_c(Constant_Type target, Constant_Value value);
  */
 Constant_Type constant_type_default(Constant_Type type);
 
+/**
+ * A built-in procedure that makes a value of a type of C of a number, such as `try_i64_to_c_int`.
+ * It gives two values: the value of `result` that has the number, which is 0 when there is none,
+ * and a `Bool` that says whether there is one.
+ */
+typedef struct {
+    char const *name;
+    /**
+     * The signature as it is shown to the one who writes the program, such as
+     * `proc(number: I64) (C_Int, Bool)`.
+     */
+    char const *signature;
+    /**
+     * The name of `result`, such as `C_Int`.
+     */
+    char const *result_name;
+    Constant_Type parameter;
+    Constant_Type result;
+} Constant_C_Conversion;
+
+/**
+ * Returns the built-in procedure that makes a type of C that `name` is the name of, or NULL when
+ * there is none.
+ */
+Constant_C_Conversion const *constant_c_conversion_find(Str name);
+
 #endif // MIALU_H_CONSTANT

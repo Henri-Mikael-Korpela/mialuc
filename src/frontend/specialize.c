@@ -1870,7 +1870,10 @@ static bool specialize_built_in_result_text(Str name, size_t result_index,
                                             Specialize_Type_Text *text) {
     // The first of the two values, the second of which says whether the first was made.
     Str first = STR_EMPTY;
-    if (str_equals(name, STR("try_int_to_byte"))) {
+    Constant_C_Conversion const *conversion = constant_c_conversion_find(name);
+    if (conversion != NULL) {
+        first = str_make(conversion->result_name, strlen(conversion->result_name));
+    } else if (str_equals(name, STR("try_int_to_byte"))) {
         first = STR("Byte");
     } else if (str_equals(name, STR("try_str_to_int"))) {
         first = STR("Int");

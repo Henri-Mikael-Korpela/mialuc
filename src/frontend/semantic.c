@@ -1479,6 +1479,6 @@ bool semantic_is_built_in_procedure(Str name) {
            str_equals(name, STR("make")) ||
            str_equals(name, STR("str_to_c_str")) || str_equals(name, STR("try_str_to_int")) ||
            str_equals(name, STR("utf8_decode")) || str_equals(name, STR("int_to_i32")) ||
-           str_equals(name, STR("int_to_str"));
+           str_equals(name, STR("int_to_str")) || constant_c_conversion_find(name) != NULL;
 }
 
