@@ -1618,6 +1618,18 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         case CONSTANT_TYPE_BYTE:
             type = "Byte";
             break;
+        case CONSTANT_TYPE_C_DOUBLE:
+            type = "C_Double";
+            break;
+        case CONSTANT_TYPE_C_FLOAT:
+            type = "C_Float";
+            break;
+        case CONSTANT_TYPE_C_INT:
+            type = "C_Int";
+            break;
+        case CONSTANT_TYPE_C_UINT:
+            type = "C_UInt";
+            break;
         case CONSTANT_TYPE_F32:
             type = "F32";
             break;

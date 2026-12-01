@@ -20,6 +20,7 @@
   - [Bytes](#bytes)
   - [Floating-point numbers](#floating-point-numbers)
   - [Strings](#strings)
+  - [Types of C](#types-of-c)
 - [Operators](#operators)
   - [Grouping with parentheses](#grouping-with-parentheses)
   - [Arithmetic operators](#arithmetic-operators)
@@ -363,6 +364,10 @@ Every value has a type, which is written as an identifier. Mialu has the followi
 | `F32` | A 32-bit floating point number. Written as a number with a fractional part, such as `1.42`. See [Floats](#floating-point-numbers). |
 | `F64` | A 64-bit floating point number. Written as a number with a fractional part, such as `1.42`, and the type of one where nothing says. See [Floats](#floating-point-numbers). |
 | `Str` | A string, which is text encoded in UTF-8. Written in quotes, such as `"Bob"`. |
+| `C_Int` | The `int` of C, a signed 32-bit integer. See [Types of C](#types-of-c). |
+| `C_UInt` | The `unsigned int` of C, an unsigned 32-bit integer. See [Types of C](#types-of-c). |
+| `C_Float` | The `float` of C, a 32-bit floating point number. See [Types of C](#types-of-c). |
+| `C_Double` | The `double` of C, a 64-bit floating point number. See [Types of C](#types-of-c). |
 | `C_Str` | A null-terminated C string, the address of bytes that end with a zero. It is for passing text to and from code written in C, to a parameter of type `char *` or `char const *`. See [C strings](#c-strings). |
 
 The following primitive data types are reserved for possible future use:
@@ -493,7 +498,7 @@ The arithmetic operators `+`, `-`, `*` and `/` take two `I32` values, or an `I32
 
 An `I32` is made an `Int` or a float with a [cast](#casts), `cast(Int)n`, which never loses anything and keeps the sign, and a `Byte`, a `Bool` or a `Rune` is made an `I32` the same way. An `Int` or an `I64` is not cast to an `I32`, because it may not fit: the built-in procedure [`int_to_i32`](#int_to_i32) makes an `I32` of an `Int`, and stops the program when the number is not from -2147483648 to 2147483647.
 
-An `I32` takes the same place in memory as an `Int` does, which is 8 bytes in a struct or an array, so a pointer to an `I32`, `^I32`, is not a pointer to an `int` of C, and an array of `I32` values is not an array of `int`. An `I32` is passed and returned by value, which is what C does with an `int`.
+An `I32` takes the same place in memory as an `Int` does, which is 8 bytes in a struct or an array, so a pointer to an `I32`, `^I32`, is not a pointer to an `int` of C, and an array of `I32` values is not an array of `int`: for those, use [`C_Int`](#types-of-c). An `I32` is passed and returned by value, which is what C does with an `int`.
 
 An `I64` is a signed 64-bit integer: it holds the numbers from -9223372036854775808 to 9223372036854775807, which are the numbers of an `Int`. It is not another name for `Int`, but a type of its own with the same size, in the way that an `I32` is of its own: nothing is converted to it or from it implicitly, so `n : I64 = count` is an error when `count` is an `Int`, and so is `a + count` for an `I64` `a`. It is for what has a size that is said, which is the `long long`, the `int64_t` and the `size_t` of the C library, and a number of 64 bits of JavaScript, which is a `BigInt` there, as an `Int` is, see [Foreign procedures](#foreign-procedures). A procedure that is declared with an `I64` says what it takes and gives, where an `Int` says that it is a number like any other of the program. The default value of an `I64` is `0`.
 
@@ -659,6 +664,39 @@ main :: proc() Str ->
     return "<" ++ TITLE ++ '>'
 ```
 
+### Types of C
+
+`C_Int`, `C_UInt`, `C_Float` and `C_Double` are for passing numbers to and from code written in C, as its `int`, `unsigned int`, `float` and `double`:
+
+| Type | In C | Works like | Bytes in an array |
+|------|------|------------|-------------------|
+| `C_Int` | `int` | [`I32`](#32-bit-integers) | 4 |
+| `C_UInt` | `unsigned int` | [`U32`](#integers) | 4 |
+| `C_Float` | `float` | [`F32`](#floating-point-numbers) | 4 |
+| `C_Double` | `double` | [`F64`](#floating-point-numbers) | 8 |
+
+A type of C has the values and the operators of the type that it works like, and the same range: arithmetic of a `C_Int` wraps around as that of an `I32` does. It is a type of its own, though, so nothing is converted between it and any other type implicitly, not even the type that it works like: a [cast](#casts) does.
+
+What makes them different is how they are kept in memory: exactly as C keeps them. The elements of an array, of an array slice and of a dynamic array of one of them take the bytes of the table, next to each other, so the address of the first element, `%values[0]`, is an array of C. A value that C writes through a pointer, to a variable, an element or a field of a struct, is read as the 4 bytes that C wrote. An `I32`, a `U32` and an `F32` take 8 bytes in an array instead, so use the types of C for what C reads and writes.
+
+```mialu
+package program
+
+import foreign libc
+
+foreign libc ->
+    sscanf :: proc(text: C_Str, format: C_Str, number: ^C_Int) C_Int -> ...
+    printf :: proc(format: C_Str, first: C_Int, second: C_Int) -> ...
+
+main :: proc() Int ->
+    numbers : [2]C_Int = [2]C_Int { .. = cast(C_Int)int_to_i32(7) }
+    sscanf("-1", "%d", %numbers[1])
+    printf("%d %d\n", numbers[0], numbers[1])
+    return 0
+```
+
+The fields of a struct take 8 bytes each, also those of a type of C, so a struct is not laid out like a struct of C that has such fields next to each other. A procedure of C that takes a variable number of arguments, such as `printf`, expects a `double` for a `float`, as C converts it, and Mialu does not, so a `C_Float` is made a `C_Double` with a cast first.
+
 ## Operators
 
 Mialu supports the following operators. A higher precedence binds tighter:
@@ -747,7 +785,7 @@ Addition, subtraction, multiplication and division are defined for [`Int`](#inte
 
 Division of `Int` values truncates toward zero, as described in [Integers](#integers), while division of floats is not truncated, so `7.0 / 2.0` is 3.5. Dividing by zero is an error at compile-time when both operands are constants, see [Constants](#constants).
 
-`a mod b` is what is left of `a` when the division `a / b` has taken as many times `b` as it holds, so `a` is `(a / b) * b + a mod b` for every `b` that is not zero. Both operands are integers of one type, `Int`, `I32`, `I64`, `U32` or `U64`, and the result has it. A float and a [`Byte`](#bytes) have no modulo. Because the division truncates toward zero, the result has the sign of `a`: `7 mod 3` and `7 mod -3` are 1, and `-7 mod 3` and `-7 mod -3` are -1. A modulo by zero stops the program when it runs, and is an error when both operands are constants. The smallest integer of a signed type `mod -1` is 0, though the division of the two stops the program, because its quotient does not fit. `mod` is a word, so a space separates it from what is next to it.
+`a mod b` is what is left of `a` when the division `a / b` has taken as many times `b` as it holds, so `a` is `(a / b) * b + a mod b` for every `b` that is not zero. Both operands are integers of one type, `Int`, `I32`, `I64`, `U32`, `U64`, `C_Int` or `C_UInt`, and the result has it. A float and a [`Byte`](#bytes) have no modulo. Because the division truncates toward zero, the result has the sign of `a`: `7 mod 3` and `7 mod -3` are 1, and `-7 mod 3` and `-7 mod -3` are -1. A modulo by zero stops the program when it runs, and is an error when both operands are constants. The smallest integer of a signed type `mod -1` is 0, though the division of the two stops the program, because its quotient does not fit. `mod` is a word, so a space separates it from what is next to it.
 
 ```mialu
 is_even :: proc(n: Int) Bool ->
@@ -927,7 +965,7 @@ A bitwise operator works on the bits of its two operands, and gives each bit of 
 | `a \| b` | the bits that are set in `a`, in `b` or in both | 5, like `+` and `-` |
 | `a ~ b` | the bits that are set in exactly one of `a` and `b` | 5, like `+` and `-` |
 
-Both operands are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64` or [`Byte`](#bytes), or members of one [enum](#enumerations), and the result is of that type. Nothing is converted, so `x | y` is an error when `x` is an `Int` and `y` a `U32`. An untyped integer takes the type of the other operand, which it must fit in: for a `Byte` `b`, `b | 0x80` is a `Byte`, and `b | 256` is an error. A signed integer is the bits of its two's complement, so `-1` has every bit set. A float, a `Rune` and a `Bool` have no bitwise operators, and [`and`, `or` and `not`](#logical-operators) are the operators of truth values.
+Both operands are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64`, `C_Int`, `C_UInt` or [`Byte`](#bytes), or members of one [enum](#enumerations), and the result is of that type. Nothing is converted, so `x | y` is an error when `x` is an `Int` and `y` a `U32`. An untyped integer takes the type of the other operand, which it must fit in: for a `Byte` `b`, `b | 0x80` is a `Byte`, and `b | 256` is an error. A signed integer is the bits of its two's complement, so `-1` has every bit set. A float, a `Rune` and a `Bool` have no bitwise operators, and [`and`, `or` and `not`](#logical-operators) are the operators of truth values.
 
 ```mialu
 READ :: 1
@@ -982,7 +1020,7 @@ A shift moves the bits of a number by a count of places:
 | `a << n` | the bits of `a` moved `n` places toward the highest bit, with zeros in the places that they leave | 6, like `*` and `/` |
 | `a >> n` | the bits of `a` moved `n` places toward the lowest bit | 6, like `*` and `/` |
 
-The left operand is an integer, which is `Int`, `I32`, `I64`, `U32`, `U64` or [`Byte`](#bytes), and not a member of an enum, and the result has its type. The right operand, the count, is an integer of any of these types, which need not be the type of the left one. An untyped left operand takes the type `Int` when the count is not a constant, so a shift of a `U32` starts from one, such as a constant with the type:
+The left operand is an integer, which is `Int`, `I32`, `I64`, `U32`, `U64`, `C_Int`, `C_UInt` or [`Byte`](#bytes), and not a member of an enum, and the result has its type. The right operand, the count, is an integer of any of these types, which need not be the type of the left one. An untyped left operand takes the type `Int` when the count is not a constant, so a shift of a `U32` starts from one, such as a constant with the type:
 
 ```mialu
 ONE : U32 : 1
@@ -1064,6 +1102,8 @@ A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never lose
 ```mialu
 count := cast(Int)small + cast(Int)flag
 ```
+
+A [type of C](#types-of-c) is cast like the type that it works like, both ways: whatever can be cast to an `I32` can be cast to a `C_Int`, and a `C_Int` can be cast to whatever an `I32` can, and the same for `C_UInt` and `U32`, `C_Float` and `F32`, and `C_Double` and `F64`. So `cast(C_Int)my_i32` and `cast(I32)my_c_int` keep the number, and `cast(C_Int)my_int` is an error, as `cast(I32)my_int` is.
 
 The cast of a rune to bytes makes an array of 4 bytes, which is used like the array that an array literal makes: it has a length, 4, it can be subscripted, gone through by a for statement and passed as an array slice, and it is in the frame of the procedure that makes it, so it does not outlive that. The bytes are those of the character in UTF-8, so `cast([4]Byte)'A'` is `[0x41, 0, 0, 0]`, `cast([4]Byte)'é'` is `[0xC3, 0xA9, 0, 0]`, `cast([4]Byte)'芋'` is `[0xE8, 0x8A, 0x8B, 0]` and `cast([4]Byte)'🚀'` is `[0xF0, 0x9F, 0x9A, 0x80]`. The bytes after the encoding are zero, so the array of an ASCII character is a C string of one character, and the number of bytes of the encoding is found by counting the bytes before the first zero, except for the character with the code point 0, which is one byte that is zero.
 
@@ -1161,7 +1201,7 @@ COUNT : Int : 3
 NAME : Str : "Mialu"
 ```
 
-The type of a constant is `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
+The type of a constant is `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `C_Int`, `C_UInt`, `C_Float`, `C_Double`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
 
 That is how a literal is written once and used with every type that can hold it: no type is chosen for it until it is used, so it needs no conversion, which a [cast](#casts) and `try_int_to_byte` are for values that are known only when the program runs.
 
@@ -1296,7 +1336,7 @@ describe :: proc(x: Int) Str ->
 
 > **Lessons learnt from C** In C, the cases of a `switch` fall through into each other unless each ends with `break`, and a forgotten `break` is a well-known bug that compilers can only warn about. A Mialu case never falls through: its block is its own, like the branch of an `if`.
 
-The subject is an integer, which is an `Int`, a `Byte`, an `I32`, an `I64`, a `U32` or a `U64`, a `Str` or an enum. A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
+The subject is an integer, which is an `Int`, a `Byte`, an `I32`, an `I64`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a `Str` or an enum. A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
 
 ```mialu
 command_number :: proc(command: Str) Int ->

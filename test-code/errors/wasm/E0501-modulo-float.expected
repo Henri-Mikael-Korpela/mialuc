@@ -7,5 +7,5 @@ error[E0501]: an operand of arithmetic at 'x' is not of a type that it takes
   |          ^
 6 |     return 0
   |
-  = note: an operand of arithmetic is an Int, an I32, an I64, a U32, a U64 or a float, and is of the
-          type of the other operand, and 'mod' and 'rem' take integers only
+  = note: an operand of arithmetic is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt or a
+          float, and is of the type of the other operand, and 'mod' and 'rem' take integers only

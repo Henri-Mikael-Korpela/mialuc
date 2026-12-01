@@ -586,8 +586,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_CONSTANT_OPERAND_TYPE_INVALID] = {
         .title = "an operator of the constant expression at '{subject}' is given operands that it "
                  "does not take",
-        .note = "arithmetic takes integers that are untyped or Int, I32 or I64, or floats, but "
-                "not both, a bitwise operator takes integers of one type, also a Byte, "
+        .note = "arithmetic takes integers that are untyped or Int, I32, I64 or C_Int, or floats, "
+                "but not both, a bitwise operator takes integers of one type, also a Byte, "
                 "'and', 'or' and 'not' take truth values, a Byte is compared with a "
                 "Byte or a number from 0 to 255, a Rune with a Rune, strings are compared with "
                 "'==' and 'not=' only, '++' takes a string and a string or a rune, and "
@@ -617,7 +617,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "the constant '{subject}' has a type that a constant cannot have",
         .label = "not the type of a constant",
         .note = "a constant is an Int, an I32, an I64, a U32, a U64, a Byte, a Rune, an F32, an "
-                "F64, a Bool or a Str",
+                "F64, a type of C, a Bool or a Str",
     },
     [ERROR_CODE_CONSTANT_TYPE_MISMATCH] = {
         .title = "the value of the constant '{subject}' is not of the type of the constant",
@@ -651,16 +651,17 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     // What both targets reject.
     [ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID] = {
         .title = "an operand of a bitwise operator at '{subject}' is not of a type that it takes",
-        .note = "an operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte "
-                "or a member of an enum, and is of the type of the other operand. A shift takes "
+        .note = "an operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a "
+                "C_Int, a C_UInt, a Byte or a member of an enum, and is of the type of the other operand. A shift takes "
                 "an integer that is not a member of an enum, and its count is an integer of any "
                 "of these types",
         .help = "use 'and', 'or' and 'not' for truth values",
     },
     [ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID] = {
         .title = "an operand of arithmetic at '{subject}' is not of a type that it takes",
-        .note = "an operand of arithmetic is an Int, an I32, an I64, a U32, a U64 or a float, and "
-                "is of the type of the other operand, and 'mod' and 'rem' take integers only",
+        .note = "an operand of arithmetic is an Int, an I32, an I64, a U32, a U64, a C_Int, a "
+                "C_UInt or a float, and is of the type of the other operand, and 'mod' and 'rem' "
+                "take integers only",
     },
     [ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH] = {
         .title = "the element at '{subject}' is not of the type of the elements of the array",
@@ -700,7 +701,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "cast to Int or I64, an integer or a Rune to a U64, a Byte, a Bool, a U32 or a "
                 "Rune to a U32, a Byte, a Bool, an I32 or a Rune to an I32, a Byte, an I32, an "
                 "I64, a U32, an Int or a float to a float, a Byte or a Rune to Rune, and a Rune "
-                "to [4]Byte",
+                "to [4]Byte. A type of C is cast like I32, U32, F32 or F64, which it works like",
     },
     [ERROR_CODE_COMPARISON_OPERAND_TYPE_INVALID] = {
         .title = "{detail} cannot be compared with {other}",

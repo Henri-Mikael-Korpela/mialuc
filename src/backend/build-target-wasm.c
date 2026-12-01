@@ -49,6 +49,10 @@ enum {
     WASM_ELEMENT_SIZE_BYTES = 8,
     WASM_ELEMENT_SIZE_SHIFT = 3,
     /**
+     * The bytes of a `C_Float`, a `C_Int` and a `C_UInt` in memory.
+     */
+    WASM_C_WORD_SIZE_BYTES = 4,
+    /**
      * The largest number a `Byte` holds.
      */
     WASM_BYTE_MAX = 255,
@@ -221,6 +225,12 @@ typedef struct {
     Ast_Node_Index element_definition;
     uint32_t depth;
     uint32_t element_depth;
+    // Whether the type, or the one that a pointer points to, is a type of C, `C_Double`,
+    // `C_Float`, `C_Int` or `C_UInt`, which has the kind of `F64`, `F32`, `I32` or `U32`,
+    // whose values it has. It is a type of its own, and takes the bytes of the type of C in
+    // memory, see `wasm_type_stride_bytes`. `element_is_c` says the same of the elements.
+    bool is_c;
+    bool element_is_c;
 } Wasm_Type;
 
 
@@ -815,6 +825,8 @@ static Wasm_Type       wasm_expression_type                   (Wasm_Builder cons
                                                                Ast_Node_Index expression);
 static Wasm_Type       wasm_variable_type                     (Wasm_Builder const *builder,
                                                                Ast_Node_Index variable);
+static Wasm_Type wasm_type_make_c(Wasm_Value_Type kind);
+static Str wasm_c_type_text(Wasm_Value_Type kind, int shape);
 static Wasm_Type       wasm_type_make                         (Wasm_Value_Type kind);
 static Wasm_Type       wasm_type_of_name                      (Wasm_Builder const *builder,
                                                                Str type_name);
@@ -5389,8 +5401,12 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
 
     // An `I32` has an order, the signed one. The other operand is an `I32` too, or an untyped
     // integer that fits in 32 bits, which is one there.
+    // A `C_Int` is compared the same way, with its own type.
     if (left_type.kind == WASM_VALUE_TYPE_I32 || right_type.kind == WASM_VALUE_TYPE_I32) {
-        Wasm_Type i32_type = wasm_type_make(WASM_VALUE_TYPE_I32);
+        Wasm_Type i32_type = left_type;
+        if (left_type.kind != WASM_VALUE_TYPE_I32) {
+            i32_type = right_type;
+        }
         if (not wasm_value_is_accepted(builder, i32_type, left)) {
             return wasm_comparison_fail(builder, left_type, right_type,
                              wasm_expression_subject(builder, definition, left));
@@ -5531,7 +5547,8 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
         return wasm_comparison_fail(builder, left_type, right_type,
                          wasm_expression_subject(builder, definition, right));
     }
-    if (not is_address && right_type.kind != left_type.kind) {
+    if (not is_address &&
+        (right_type.kind != left_type.kind || right_type.is_c != left_type.is_c)) {
         return wasm_comparison_fail(builder, left_type, right_type,
                          wasm_expression_subject(builder, definition, right));
     }
@@ -5546,6 +5563,15 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
 static Str wasm_comparison_type_text(Wasm_Builder const *builder, Wasm_Type type) {
     if (type.kind != WASM_VALUE_TYPE_ARRAY && type.kind != WASM_VALUE_TYPE_DYNAMIC && type.kind != WASM_VALUE_TYPE_SLICE) {
         return wasm_type_text(builder, type);
+    }
+    if (type.element_is_c && type.element_kind != WASM_VALUE_TYPE_POINTER) {
+        int shape = 3;
+        if (type.kind == WASM_VALUE_TYPE_ARRAY) {
+            shape = 1;
+        } else if (type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+            shape = 2;
+        }
+        return wasm_c_type_text(type.element_kind, shape);
     }
     switch (type.element_kind) {
     case WASM_VALUE_TYPE_BOOL:
@@ -8887,6 +8913,8 @@ static Wasm_Type wasm_type_make(Wasm_Value_Type kind) {
         .element_definition = AST_NODE_INDEX_NONE,
         .depth = 0,
         .element_depth = 0,
+        .is_c = false,
+        .element_is_c = false,
     };
 }
 
@@ -8920,6 +8948,7 @@ static Wasm_Type wasm_type_pointer_to(Wasm_Type target) {
         Wasm_Type pointer = wasm_type_make(WASM_VALUE_TYPE_POINTER);
         pointer.pointee_kind = target.kind;
         pointer.definition = target.definition;
+        pointer.is_c = target.is_c;
         pointer.depth = 1;
         return pointer;
     }
@@ -8957,6 +8986,7 @@ static Wasm_Type wasm_type_pointee(Wasm_Type pointer) {
 
     Wasm_Type pointee = wasm_type_make(pointer.pointee_kind);
     pointee.definition = pointer.definition;
+    pointee.is_c = pointer.is_c;
     return pointee;
 }
 
@@ -9315,6 +9345,7 @@ static Wasm_Type wasm_type_of_name(Wasm_Builder const *builder, Str type_name) {
         slice.element_definition = element.definition;
         slice.element_pointee_kind = element.pointee_kind;
         slice.element_depth = element.depth;
+        slice.element_is_c = element.is_c;
         return slice;
     }
     return wasm_type_of_element_name(builder, type_name);
@@ -9375,6 +9406,18 @@ static Wasm_Type wasm_type_of_plain_name(Wasm_Builder const *builder, Str type_n
     }
     if (str_equals(type_name, STR("Byte"))) {
         return wasm_type_make(WASM_VALUE_TYPE_BYTE);
+    }
+    if (str_equals(type_name, STR("C_Double"))) {
+        return wasm_type_make_c(WASM_VALUE_TYPE_F64);
+    }
+    if (str_equals(type_name, STR("C_Float"))) {
+        return wasm_type_make_c(WASM_VALUE_TYPE_F32);
+    }
+    if (str_equals(type_name, STR("C_Int"))) {
+        return wasm_type_make_c(WASM_VALUE_TYPE_I32);
+    }
+    if (str_equals(type_name, STR("C_UInt"))) {
+        return wasm_type_make_c(WASM_VALUE_TYPE_U32);
     }
     if (str_equals(type_name, STR("C_Str"))) {
         return wasm_type_make(WASM_VALUE_TYPE_C_STR);
@@ -9521,6 +9564,7 @@ static Wasm_Type wasm_type_of_node(Wasm_Builder const *builder, Ast_Node_Index t
     sequence.element_definition = element.definition;
     sequence.element_pointee_kind = element.pointee_kind;
     sequence.element_depth = element.depth;
+    sequence.element_is_c = element.is_c;
     return sequence;
 }
 
@@ -9534,6 +9578,7 @@ static Wasm_Type wasm_type_element(Wasm_Type sequence) {
     element.definition = sequence.element_definition;
     element.pointee_kind = sequence.element_pointee_kind;
     element.depth = sequence.element_depth;
+    element.is_c = sequence.element_is_c;
     return element;
 }
 
@@ -9595,6 +9640,10 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
                        not str_equals(name, STR("Byte")) &&
                        not str_equals(name, STR("I32")) &&
                        not str_equals(name, STR("U32")) &&
+                       not str_equals(name, STR("C_Double")) &&
+                       not str_equals(name, STR("C_Float")) &&
+                       not str_equals(name, STR("C_Int")) &&
+                       not str_equals(name, STR("C_UInt")) &&
                        not str_equals(name, STR("Rune"))) {
                 nested = wasm_struct_find(builder, name);
             }
@@ -9740,6 +9789,11 @@ static size_t wasm_type_stride_bytes(Wasm_Builder const *builder, Wasm_Type elem
     if (element.kind == WASM_VALUE_TYPE_BYTE) {
         return 1;
     }
+    // A type of C takes its bytes in C: 4 for a `C_Float`, a `C_Int` and a `C_UInt`.
+    if (element.is_c && element.kind != WASM_VALUE_TYPE_POINTER &&
+        element.kind != WASM_VALUE_TYPE_F64) {
+        return WASM_C_WORD_SIZE_BYTES;
+    }
     // A dynamic array in memory has a third value, how many elements there is room for.
     if (element.kind == WASM_VALUE_TYPE_DYNAMIC) {
         return (wasm_type_slot_count(builder, element) + 1) * WASM_ELEMENT_SIZE_BYTES;
@@ -9800,6 +9854,7 @@ static void wasm_write_type_groups(Wasm_Builder *builder, Wasm_Type type) {
 static bool wasm_type_elements_equal(Wasm_Type first, Wasm_Type second) {
     return first.element_kind == second.element_kind &&
            first.element_definition == second.element_definition &&
+           first.element_is_c == second.element_is_c &&
            first.element_pointee_kind == second.element_pointee_kind &&
            first.element_depth == second.element_depth;
 }
@@ -9835,7 +9890,7 @@ static bool wasm_type_equals(Wasm_Type first, Wasm_Type second) {
         return first.definition == second.definition;
     case WASM_VALUE_TYPE_POINTER:
         return first.depth == second.depth && first.pointee_kind == second.pointee_kind &&
-               first.definition == second.definition;
+               first.definition == second.definition && first.is_c == second.is_c;
     case WASM_VALUE_TYPE_ARRAY:
     case WASM_VALUE_TYPE_DYNAMIC:
     case WASM_VALUE_TYPE_SLICE:
@@ -9855,7 +9910,7 @@ static bool wasm_type_equals(Wasm_Type first, Wasm_Type second) {
     case WASM_VALUE_TYPE_NONE:
     case WASM_VALUE_TYPE_RUNE:
     case WASM_VALUE_TYPE_STR:
-        return true;
+        return first.is_c == second.is_c;
     }
 
     // Unreachable: every kind is handled above.
@@ -9920,6 +9975,14 @@ static Wasm_Type wasm_constant_type(Constant_Type type) {
         return wasm_type_make(WASM_VALUE_TYPE_BOOL);
     case CONSTANT_TYPE_BYTE:
         return wasm_type_make(WASM_VALUE_TYPE_BYTE);
+    case CONSTANT_TYPE_C_DOUBLE:
+        return wasm_type_make_c(WASM_VALUE_TYPE_F64);
+    case CONSTANT_TYPE_C_FLOAT:
+        return wasm_type_make_c(WASM_VALUE_TYPE_F32);
+    case CONSTANT_TYPE_C_INT:
+        return wasm_type_make_c(WASM_VALUE_TYPE_I32);
+    case CONSTANT_TYPE_C_UINT:
+        return wasm_type_make_c(WASM_VALUE_TYPE_U32);
     case CONSTANT_TYPE_F32:
         return wasm_type_make(WASM_VALUE_TYPE_F32);
     case CONSTANT_TYPE_F64:
@@ -9963,6 +10026,10 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
     switch (value.type) {
     case CONSTANT_TYPE_BOOL:
     case CONSTANT_TYPE_BYTE:
+    case CONSTANT_TYPE_C_DOUBLE:
+    case CONSTANT_TYPE_C_FLOAT:
+    case CONSTANT_TYPE_C_INT:
+    case CONSTANT_TYPE_C_UINT:
     case CONSTANT_TYPE_F32:
     case CONSTANT_TYPE_F64:
     case CONSTANT_TYPE_I32:
@@ -9976,9 +10043,16 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
     case CONSTANT_TYPE_UNTYPED_BOOL:
         return target.kind == WASM_VALUE_TYPE_BOOL;
     case CONSTANT_TYPE_UNTYPED_FLOAT:
+        // No untyped constant becomes a type of C yet.
+        if (target.is_c) {
+            return false;
+        }
         return (target.kind == WASM_VALUE_TYPE_F32 && constant_is_f32(value)) ||
                target.kind == WASM_VALUE_TYPE_F64;
     case CONSTANT_TYPE_UNTYPED_INTEGER:
+        if (target.is_c) {
+            return false;
+        }
         return target.kind == WASM_VALUE_TYPE_INT || target.kind == WASM_VALUE_TYPE_I64 ||
                (target.kind == WASM_VALUE_TYPE_BYTE && constant_is_byte(value)) ||
                (target.kind == WASM_VALUE_TYPE_I32 && constant_is_i32(value)) ||
@@ -12186,10 +12260,80 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
 }
 
 /**
+ * Returns the type of C that has the kind `kind`, one of `F64`, `F32`, `I32` and `U32`, see
+ * `Wasm_Type.is_c`.
+ */
+static Wasm_Type wasm_type_make_c(Wasm_Value_Type kind) {
+    Wasm_Type type = wasm_type_make(kind);
+    type.is_c = true;
+    return type;
+}
+
+/**
+ * Returns how a message names the type of C of the kind `kind`, with `shape` 0 for the type itself,
+ * and 1, 2 and 3 for an array, a dynamic array and an array slice of it.
+ */
+static Str wasm_c_type_text(Wasm_Value_Type kind, int shape) {
+    switch (kind) {
+    case WASM_VALUE_TYPE_F64:
+        if (shape == 0) {
+            return STR("C_Double");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Double");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Double");
+        }
+        return STR("an array slice of C_Double");
+    case WASM_VALUE_TYPE_F32:
+        if (shape == 0) {
+            return STR("C_Float");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Float");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Float");
+        }
+        return STR("an array slice of C_Float");
+    case WASM_VALUE_TYPE_I32:
+        if (shape == 0) {
+            return STR("C_Int");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Int");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Int");
+        }
+        return STR("an array slice of C_Int");
+    case WASM_VALUE_TYPE_U32:
+        if (shape == 0) {
+            return STR("C_UInt");
+        }
+        if (shape == 1) {
+            return STR("an array of C_UInt");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_UInt");
+        }
+        return STR("an array slice of C_UInt");
+    default:
+        break;
+    }
+    assert(false);
+    return STR_EMPTY;
+}
+
+/**
  * Returns how a message names `type`: a type that has a name in the program is called by it, and
  * the others by what they are. The text is a literal or a view of the source, so it lives on.
  */
 static Str wasm_type_text(Wasm_Builder const *builder, Wasm_Type type) {
+    if (type.is_c && type.kind != WASM_VALUE_TYPE_POINTER) {
+        return wasm_c_type_text(type.kind, 0);
+    }
     switch (type.kind) {
     case WASM_VALUE_TYPE_ARRAY:
         return STR("an array");

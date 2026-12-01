@@ -1243,6 +1243,14 @@ static char const *main_constant_type_text(Constant_Type type, bool is_constant)
         return "Bool";
     case CONSTANT_TYPE_BYTE:
         return "Byte";
+    case CONSTANT_TYPE_C_DOUBLE:
+        return "C_Double";
+    case CONSTANT_TYPE_C_FLOAT:
+        return "C_Float";
+    case CONSTANT_TYPE_C_INT:
+        return "C_Int";
+    case CONSTANT_TYPE_C_UINT:
+        return "C_UInt";
     case CONSTANT_TYPE_F32:
         return "F32";
     case CONSTANT_TYPE_F64:
@@ -1763,6 +1771,8 @@ static bool main_constant_value_write(Ast_Node const *nodes, Semantic_Binding co
     case CONSTANT_TYPE_UNTYPED_BOOL:
         written = snprintf(text, text_size_bytes, "%s", value.integer != 0 ? "true" : "false");
         break;
+    case CONSTANT_TYPE_C_DOUBLE:
+    case CONSTANT_TYPE_C_FLOAT:
     case CONSTANT_TYPE_F32:
     case CONSTANT_TYPE_F64:
     case CONSTANT_TYPE_UNTYPED_FLOAT: {
@@ -1779,6 +1789,8 @@ static bool main_constant_value_write(Ast_Node const *nodes, Semantic_Binding co
         break;
     }
     case CONSTANT_TYPE_BYTE:
+    case CONSTANT_TYPE_C_INT:
+    case CONSTANT_TYPE_C_UINT:
     case CONSTANT_TYPE_I32:
     case CONSTANT_TYPE_I64:
     case CONSTANT_TYPE_INT:

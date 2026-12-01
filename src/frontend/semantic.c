@@ -438,7 +438,8 @@ static bool semantic_array_lengths_resolve(Semantic_Analyzer *analyzer) {
         bool is_integer = value.type == CONSTANT_TYPE_UNTYPED_INTEGER ||
                           value.type == CONSTANT_TYPE_INT || value.type == CONSTANT_TYPE_I32 ||
                           value.type == CONSTANT_TYPE_I64 || value.type == CONSTANT_TYPE_U32 ||
-                          value.type == CONSTANT_TYPE_U64 || value.type == CONSTANT_TYPE_BYTE;
+                          value.type == CONSTANT_TYPE_U64 || value.type == CONSTANT_TYPE_BYTE ||
+                          value.type == CONSTANT_TYPE_C_INT || value.type == CONSTANT_TYPE_C_UINT;
         if (not is_integer || value.integer < 0) {
             return semantic_fail(analyzer, SEMANTIC_STATUS_ARRAY_LENGTH_INVALID, subject);
         }

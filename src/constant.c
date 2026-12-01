@@ -256,10 +256,30 @@ bool constant_is_f32(Constant_Value value) {
            value.floating <= 3.4028234663852886e38;
 }
 
+Constant_Type constant_type_base(Constant_Type type) {
+    if (type == CONSTANT_TYPE_C_DOUBLE) {
+        return CONSTANT_TYPE_F64;
+    }
+    if (type == CONSTANT_TYPE_C_FLOAT) {
+        return CONSTANT_TYPE_F32;
+    }
+    if (type == CONSTANT_TYPE_C_INT) {
+        return CONSTANT_TYPE_I32;
+    }
+    if (type == CONSTANT_TYPE_C_UINT) {
+        return CONSTANT_TYPE_U32;
+    }
+    return type;
+}
+
 Constant_Type constant_type_default(Constant_Type type) {
     switch (type) {
     case CONSTANT_TYPE_BOOL:
     case CONSTANT_TYPE_BYTE:
+    case CONSTANT_TYPE_C_DOUBLE:
+    case CONSTANT_TYPE_C_FLOAT:
+    case CONSTANT_TYPE_C_INT:
+    case CONSTANT_TYPE_C_UINT:
     case CONSTANT_TYPE_F32:
     case CONSTANT_TYPE_F64:
     case CONSTANT_TYPE_I32:
@@ -296,6 +316,10 @@ static bool constant_cast_target(Str type_name, Constant_Type *target) {
         *target = CONSTANT_TYPE_INT;
     } else if (str_equals(type_name, STR("Byte"))) {
         *target = CONSTANT_TYPE_BYTE;
+    } else if (str_equals(type_name, STR("C_Int"))) {
+        *target = CONSTANT_TYPE_C_INT;
+    } else if (str_equals(type_name, STR("C_UInt"))) {
+        *target = CONSTANT_TYPE_C_UINT;
     } else if (str_equals(type_name, STR("I32"))) {
         *target = CONSTANT_TYPE_I32;
     } else if (str_equals(type_name, STR("I64"))) {
@@ -578,6 +602,19 @@ static Constant_Value constant_convert(Ast_Node const *nodes, Ast_Node_Index def
     } else if (str_equals(name, STR("Byte"))) {
         target = CONSTANT_TYPE_BYTE;
         untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
+    } else if (str_equals(name, STR("C_Double"))) {
+        // No untyped constant becomes a type of C yet, so only a value of the type is one.
+        target = CONSTANT_TYPE_C_DOUBLE;
+        untyped = CONSTANT_TYPE_C_DOUBLE;
+    } else if (str_equals(name, STR("C_Float"))) {
+        target = CONSTANT_TYPE_C_FLOAT;
+        untyped = CONSTANT_TYPE_C_FLOAT;
+    } else if (str_equals(name, STR("C_Int"))) {
+        target = CONSTANT_TYPE_C_INT;
+        untyped = CONSTANT_TYPE_C_INT;
+    } else if (str_equals(name, STR("C_UInt"))) {
+        target = CONSTANT_TYPE_C_UINT;
+        untyped = CONSTANT_TYPE_C_UINT;
     } else if (str_equals(name, STR("I32"))) {
         target = CONSTANT_TYPE_I32;
         untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
@@ -820,9 +857,11 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
     bool is_u64 = left.type == CONSTANT_TYPE_U64 || right.type == CONSTANT_TYPE_U64;
     bool is_byte = left.type == CONSTANT_TYPE_BYTE || right.type == CONSTANT_TYPE_BYTE;
     bool is_int = left.type == CONSTANT_TYPE_INT || right.type == CONSTANT_TYPE_INT;
+    bool is_c_int = left.type == CONSTANT_TYPE_C_INT || right.type == CONSTANT_TYPE_C_INT;
+    bool is_c_uint = left.type == CONSTANT_TYPE_C_UINT || right.type == CONSTANT_TYPE_C_UINT;
     // The sized types are not worked with each other, or with an `Int`.
     size_t sized_count = (size_t)is_i32 + (size_t)is_i64 + (size_t)is_u32 + (size_t)is_u64 +
-                         (size_t)is_byte;
+                         (size_t)is_byte + (size_t)is_c_int + (size_t)is_c_uint;
     if (sized_count > 1 || (sized_count == 1 && is_int)) {
         return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
     }
@@ -832,6 +871,10 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
     for (size_t i = 0; i < 2; i += 1) {
         if (operands[i].type != CONSTANT_TYPE_UNTYPED_INTEGER) {
             continue;
+        }
+        // No untyped constant becomes a type of C yet.
+        if (is_c_int || is_c_uint) {
+            return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
         }
         if ((is_byte && not constant_is_byte(operands[i])) ||
             (is_i32 && not constant_is_i32(operands[i])) ||
@@ -854,6 +897,10 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
         type = CONSTANT_TYPE_U64;
     } else if (is_byte) {
         type = CONSTANT_TYPE_BYTE;
+    } else if (is_c_int) {
+        type = CONSTANT_TYPE_C_INT;
+    } else if (is_c_uint) {
+        type = CONSTANT_TYPE_C_UINT;
     }
     return constant_make(type, 0);
 }
@@ -957,8 +1004,10 @@ static Constant_Value constant_shift_left(Constant_Value left, int64_t count,
         number *= factor;
     }
     if ((left.type == CONSTANT_TYPE_BYTE && (number < 0 || number > UINT8_MAX)) ||
-        (left.type == CONSTANT_TYPE_I32 && (number < INT32_MIN || number > INT32_MAX)) ||
-        (left.type == CONSTANT_TYPE_U32 && (number < 0 || number > UINT32_MAX)) ||
+        (constant_type_base(left.type) == CONSTANT_TYPE_I32 &&
+         (number < INT32_MIN || number > INT32_MAX)) ||
+        (constant_type_base(left.type) == CONSTANT_TYPE_U32 &&
+         (number < 0 || number > UINT32_MAX)) ||
         (left.type == CONSTANT_TYPE_U64 && number < 0)) {
         return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
     }
@@ -1043,9 +1092,9 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
     // A result of a type that has a size must fit in it, because a constant does not wrap around:
     // a number outside of the 32 bits of an `I32` or a `U32`, or below zero for an unsigned type,
     // is an error.
-    if ((typed.type == CONSTANT_TYPE_I32 &&
+    if ((constant_type_base(typed.type) == CONSTANT_TYPE_I32 &&
          (result.integer < INT32_MIN || result.integer > INT32_MAX)) ||
-        (typed.type == CONSTANT_TYPE_U32 &&
+        (constant_type_base(typed.type) == CONSTANT_TYPE_U32 &&
          (result.integer < 0 || result.integer > UINT32_MAX)) ||
         (typed.type == CONSTANT_TYPE_U64 && result.integer < 0)) {
         return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
@@ -1064,10 +1113,13 @@ static Constant_Type constant_float_type(Constant_Value left, Constant_Value rig
     assert(constant_type_is_float(left.type));
     assert(constant_type_is_float(right.type));
 
-    if (left.type == CONSTANT_TYPE_UNTYPED_FLOAT) {
+    // No untyped constant becomes a type of C yet.
+    bool is_left_c = left.type != constant_type_base(left.type);
+    bool is_right_c = right.type != constant_type_base(right.type);
+    if (left.type == CONSTANT_TYPE_UNTYPED_FLOAT && not is_right_c) {
         return right.type;
     }
-    if (right.type == CONSTANT_TYPE_UNTYPED_FLOAT || right.type == left.type) {
+    if ((right.type == CONSTANT_TYPE_UNTYPED_FLOAT && not is_left_c) || right.type == left.type) {
         return left.type;
     }
     return CONSTANT_TYPE_UNTYPED_INTEGER;
@@ -1089,7 +1141,7 @@ static Constant_Value constant_float_arithmetic(Ast_Node const *nodes, Ast_Node_
     if (type == CONSTANT_TYPE_UNTYPED_INTEGER) {
         return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
     }
-    if (type == CONSTANT_TYPE_F32) {
+    if (constant_type_base(type) == CONSTANT_TYPE_F32) {
         // An untyped operand takes the type of the typed one, so it has to fit in it.
         if (left.type == CONSTANT_TYPE_UNTYPED_FLOAT && not constant_is_f32(left)) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, operation);
@@ -1103,7 +1155,7 @@ static Constant_Value constant_float_arithmetic(Ast_Node const *nodes, Ast_Node_
     // rounded to, as it is where it is used.
     double a = left.floating;
     double b = right.floating;
-    if (type == CONSTANT_TYPE_F32) {
+    if (constant_type_base(type) == CONSTANT_TYPE_F32) {
         a = (double)(float)a;
         b = (double)(float)b;
     }
@@ -1123,7 +1175,7 @@ static Constant_Value constant_float_arithmetic(Ast_Node const *nodes, Ast_Node_
         }
         result = a / b;
     }
-    if (type == CONSTANT_TYPE_F32) {
+    if (constant_type_base(type) == CONSTANT_TYPE_F32) {
         // A result that is above the largest `F32` is infinite once it is rounded.
         result = (double)(float)result;
     }
@@ -1267,6 +1319,11 @@ static Constant_Value constant_comparison(Ast_Node const *nodes, Ast_Node_Index 
         if (not is_left_untyped && not is_right_untyped && left.type != right.type) {
             return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, comparison);
         }
+        // No untyped constant becomes a type of C yet.
+        if ((is_left_untyped && right.type != constant_type_base(right.type)) ||
+            (is_right_untyped && left.type != constant_type_base(left.type))) {
+            return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, comparison);
+        }
         if (left.type == CONSTANT_TYPE_BYTE && is_right_untyped &&
             not constant_is_byte(right)) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
@@ -1310,7 +1367,8 @@ static Constant_Value constant_comparison(Ast_Node const *nodes, Ast_Node_Index 
         // that the comparison holds exactly when it does in the running program.
         double a = left.floating;
         double b = right.floating;
-        if (left.type == CONSTANT_TYPE_F32 || right.type == CONSTANT_TYPE_F32) {
+        if (constant_type_base(left.type) == CONSTANT_TYPE_F32 ||
+            constant_type_base(right.type) == CONSTANT_TYPE_F32) {
             a = (double)(float)a;
             b = (double)(float)b;
         }
@@ -1454,12 +1512,14 @@ static bool constant_type_is_bool(Constant_Type type) {
 }
 
 static bool constant_type_is_float(Constant_Type type) {
-    return type == CONSTANT_TYPE_F32 || type == CONSTANT_TYPE_F64 ||
+    Constant_Type base = constant_type_base(type);
+    return base == CONSTANT_TYPE_F32 || base == CONSTANT_TYPE_F64 ||
            type == CONSTANT_TYPE_UNTYPED_FLOAT;
 }
 
 static bool constant_type_is_integer(Constant_Type type) {
     return type == CONSTANT_TYPE_INT || type == CONSTANT_TYPE_BYTE ||
+           type == CONSTANT_TYPE_C_INT || type == CONSTANT_TYPE_C_UINT ||
            type == CONSTANT_TYPE_I32 || type == CONSTANT_TYPE_I64 ||
            type == CONSTANT_TYPE_U32 || type == CONSTANT_TYPE_U64 ||
            type == CONSTANT_TYPE_UNTYPED_INTEGER;

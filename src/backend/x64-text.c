@@ -874,6 +874,9 @@ static bool x64_text_format_operands(X64_Text_Formatter *formatter, X64_Text_Cur
         x64_text_write_register(writer, operand.register_number, true);
         x64_text_write(writer, STR(", "));
         x64_text_write_operand(writer, operand, false);
+        if (not operand.is_register) {
+            x64_text_write(writer, STR(":u32"));
+        }
     } else if (opcode == 0x8B) {
         x64_text_write(writer, STR("mov "));
         x64_text_write_register(writer, operand.register_number, is_wide);

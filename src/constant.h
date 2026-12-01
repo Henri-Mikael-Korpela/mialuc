@@ -44,6 +44,15 @@ typedef enum {
     CONSTANT_TYPE_BOOL,
     CONSTANT_TYPE_BYTE,
     /**
+     * A constant that has one of the types of C: `C_Double`, `C_Float`, `C_Int` or `C_UInt`, whose
+     * values are those of `F64`, `F32`, `I32` and `U32`, see `constant_type_base`, and which are
+     * types of their own.
+     */
+    CONSTANT_TYPE_C_DOUBLE,
+    CONSTANT_TYPE_C_FLOAT,
+    CONSTANT_TYPE_C_INT,
+    CONSTANT_TYPE_C_UINT,
+    /**
      * A constant that is defined with the type `F32`, or arithmetic of one with an untyped float.
      * Its value is a number that an `F32` can hold.
      */
@@ -283,6 +292,13 @@ bool constant_is_u64(Constant_Value value);
  * where an `F32` is wanted. Numbers with more digits than an `F32` has are rounded, so they hold.
  */
 bool constant_is_f32(Constant_Value value);
+
+/**
+ * Returns the type whose values a type of C has: `F64` for `C_Double`, `F32` for `C_Float`, `I32`
+ * for `C_Int` and `U32` for `C_UInt`, and any other type as it is. The arithmetic and the range of
+ * a type of C are those of its base, and it is not the same type.
+ */
+Constant_Type constant_type_base(Constant_Type type);
 
 /**
  * Returns the type that a value of `type` has where nothing says which type it should be, such as

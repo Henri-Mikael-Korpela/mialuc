@@ -107,6 +107,10 @@ enum {
     X64_OPCODE_MOVSXD = 0x63,
     X64_OPCODE_LEA = 0x8D,
     /**
+     * The prefix that has the bits of the registers after the first eight, and nothing else.
+     */
+    X64_REX = 0x40,
+    /**
      * The prefix that says that the operands are 64 bits wide.
      * The bits of the extension of the registers are added to it.
      */
@@ -199,6 +203,10 @@ enum {
      * It is also the size of a slot of the stack.
      */
     X64_WORD_SIZE_BYTES = 8,
+    /**
+     * The bytes of a `C_Float`, a `C_Int` and a `C_UInt` in memory.
+     */
+    X64_C_WORD_SIZE_BYTES = 4,
     X64_WORD_SIZE_BITS = 8 * X64_WORD_SIZE_BYTES,
     /**
      * The largest number that a `Byte` holds.
@@ -478,6 +486,11 @@ typedef struct {
     uint32_t bool_type;
     uint32_t byte_type;
     uint32_t c_str_type;
+    // The types of C, which are named apart from the ones that they work like.
+    uint32_t c_double_type;
+    uint32_t c_float_type;
+    uint32_t c_int_type;
+    uint32_t c_uint_type;
     uint32_t f32_type;
     uint32_t f64_type;
     uint32_t i32_type;
@@ -767,7 +780,8 @@ static uint32_t     x64_debug_subroutine_write   (X64_Builder *builder, X64_Debu
                                                   Ast_Node_Index signature);
 static uint32_t     x64_debug_type_reference     (X64_Builder const *builder,
                                                   X64_Debug_Types types, X64_Type_Kind kind,
-                                                  Ast_Node_Index definition);
+                                                  Ast_Node_Index definition,
+                                         bool is_c);
 static uint32_t     x64_debug_type_write         (X64_Builder *builder, X64_Debug_Types types,
                                                   X64_Type type);
 static void         x64_debug_unit_write         (X64_Builder *builder, size_t text_size_bytes);
@@ -851,6 +865,8 @@ static void         x64_match_string_write       (X64_Builder *builder, int32_t 
                                                   Ast_Node_Index literal, uint32_t *block_jumps);
 static bool         x64_member_write             (X64_Builder *builder, Ast_Node_Index enum_node,
                                                   Str member);
+static bool x64_type_is_c_word(X64_Type type);
+static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
 static void         x64_memory_load              (X64_Builder *builder, X64_Type type, byte base);
 static void         x64_memory_load_words        (X64_Builder *builder, X64_Type type, byte base);
 static void         x64_memory_store             (X64_Builder *builder, X64_Type type, byte base);
@@ -962,6 +978,8 @@ static X64_Type     x64_type_info_type           (X64_Builder const *builder,
                                                   Ast_Node_Index access);
 static bool         x64_type_info_write          (X64_Builder *builder, Ast_Node_Index access);
 static bool         x64_type_is_scalar           (X64_Builder const *builder, X64_Type type);
+static X64_Type x64_type_make_c(X64_Type_Kind kind);
+static Str x64_c_type_text(X64_Type_Kind kind, int shape);
 static X64_Type     x64_type_make                (X64_Type_Kind kind);
 static void         x64_type_name_address_write  (X64_Builder *builder, Ast_Node_Index info,
                                                   byte register_number);
@@ -1028,6 +1046,8 @@ static void         x64_write_zero_extend        (X64_Builder *builder);
 static void         x64_write_zero_extend_byte   (X64_Builder *builder);
 static void         x64_write_load_integer       (X64_Builder *builder, byte register_number,
                                                   int64_t number);
+static void x64_write_memory_32(X64_Builder *builder, byte opcode, byte register_number,
+                                byte base, int32_t displacement);
 static void         x64_write_memory             (X64_Builder *builder, byte opcode,
                                                   byte register_number, byte base,
                                                   int32_t displacement);
@@ -5652,9 +5672,15 @@ static void x64_array_fill_write(X64_Builder *builder, Ast_Node_Index literal, X
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
                          source + offset);
-        x64_write_memory(builder, element.kind == X64_TYPE_KIND_BYTE ? X64_OPCODE_STORE_BYTE
-                                                                      : X64_OPCODE_STORE,
-                         X64_REGISTER_RAX, X64_REGISTER_R10, offset);
+        if (x64_type_is_c_word(element)) {
+            x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R10,
+                                offset);
+        } else {
+            x64_write_memory(builder,
+                             element.kind == X64_TYPE_KIND_BYTE ? X64_OPCODE_STORE_BYTE
+                                                                : X64_OPCODE_STORE,
+                             X64_REGISTER_RAX, X64_REGISTER_R10, offset);
+        }
     }
     x64_write_load_integer(builder, X64_REGISTER_RCX, (int64_t)stride);
     x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RCX, X64_REGISTER_R10);
@@ -5665,8 +5691,34 @@ static void x64_array_fill_write(X64_Builder *builder, Ast_Node_Index literal, X
 }
 
 /**
+ * Returns whether a value of `type` takes 4 bytes in memory, as in C: a `C_Float`, a `C_Int` or a
+ * `C_UInt`. A pointer to one of them is a word like any other.
+ */
+static bool x64_type_is_c_word(X64_Type type) {
+    return type.is_c && (type.kind == X64_TYPE_KIND_F32 || type.kind == X64_TYPE_KIND_I32 ||
+                         type.kind == X64_TYPE_KIND_U32);
+}
+
+/**
+ * Loads the 4 bytes of a value of `type`, for which `x64_type_is_c_word` is true, at the address
+ * in `base` and `offset` into `rax`, with the other half of the word filled in: `movsxd` copies
+ * the sign of a `C_Int`, and a `mov` of 32 bits makes the half of a `C_UInt` and of a `C_Float`
+ * zero. Only these 4 bytes are read, wherever the value is, because C writes no more.
+ */
+static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset) {
+    assert(x64_type_is_c_word(type));
+
+    if (type.kind == X64_TYPE_KIND_I32) {
+        x64_write_memory(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RAX, base, offset);
+    } else {
+        x64_write_memory_32(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, base, offset);
+    }
+}
+
+/**
  * Puts the value of `type` that is in memory at the address in `base` on the stack of values. A
- * `Byte` is one byte there, which `movzx` widens to its word, and every other value is its words.
+ * `Byte` is one byte there, which `movzx` widens to its word, a type of C of 4 bytes is loaded
+ * with `x64_c_word_load`, and every other value is its words.
  * `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
@@ -5677,6 +5729,11 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
     if (type.kind == X64_TYPE_KIND_BYTE) {
         x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RAX, base,
                                   0);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
+        return;
+    }
+    if (x64_type_is_c_word(type)) {
+        x64_c_word_load(builder, type, base, 0);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
     }
@@ -5691,6 +5748,8 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
 /**
  * Puts the value of `type` that is in memory at the address in `base` on the stack of values, as
  * its words, also for a `Byte`, which is a word in the place of a variable, see `x64_memory_load`.
+ * A type of C of 4 bytes is the exception: C can have written the variable through a pointer, so
+ * only its 4 bytes are read.
  * `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base) {
@@ -5698,6 +5757,11 @@ static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base
 
     size_t word_count = x64_type_word_count(builder, type);
     int32_t target = x64_stack_push(builder, word_count);
+    if (x64_type_is_c_word(type)) {
+        x64_c_word_load(builder, type, base, 0);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
+        return;
+    }
     for (size_t i = 0; i < word_count; i += 1) {
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, base, offset);
@@ -5708,8 +5772,8 @@ static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base
 
 /**
  * Moves the value of `type` on the top of the stack of values to the memory at the address in
- * `base`, and takes it off the stack: a `Byte` is stored as one byte, and every other value as its
- * words. `base` is `r10` or `r11`, which the copy does not use.
+ * `base`, and takes it off the stack: a `Byte` is stored as one byte, a type of C of 4 bytes as
+ * its 4 bytes, and every other value as its words. `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
     assert(base == X64_REGISTER_R10 || base == X64_REGISTER_R11);
@@ -5723,6 +5787,8 @@ static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
                          source + offset);
         if (type.kind == X64_TYPE_KIND_BYTE) {
             x64_write_memory(builder, X64_OPCODE_STORE_BYTE, X64_REGISTER_RAX, base, offset);
+        } else if (x64_type_is_c_word(type)) {
+            x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
         } else {
             x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
         }
@@ -6130,6 +6196,15 @@ static void x64_i32_wrap_write(X64_Builder *builder, bool is_division) {
 static Str x64_comparison_type_text(X64_Builder const *builder, X64_Type type) {
     if (type.kind != X64_TYPE_KIND_ARRAY && type.kind != X64_TYPE_KIND_DYNAMIC && type.kind != X64_TYPE_KIND_SLICE) {
         return x64_type_text(builder, type);
+    }
+    if (type.element_is_c && type.element_kind != X64_TYPE_KIND_POINTER) {
+        int shape = 3;
+        if (type.kind == X64_TYPE_KIND_ARRAY) {
+            shape = 1;
+        } else if (type.kind == X64_TYPE_KIND_DYNAMIC) {
+            shape = 2;
+        }
+        return x64_c_type_text(type.element_kind, shape);
     }
     switch (type.element_kind) {
     case X64_TYPE_KIND_BOOL:
@@ -7338,6 +7413,11 @@ static bool x64_type_accepts(X64_Builder const *builder, X64_Type wanted,
 static X64_Type x64_expression_type_for(X64_Builder const *builder, Ast_Node_Index expression,
                                         X64_Type wanted) {
     Constant_Value constant = builder->constant_values[expression];
+    // No untyped constant becomes a type of C yet.
+    if (wanted.is_c && wanted.kind != X64_TYPE_KIND_POINTER &&
+        constant.status == CONSTANT_STATUS_OK) {
+        return x64_expression_type(builder, expression);
+    }
     if (constant.status == CONSTANT_STATUS_OK && constant.type == CONSTANT_TYPE_UNTYPED_STRING &&
         wanted.kind == X64_TYPE_KIND_C_STR) {
         return wanted;
@@ -7501,6 +7581,14 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
             return x64_type_make(X64_TYPE_KIND_BOOL);
         case CONSTANT_TYPE_BYTE:
             return x64_type_make(X64_TYPE_KIND_BYTE);
+        case CONSTANT_TYPE_C_DOUBLE:
+            return x64_type_make_c(X64_TYPE_KIND_F64);
+        case CONSTANT_TYPE_C_FLOAT:
+            return x64_type_make_c(X64_TYPE_KIND_F32);
+        case CONSTANT_TYPE_C_INT:
+            return x64_type_make_c(X64_TYPE_KIND_I32);
+        case CONSTANT_TYPE_C_UINT:
+            return x64_type_make_c(X64_TYPE_KIND_U32);
         case CONSTANT_TYPE_F32:
             return x64_type_make(X64_TYPE_KIND_F32);
         case CONSTANT_TYPE_F64:
@@ -8395,6 +8483,8 @@ static X64_Type x64_type_make(X64_Type_Kind kind) {
         .element_definition = AST_NODE_INDEX_NONE,
         .depth = 0,
         .element_depth = 0,
+        .is_c = false,
+        .element_is_c = false,
     };
 }
 
@@ -8424,6 +8514,7 @@ static X64_Type x64_type_pointer_to(X64_Type target) {
         X64_Type pointer = x64_type_make(X64_TYPE_KIND_POINTER);
         pointer.pointee_kind = target.kind;
         pointer.definition = target.definition;
+        pointer.is_c = target.is_c;
         pointer.depth = 1;
         return pointer;
     }
@@ -8461,6 +8552,7 @@ static X64_Type x64_type_pointee(X64_Type pointer) {
     }
     X64_Type pointee = x64_type_make(pointer.pointee_kind);
     pointee.definition = pointer.definition;
+    pointee.is_c = pointer.is_c;
     return pointee;
 }
 
@@ -8475,6 +8567,7 @@ static X64_Type x64_type_element(X64_Type sequence) {
     element.definition = sequence.element_definition;
     element.pointee_kind = sequence.element_pointee_kind;
     element.depth = sequence.element_depth;
+    element.is_c = sequence.element_is_c;
     return element;
 }
 
@@ -8506,6 +8599,7 @@ static X64_Type x64_type_sequence_of(X64_Type element, X64_Type_Kind kind, int64
     sequence.element_definition = element.definition;
     sequence.element_pointee_kind = element.pointee_kind;
     sequence.element_depth = element.depth;
+    sequence.element_is_c = element.is_c;
     return sequence;
 }
 
@@ -8522,6 +8616,7 @@ static bool x64_type_equals(X64_Type first, X64_Type second) {
            first.definition == second.definition &&
            first.element_definition == second.element_definition &&
            first.depth == second.depth && first.element_depth == second.element_depth &&
+           first.is_c == second.is_c && first.element_is_c == second.element_is_c &&
            is_length_equal;
 }
 
@@ -8606,6 +8701,9 @@ static size_t x64_type_stride_bytes(X64_Builder const *builder, X64_Type type) {
     if (type.kind == X64_TYPE_KIND_BYTE) {
         return 1;
     }
+    if (x64_type_is_c_word(type)) {
+        return X64_C_WORD_SIZE_BYTES;
+    }
     return x64_type_word_count(builder, type) * X64_WORD_SIZE_BYTES;
 }
 
@@ -8652,6 +8750,14 @@ static X64_Type x64_type_of_element_name(X64_Builder const *builder, Str name) {
         base = x64_type_make(X64_TYPE_KIND_BOOL);
     } else if (str_equals(base_name, STR("Byte"))) {
         base = x64_type_make(X64_TYPE_KIND_BYTE);
+    } else if (str_equals(base_name, STR("C_Double"))) {
+        base = x64_type_make_c(X64_TYPE_KIND_F64);
+    } else if (str_equals(base_name, STR("C_Float"))) {
+        base = x64_type_make_c(X64_TYPE_KIND_F32);
+    } else if (str_equals(base_name, STR("C_Int"))) {
+        base = x64_type_make_c(X64_TYPE_KIND_I32);
+    } else if (str_equals(base_name, STR("C_UInt"))) {
+        base = x64_type_make_c(X64_TYPE_KIND_U32);
     } else if (str_equals(base_name, STR("C_Str"))) {
         base = x64_type_make(X64_TYPE_KIND_C_STR);
     } else if (str_equals(base_name, STR("F32"))) {
@@ -9066,10 +9172,80 @@ static bool x64_fail_unsupported(X64_Builder *builder) {
 }
 
 /**
+ * Returns the type of C that has the kind `kind`, one of `F64`, `F32`, `I32` and `U32`, see
+ * `X64_Type.is_c`.
+ */
+static X64_Type x64_type_make_c(X64_Type_Kind kind) {
+    X64_Type type = x64_type_make(kind);
+    type.is_c = true;
+    return type;
+}
+
+/**
+ * Returns how a message names the type of C of the kind `kind`, with `shape` 0 for the type itself,
+ * and 1, 2 and 3 for an array, a dynamic array and an array slice of it.
+ */
+static Str x64_c_type_text(X64_Type_Kind kind, int shape) {
+    switch (kind) {
+    case X64_TYPE_KIND_F64:
+        if (shape == 0) {
+            return STR("C_Double");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Double");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Double");
+        }
+        return STR("an array slice of C_Double");
+    case X64_TYPE_KIND_F32:
+        if (shape == 0) {
+            return STR("C_Float");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Float");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Float");
+        }
+        return STR("an array slice of C_Float");
+    case X64_TYPE_KIND_I32:
+        if (shape == 0) {
+            return STR("C_Int");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Int");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Int");
+        }
+        return STR("an array slice of C_Int");
+    case X64_TYPE_KIND_U32:
+        if (shape == 0) {
+            return STR("C_UInt");
+        }
+        if (shape == 1) {
+            return STR("an array of C_UInt");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_UInt");
+        }
+        return STR("an array slice of C_UInt");
+    default:
+        break;
+    }
+    assert(false);
+    return STR_EMPTY;
+}
+
+/**
  * Returns how a message names `type`: a type that has a name in the program is called by it, and
  * the others by what they are. The text is a literal or a view of the source, so it lives on.
  */
 static Str x64_type_text(X64_Builder const *builder, X64_Type type) {
+    if (type.is_c && type.kind != X64_TYPE_KIND_POINTER) {
+        return x64_c_type_text(type.kind, 0);
+    }
     switch (type.kind) {
     case X64_TYPE_KIND_ARRAY:
         return STR("an array");
@@ -9166,6 +9342,21 @@ static void x64_write_load_integer(X64_Builder *builder, byte register_number,
  * register and of the base when they are one of `r8` to `r15`, which also makes the lowest byte of
  * `rax` `al` for `X64_OPCODE_STORE_BYTE`.
  */
+static void x64_write_memory_32(X64_Builder *builder, byte opcode, byte register_number,
+                                byte base, int32_t displacement) {
+    assert(register_number < 16);
+    assert(base < 16);
+
+    // Without the bit of the width the operands are 32 bits, and the prefix is only needed for the
+    // registers after the first eight.
+    byte prefix = (byte)(((register_number >> 3) << 2) | (base >> 3));
+    if (prefix != 0) {
+        x64_write_byte(&builder->writer, (byte)(X64_REX | prefix));
+    }
+    x64_write_byte(&builder->writer, opcode);
+    x64_write_memory_operand(builder, register_number, base, displacement);
+}
+
 static void x64_write_memory(X64_Builder *builder, byte opcode, byte register_number, byte base,
                              int32_t displacement) {
     assert(register_number < 16);
@@ -10338,6 +10529,26 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
     x64_write_string(writer, STR("F64"));
     x64_write_byte(writer, X64_DWARF_ENCODING_FLOAT);
     x64_write_byte(writer, X64_WORD_SIZE_BYTES);
+    types.c_double_type = (uint32_t)(writer->length - unit_start);
+    x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
+    x64_write_string(writer, STR("C_Double"));
+    x64_write_byte(writer, X64_DWARF_ENCODING_FLOAT);
+    x64_write_byte(writer, X64_WORD_SIZE_BYTES);
+    types.c_float_type = (uint32_t)(writer->length - unit_start);
+    x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
+    x64_write_string(writer, STR("C_Float"));
+    x64_write_byte(writer, X64_DWARF_ENCODING_FLOAT);
+    x64_write_byte(writer, X64_C_WORD_SIZE_BYTES);
+    types.c_int_type = (uint32_t)(writer->length - unit_start);
+    x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
+    x64_write_string(writer, STR("C_Int"));
+    x64_write_byte(writer, X64_DWARF_ENCODING_SIGNED);
+    x64_write_byte(writer, X64_C_WORD_SIZE_BYTES);
+    types.c_uint_type = (uint32_t)(writer->length - unit_start);
+    x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
+    x64_write_string(writer, STR("C_UInt"));
+    x64_write_byte(writer, X64_DWARF_ENCODING_UNSIGNED);
+    x64_write_byte(writer, X64_C_WORD_SIZE_BYTES);
     types.rune_type = (uint32_t)(writer->length - unit_start);
     x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
     x64_write_string(writer, STR("Rune"));
@@ -10823,13 +11034,27 @@ static uint32_t x64_debug_address_rva(X64_Builder const *builder, size_t code_of
 }
 
 /**
- * Returns where the entry of the type of `kind` with `definition` is in `.debug_info`, for a type
- * that has a name and an entry of its own: the primitive types, a struct and an enum, whose places
+ * Returns where the entry of the type of `kind` with `definition`, a type of C when `is_c` is set,
+ * is in `.debug_info`, for a type that has a name and an entry of its own: the primitive types, a struct and an enum, whose places
  * the first writing of the unit found, see `x64_debug_info_write`. Returns 0, which no entry is
  * at, for the other types, which are made of others, see `x64_debug_type_write`.
  */
 static uint32_t x64_debug_type_reference(X64_Builder const *builder, X64_Debug_Types types,
-                                         X64_Type_Kind kind, Ast_Node_Index definition) {
+                                         X64_Type_Kind kind, Ast_Node_Index definition,
+                                         bool is_c) {
+    if (is_c) {
+        if (kind == X64_TYPE_KIND_F64) {
+            return types.c_double_type;
+        }
+        if (kind == X64_TYPE_KIND_F32) {
+            return types.c_float_type;
+        }
+        if (kind == X64_TYPE_KIND_I32) {
+            return types.c_int_type;
+        }
+        assert(kind == X64_TYPE_KIND_U32);
+        return types.c_uint_type;
+    }
     switch (kind) {
     case X64_TYPE_KIND_BOOL:
         return types.bool_type;
@@ -10930,15 +11155,15 @@ static uint32_t x64_debug_scalar_type_write(X64_Builder *builder, X64_Debug_Type
         return x64_debug_pointers_write(builder, types, procedure, 1);
     }
     if (type.kind != X64_TYPE_KIND_POINTER) {
-        return x64_debug_type_reference(builder, types, type.kind, type.definition);
+        return x64_debug_type_reference(builder, types, type.kind, type.definition, type.is_c);
     }
     // A pointer to a pointer to a procedure has one caret more than the pointer to the procedure.
     if (type.pointee_kind == X64_TYPE_KIND_PROCEDURE) {
         uint32_t procedure = x64_debug_subroutine_write(builder, types, type.definition);
         return x64_debug_pointers_write(builder, types, procedure, type.depth + 1);
     }
-    uint32_t pointee =
-        x64_debug_type_reference(builder, types, type.pointee_kind, type.definition);
+    uint32_t pointee = x64_debug_type_reference(builder, types, type.pointee_kind,
+                                                type.definition, type.is_c);
     return x64_debug_pointers_write(builder, types, pointee, type.depth);
 }
 
@@ -10975,11 +11200,12 @@ static uint32_t x64_debug_subroutine_write(X64_Builder *builder, X64_Debug_Types
     if (result.kind == X64_TYPE_KIND_POINTER) {
         result_reference = x64_debug_pointers_write(
             builder, types,
-            x64_debug_type_reference(builder, types, result.pointee_kind, result.definition),
+            x64_debug_type_reference(builder, types, result.pointee_kind, result.definition,
+                                     result.is_c),
             result.depth);
     } else if (result.kind != X64_TYPE_KIND_NONE) {
         result_reference = x64_debug_type_reference(builder, types, result.kind,
-                                                    result.definition);
+                                                    result.definition, result.is_c);
     }
     uint32_t place = (uint32_t)(writer->length - types.unit_start);
     if (result_reference == 0) {

@@ -8,5 +8,5 @@ error[E0458]: the constant 'X' has a type that a constant cannot have
 7 |
 8 | main :: proc() Int ->
   |
-  = note: a constant is an Int, an I32, an I64, a U32, a U64, a Byte, a Rune, an F32, an F64, a Bool
-          or a Str
+  = note: a constant is an Int, an I32, an I64, a U32, a U64, a Byte, a Rune, an F32, an F64, a type
+          of C, a Bool or a Str

@@ -151,7 +151,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0455 | the constant expression at 'name' has a value that does not fit | An Int overflows, or a float is infinite. Constant arithmetic does not wrap around. |
 | E0456 | the strings that '++' joins in the constants of the program, at 'name', are too long together | At most 16 MiB together. |
 | E0457 | the constant expression at 'name' has more than 1024 nested operators and constants | |
-| E0458 | the constant 'name' has a type that a constant cannot have | A constant is an Int, an I32, an I64, a U32, a U64, a Byte, a Rune, an F32, an F64, a Bool or a Str. |
+| E0458 | the constant 'name' has a type that a constant cannot have | A constant is an Int, an I32, an I64, a U32, a U64, a Byte, a Rune, an F32, an F64, a type of C, a Bool or a Str. |
 | E0459 | the value of the constant 'name' is not of the type of the constant | |
 | E0460 | the number at 'name' does not fit in a Byte | A Byte is a number from 0 to 255, also the code point of a character that is cast to one, such as `cast(Byte)'é'`. |
 | E0461 | the operands of '++' at 'name' are not known when the program is compiled | `++` joins strings and runes when the program is compiled. |
@@ -166,7 +166,7 @@ These are found when a target builds the program, and are the same mistake in th
 
 | Code | Title | Details |
 |---|---|---|
-| E0501 | an operand of arithmetic at 'name' is not of a type that it takes | An operand of arithmetic is an Int, an I32, an I64, a U32, a U64 or a float, and is of the type of the other operand. `mod` and `rem` take integers only. |
+| E0501 | an operand of arithmetic at 'name' is not of a type that it takes | An operand of arithmetic is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt or a float, and is of the type of the other operand. `mod` and `rem` take integers only. |
 | E0502 | the element at 'name' is not of the type of the elements of the array |  |
 | E0503 | 'name' is not an array or an array slice | Not an array or an array slice. |
 | E0504 | the array 'name' must be given an array literal | An array is not copied, so it is defined with an array literal and is not assigned to as a whole. Write an array literal, such as [const]Int { 1, 2 }. |
@@ -175,7 +175,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0507 | an argument of the call of 'name' is not of the type of its parameter |  |
 | E0508 | the procedure 'name' returns no value, so its call cannot be used as one |  |
 | E0509 | 'name' does not hold a pointer to a procedure, so it cannot be called |  |
-| E0510 | the value cannot be cast to 'name' | A Byte, a Bool, an I32, an I64, a U32, a U64, an Int, a Rune or a float can be cast to Int or I64, an integer or a Rune to a U64, a Byte, a Bool, a U32 or a Rune to a U32, a Byte, a Bool, an I32 or a Rune to an I32, a Byte, an I32, an I64, a U32, an Int or a float to a float, a Byte or a Rune to Rune, and a Rune to [4]Byte. |
+| E0510 | the value cannot be cast to 'name' | A Byte, a Bool, an I32, an I64, a U32, a U64, an Int, a Rune or a float can be cast to Int or I64, an integer or a Rune to a U64, a Byte, a Bool, a U32 or a Rune to a U32, a Byte, a Bool, an I32 or a Rune to an I32, a Byte, an I32, an I64, a U32, an Int or a float to a float, a Byte or a Rune to Rune, and a Rune to [4]Byte. A type of C is cast like the type that it works like: C_Int as I32, C_UInt as U32, C_Float as F32 and C_Double as F64. |
 | E0511 | a type cannot be compared with the other type | This operand cannot be compared here. Values of different types cannot be compared, except an untyped constant or 'nil' with the type that it fits, a Byte with an ASCII rune, arrays, dynamic arrays or array slices of the same type of elements with each other with == and not=, and those of bytes with an ASCII string that is known when the program is compiled, and only numbers have an order. |
 | E0512 | the condition at 'name' is not a Bool | An Int is not converted to a Bool. |
 | E0513 | the enum has no member 'name' | Not a member of the enum. |
@@ -214,7 +214,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0546 | two arrays of different lengths cannot be compared: N elements and M elements | Each array is labeled with its length, which is known when the program is compiled and is worked out from a constant expression. Compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'. |
 | E0547 | 'make' makes an array slice, and the type at 'name' is not the type of one | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`. Write the type of an array slice, such as `[]Byte`. |
 | E0548 | an array and a string of different lengths cannot be compared: N elements and M bytes | The array of bytes and the string are labeled with their lengths. Compare a slice of the array that is as long as the string instead, as in 'a[0:2] == "if"'. |
-| E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. A shift takes an integer that is not a member of an enum, and its count is an integer. |
+| E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. A shift takes an integer that is not a member of an enum, and its count is an integer. |
 
 ## E0601 - E0699: what the x64 target rejects
 

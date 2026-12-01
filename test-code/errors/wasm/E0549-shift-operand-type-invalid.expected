@@ -7,7 +7,8 @@ error[E0549]: an operand of a bitwise operator at 'ready' is not of a type that 
   |               ^^^^^
 6 |     return 0
   |
-  = note: an operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a Byte or a
-          member of an enum, and is of the type of the other operand. A shift takes an integer that
-          is not a member of an enum, and its count is an integer of any of these types
+  = note: an operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a C_Int, a
+          C_UInt, a Byte or a member of an enum, and is of the type of the other operand. A shift
+          takes an integer that is not a member of an enum, and its count is an integer of any of
+          these types
   = help: use 'and', 'or' and 'not' for truth values

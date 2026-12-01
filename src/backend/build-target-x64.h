@@ -445,6 +445,12 @@ typedef struct {
     Ast_Node_Index element_definition;
     uint32_t depth;
     uint32_t element_depth;
+    // Whether the type, or the one that a pointer points to, is a type of C, `C_Double`,
+    // `C_Float`, `C_Int` or `C_UInt`, which has the kind of `F64`, `F32`, `I32` or `U32`,
+    // whose values it has. It is a type of its own, and takes the bytes of the type of C in
+    // memory, see `x64_type_stride_bytes`. `element_is_c` says the same of the elements.
+    bool is_c;
+    bool element_is_c;
 } X64_Type;
 
 /**

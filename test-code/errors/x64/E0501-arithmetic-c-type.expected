@@ -1,0 +1,12 @@
+error[E0501]: an operand of arithmetic at 'second' is not of a type that it takes
+ --> test-code/errors/x64/E0501-arithmetic-c-type.mu:5:20
+  |
+3 | /// A type of C is a type of its own, also next to the type that it works like.
+4 | sum :: proc(first: C_Int, second: I32) C_Int ->
+5 |     return first + second
+  |                    ^^^^^^
+6 |
+7 | main :: proc() Int ->
+  |
+  = note: an operand of arithmetic is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt or a
+          float, and is of the type of the other operand, and 'mod' and 'rem' take integers only
