@@ -49,6 +49,7 @@
   - [Comparing arrays and slices](#comparing-arrays-and-slices)
   - [Comparing bytes with a string](#comparing-bytes-with-a-string)
   - [Array slices](#array-slices)
+  - [Passing arrays to procedures](#passing-arrays-to-procedures)
   - [Dynamic arrays](#dynamic-arrays)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
@@ -1962,7 +1963,7 @@ a : [3]Int = [const]Int { 7, 8, 9 }
 
 An array literal is an expression, so it can also be used without a variable, for example as an argument of a call. Each time that a literal is evaluated it puts its elements in their place again, so a literal in the block of a loop makes a new array in every pass.
 
-> **Lessons learnt from C** In C, an array turns into a pointer to its first element as soon as it is passed to a procedure, and the length is lost on the way, so `sizeof` gives the wrong answer there and the callee has to be told the length by another parameter that can be wrong. A parameter that is written like an array is really a pointer. In Mialu, an array is not passed at all: a procedure takes an array slice, which carries its length, and an index outside of it traps and does not read or write the memory next to the array.
+> **Lessons learnt from C** In C, an array turns into a pointer to its first element as soon as it is passed to a procedure, and the length is lost on the way, so `sizeof` gives the wrong answer there and the callee has to be told the length by another parameter that can be wrong. A parameter that is written like an array is really a pointer. In Mialu, a procedure takes an array slice, which carries its length, also when it is [given an array](#passing-arrays-to-procedures), and an index outside of it traps and does not read or write the memory next to the array.
 
 An array cannot be the type of a parameter, of a global variable (except for the [members of an enum](#static-reflection), which are constant) or of a returned value, because its elements are in the frame of the procedure that defines it: a parameter would have to be a copy, and the elements of a returned array would be gone when the procedure returns. A procedure that works on the elements of an array takes an [array slice](#array-slices) of them.
 
@@ -2068,7 +2069,7 @@ a[:]
 
 `a[2:]` has the elements from index 2 on, `a[:2]` the first two, and `a[6:]`, which starts at the length, has none. The bound that is written is checked as before, so `a[7:]` traps, because its low bound is above the length. The slices that start where another one ends, such as `a[offset:]`, are what makes a chunk of a slice simple: a slice of a slice is relative to the first one, so `a[offset:][:length]` has the same elements as `a[offset:offset + length]`, which is the `length` elements from `offset`, and it does not repeat `offset`. A bound that is left out is not an expression, so there is nothing for it to work out: `a[:]` is a slice with the address and the length of `a`. The slice of a string can leave the bounds out the same way, see [Strings](#strings).
 
-An array can be given where a slice is wanted: the slice then has all the elements of the array. That is the case for an argument of a call and for the value of a variable with a slice type. This is how a procedure takes some elements, whatever the length of the array they come from is. When the length of the array between the brackets of a parameter is left out, the parameter is a slice, not an array:
+An array can be given where a slice is wanted: the slice then has all the elements of the array. That is the case for an argument of a call, see [Passing arrays to procedures](#passing-arrays-to-procedures), and for the value of a variable with a slice type. This is how a procedure takes some elements, whatever the length of the array they come from is. When the length of the array between the brackets of a parameter is left out, the parameter is a slice, not an array:
 
 ```mialu
 sum :: proc(elements: []Int) Int ->
@@ -2078,7 +2079,7 @@ sum :: proc(elements: []Int) Int ->
     return total
 ```
 
-`sum(a)` adds all the elements of `a`, and `sum(a[0:3])` the first three. A slice can be passed on to another procedure, and it can be sliced again. A slice is a value, the address of the elements and their number, so it can also be returned, as in `middle :: proc(values: []Int) []Int`, and kept in a field of a struct, see [Structs](#structs), but not in a global variable. It is good as long as the elements that it views are: a slice of an array is good until the procedure that defines the array returns, so a slice of it must not be returned from that procedure or kept anywhere that outlives it, and a slice of elements that [`make`](#make) made is good until they are destroyed. A `for` statement can go through the elements of a slice, see [For statements](#for-statements).
+`sum(a)` adds all the elements of `a`, and `sum(a[1:4])` those from index 1 up to index 4. A slice can be passed on to another procedure, and it can be sliced again. A slice is a value, the address of the elements and their number, so it can also be returned, as in `middle :: proc(values: []Int) []Int`, and kept in a field of a struct, see [Structs](#structs), but not in a global variable. It is good as long as the elements that it views are: a slice of an array is good until the procedure that defines the array returns, so a slice of it must not be returned from that procedure or kept anywhere that outlives it, and a slice of elements that [`make`](#make) made is good until they are destroyed. A `for` statement can go through the elements of a slice, see [For statements](#for-statements).
 
 A range of elements is assigned to with `=` and a slice on the left. The value on the right is an array or a slice, and it must have as many elements as the range, or else the program traps. The elements are copied, and the copy is right also when the two ranges overlap:
 
@@ -2092,6 +2093,52 @@ array_element_range_assignment :: proc() Int ->
 `array_element_range_assignment` returns 69. The elements of the value must be of the type of the elements of the range. The assignment operators such as `+=` are for one element, so `a[0:3] += 1` is an error.
 
 The number of elements of an array or an array slice is given by the built-in procedure [`length_of`](#length_of), as an `Int`: `length_of(a)` for the array `a`.
+
+### Passing arrays to procedures
+
+A compile-time array is passed to a procedure by its name. Where a parameter is an array slice, the array stands for the slice of all of its elements, so `sum(numbers)` is the same call as `sum(numbers[:])`, and the shorter one is how it is written. A slicing expression is for passing a part of an array, and its bounds say which part:
+
+```mialu
+sum :: proc(elements: []Int) Int ->
+    total := 0
+    for element in elements ->
+        total += element
+    return total
+
+fill :: proc(buffer: []Byte, value: Byte) ->
+    for index in 0..<length_of(buffer) ->
+        buffer[index] = value
+
+count_of :: proc(elements: []$T, wanted: T) Int ->
+    count := 0
+    for element in elements ->
+        if element == wanted ->
+            count += 1
+    return count
+
+pass_arrays :: proc() Int ->
+    numbers := [const]Int { 1, 2, 3, 4, 5 }
+    bytes := [8]Byte { .. = '.' }
+
+    // The whole array is its name alone.
+    whole := sum(numbers)
+    // A part of it is a slice, with the bounds that say which part.
+    part := sum(numbers[1:4])
+    fill(bytes[:4], '#')
+
+    return whole * 10000 + part * 100 + count_of(bytes, '#')
+```
+
+`pass_arrays` returns 150904: the sum of the five numbers is 15, the sum of those from index 1 up to index 4 is 9, and 4 of the bytes are `'#'`.
+
+This is the case for every parameter that is an array slice: of a procedure of the program or of the [standard library](#standard-library), of a [polymorphic procedure](#polymorphic-procedures), such as `count_of`, whose type parameter gets its type from the elements of the array, of a call through a [pointer to a procedure](#pointers-to-procedures), and of the built-in procedures that take a slice, such as [`utf8_decode`](#utf8_decode). An array literal is passed the same way, as in `sum([const]Int { 1, 2, 3 })`. The elements of the array and of the parameter must be of one type. Nothing is copied: the slice views the elements of the array, so what `fill` writes is in `bytes` after the call, as it is when a part is passed.
+
+A slicing expression is written where the value is not the whole of a compile-time array, or is not an argument:
+
+- a part of an array, such as `numbers[1:4]`, `bytes[:length]` or `bytes[start:]`,
+- the elements of a [dynamic array](#dynamic-arrays), `squares[:]`, which is a view of the elements that it has when the slice is made,
+- an array that is [compared](#comparing-arrays-and-slices) with a slice, as in `fixed[:] == view`,
+- a slice that is the value of a new variable or of a field of a [struct](#structs), as in `view := numbers[:]`. A variable that is written with a slice type is given the array by its name, `view : []Int = numbers`.
 
 ### Dynamic arrays
 

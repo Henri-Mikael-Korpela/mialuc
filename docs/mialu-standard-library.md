@@ -14,11 +14,13 @@ import "mu:filesystem"
 main :: proc() Int ->
     buffer := [64]Byte { .. = 0 }
     wide_path := [128]Byte { .. = 0 }
-    count, error := mu.file_read_all("data.txt", wide_path[:], buffer[:])
+    count, error := mu.file_read_all("data.txt", wide_path, buffer)
     if error not= .NONE ->
         return 1
     return count
 ```
+
+A procedure of the library that takes memory takes an array slice, so a whole [array](mialu-programming-language.md#passing-arrays-to-procedures) is given to it by its name, as `buffer` and `wide_path` above, and a part of one as a slice, such as `buffer[0:count]`.
 
 The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `math`, `slices`, `strings` and `version` only use the language itself, and so they work on every target.
 
@@ -160,7 +162,7 @@ import "mu:filesystem"
 
 read_first_line :: proc(path: Str, line: []Byte) Int ->
     wide_path := [512]Byte { .. = 0 }
-    file, open_error := mu.file_open(path, .READ, wide_path[:])
+    file, open_error := mu.file_open(path, .READ, wide_path)
     if open_error not= .NONE ->
         return -1
     defer mu.file_close(file)
@@ -201,13 +203,13 @@ import "mu:net"
 
 serve_once :: proc() ->
     local := [4]Byte { 127, 0, 0, 1 }
-    listener, listen_error := mu.net_listen(local[:], 8080, 16)
+    listener, listen_error := mu.net_listen(local, 8080, 16)
     if listen_error == .NONE ->
         defer mu.net_close(listener)
         client, accept_error := mu.net_accept(listener)
         if accept_error == .NONE ->
             request := [1024]Byte { .. = 0 }
-            count, receive_error := mu.net_receive(client, request[:])
+            count, receive_error := mu.net_receive(client, request)
             mu.net_send_all(client, request[0:count])
             mu.net_close(client)
 ```
@@ -226,7 +228,7 @@ import "mu:process"
 
 main :: proc() Int ->
     command_line := [512]Byte { .. = 0 }
-    length := mu.process_command_line(command_line[:])
+    length := mu.process_command_line(command_line)
     arguments := command_line[mu.process_arguments_start(command_line[0:length]):length]
     return length_of(arguments)
 ```

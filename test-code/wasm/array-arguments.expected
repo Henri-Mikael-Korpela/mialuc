@@ -1,0 +1,6 @@
+The sums of an array, of a part and of a literal, 150942: 150942n
+Three bytes are '#', five '-' and none '.', 350: 350n
+A call through a pointer and a passed-on array, 42084: 42084n
+The first 'l' is at 3 and the text has 5 characters, 35: 35n
+A dynamic array is passed as a slice, 60: 60n
+exit code: 0
