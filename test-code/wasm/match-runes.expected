@@ -1,0 +1,6 @@
+The UTF-8 of 'a', 'é', '€' and '😀' takes 1, 2, 3 and 4 bytes: 1n 2n 3n 4n
+The last characters of 1, 2, 3 and 4 bytes: 1n 2n 3n 4n
+The lengths of the characters of a string, 1234: 1234n
+Their kinds, a line break 1, a letter 2, 'é' 3, '€' 4, a face 5, so 112234555: 112234555n
+Other characters match the default case, 0: 0n
+exit code: 0

@@ -1,0 +1,9 @@
+error[E0519]: this case matches a value that a case above it matches already
+  --> test-code/errors/wasm/E0519-match-case-duplicate-rune.mu:9:9
+   |
+ 7 |         case '\u0800'..<'\U00010000' ->
+ 8 |             return 3
+ 9 |         case '€' ->
+   |         ^^^^ it could never run for that value
+10 |             return 4
+11 |         case ->

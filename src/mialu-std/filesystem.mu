@@ -331,13 +331,15 @@ file_read_line :: proc(file: File, buffer: []Byte) (Int, File_Error) ->
 
 /// The number of bytes that the UTF-8 of a character takes.
 utf8_length :: proc(character: Rune) Int ->
-    if character >= '𐀀' ->
-        return 4
-    if character >= 'ࠀ' ->
-        return 3
-    if character >= '' ->
-        return 2
-    return 1
+    match character ->
+        case '\000'..<'\u0080' ->
+            return 1
+        case '\u0080'..<'\u0800' ->
+            return 2
+        case '\u0800'..<'\U00010000' ->
+            return 3
+        case ->
+            return 4
 
 /// Puts the UTF-8 of `text` in `buffer` from `at`, and gives where the next byte goes, or -1 when
 /// it does not fit. MISSING: reading the bytes of a `Str`, which would make this a copy.

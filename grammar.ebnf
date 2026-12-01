@@ -152,13 +152,14 @@
        that the `break` is inside of, and the label of a `continue` the one of a loop that it is
        inside of. A statement cannot have the label of a statement around it. Labels are separate
        from the names of variables.
-     - The subject of a match statement must be an `Int`, a `Byte`, a `Str` or an enum, and every
-       pattern a constant of its type: a literal, a constant or arithmetic of them, a range of
-       them for an `Int` or a `Byte`, which a rune of ASCII is, and a member of the enum of the subject, written `.MEMBER`
-       or `Enum.MEMBER`, for an enum. A range must have a number in it, and no two cases may match
-       a value in common. A match of an enum without a default case must have a case for every
-       member of the enum, unless it has the attribute `partial`, which is its only attribute and
-       which only such a match can have. All are checked after parsing.
+     - The subject of a match statement must be an integer, a `Rune`, a `Str` or an enum, and
+       every pattern a constant of its type: a literal, a constant or arithmetic of them, a range
+       of them for an integer or a `Rune`, and a member of the enum of the subject, written
+       `.MEMBER` or `Enum.MEMBER`, for an enum. A rune of ASCII is a pattern of a `Byte` too, and
+       a number is not a pattern of a `Rune`. A range must have a number in it, and no two cases
+       may match a value in common. A match of an enum without a default case must have a case for
+       every member of the enum, unless it has the attribute `partial`, which is its only
+       attribute and which only such a match can have. All are checked after parsing.
      - A deferred if, for, loop or scope statement cannot have a `return` or a `defer` in it, and a
        `break` or a `continue` in it must not leave it, because it runs while its block is being
        left. The names in a deferred statement are looked up where the `defer` is.

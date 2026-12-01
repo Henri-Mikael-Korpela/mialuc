@@ -4,8 +4,8 @@ error[E0524]: 'p' cannot be matched
  7 | main :: proc() Int ->
  8 |     p := Point { x = 1, y = 2 }
  9 |     match p ->
-   |           ^ not an integer, a Str or an enum
+   |           ^ not an integer, a Rune, a Str or an enum
 10 |         case ->
 11 |             return 1
    |
-   = note: a match takes an integer, a Str or an enum
+   = note: a match takes an integer, a Rune, a Str or an enum

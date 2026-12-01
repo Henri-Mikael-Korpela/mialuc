@@ -764,8 +764,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_MATCH_PATTERN_TYPE_MISMATCH] = {
         .title = "the pattern of the case is not of the type of what is matched",
         .label = "not of the type of the match",
-        .note = "a string is not an Int, a member is of one enum only, a Byte is from 0 to 255 "
-                "or a rune of ASCII and a range is only for an Int or a Byte",
+        .note = "a string and a Rune are not an Int, a member is of one enum only, a Byte is "
+                "from 0 to 255 or a rune of ASCII and a range is only for an integer or a Rune",
     },
     [ERROR_CODE_MATCH_RANGE_EMPTY] = {
         .title = "the range of the case has no numbers in it, so it could never match",
@@ -773,8 +773,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     },
     [ERROR_CODE_MATCH_SUBJECT_TYPE_INVALID] = {
         .title = "'{subject}' cannot be matched",
-        .label = "not an integer, a Str or an enum",
-        .note = "a match takes an integer, a Str or an enum",
+        .label = "not an integer, a Rune, a Str or an enum",
+        .note = "a match takes an integer, a Rune, a Str or an enum",
     },
     [ERROR_CODE_NIL_TYPE_UNKNOWN] = {
         .title = "'nil' does not say what '{subject}' points to",

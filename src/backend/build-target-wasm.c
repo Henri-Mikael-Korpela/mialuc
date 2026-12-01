@@ -3194,16 +3194,17 @@ static bool wasm_match_constant_is_accepted(Wasm_Builder const *builder, Wasm_Ty
  * Returns what `pattern`, the pattern of a case of a match statement whose subject is of the type
  * `subject`, matches, see `Wasm_Match_Pattern`. A pattern is known when the program is compiled:
  * for an enum it is a member of the enum of the subject, written `.RED` or `Color.RED`, and for an
- * integer or a `Str` it is a constant of that type, or for an integer a range of constants, which
- * must have a number in it. The status says what is wrong otherwise.
+ * integer, a `Rune` or a `Str` it is a constant of that type, or for an integer and a `Rune` a
+ * range of constants, which must have a number in it. The status says what is wrong otherwise.
  */
 static Wasm_Match_Pattern wasm_match_pattern(Wasm_Builder const *builder, Wasm_Type subject,
                                              Ast_Node_Index pattern) {
     assert(pattern < builder->node_count);
     assert(subject.kind == WASM_VALUE_TYPE_BYTE || subject.kind == WASM_VALUE_TYPE_ENUM ||
            subject.kind == WASM_VALUE_TYPE_I32 || subject.kind == WASM_VALUE_TYPE_I64 ||
-           subject.kind == WASM_VALUE_TYPE_INT || subject.kind == WASM_VALUE_TYPE_STR ||
-           subject.kind == WASM_VALUE_TYPE_U32 || subject.kind == WASM_VALUE_TYPE_U64);
+           subject.kind == WASM_VALUE_TYPE_INT || subject.kind == WASM_VALUE_TYPE_RUNE ||
+           subject.kind == WASM_VALUE_TYPE_STR || subject.kind == WASM_VALUE_TYPE_U32 ||
+           subject.kind == WASM_VALUE_TYPE_U64);
 
     Wasm_Match_Pattern result = {
         .low = 0,
@@ -3332,8 +3333,8 @@ static bool wasm_match_patterns_overlap(Wasm_Builder const *builder, Wasm_Type s
 }
 
 /**
- * Checks the match statement `match` of the constant `definition`: its subject is an `Int`, a
- * `Byte`, a `Str` or an enum, every pattern is one of that type, see `wasm_match_pattern`, no two
+ * Checks the match statement `match` of the constant `definition`: its subject is an integer, a
+ * `Rune`, a `Str` or an enum, every pattern is one of that type, see `wasm_match_pattern`, no two
  * patterns match a value in common, and a match of an enum without a default case has a case for
  * every member, unless it is `#(partial)`, which only a match of an enum without a default case
  * can be. The parser checked that the default case is last and that the last case has a block.
@@ -3354,8 +3355,9 @@ static bool wasm_match_check(Wasm_Builder *builder, Ast_Node_Index definition,
     }
     if (subject_type.kind != WASM_VALUE_TYPE_BYTE && subject_type.kind != WASM_VALUE_TYPE_ENUM &&
         subject_type.kind != WASM_VALUE_TYPE_I32 && subject_type.kind != WASM_VALUE_TYPE_I64 &&
-        subject_type.kind != WASM_VALUE_TYPE_INT && subject_type.kind != WASM_VALUE_TYPE_STR &&
-        subject_type.kind != WASM_VALUE_TYPE_U32 && subject_type.kind != WASM_VALUE_TYPE_U64) {
+        subject_type.kind != WASM_VALUE_TYPE_INT && subject_type.kind != WASM_VALUE_TYPE_RUNE &&
+        subject_type.kind != WASM_VALUE_TYPE_STR && subject_type.kind != WASM_VALUE_TYPE_U32 &&
+        subject_type.kind != WASM_VALUE_TYPE_U64) {
         return wasm_fail(builder, WASM_BUILD_STATUS_MATCH_SUBJECT_TYPE_INVALID,
                          wasm_expression_subject(builder, definition, subject));
     }
@@ -3484,11 +3486,11 @@ static void wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
         return;
     }
 
-    // A `Byte`, an `I32` and a `U32` are 32-bit values, and the others are 64-bit numbers, which
-    // the number of a member is too. A `Byte`, a `U32` and a `U64` have no sign, so they are
-    // compared without one.
+    // A `Byte`, an `I32`, a `Rune` and a `U32` are 32-bit values, and the others are 64-bit
+    // numbers, which the number of a member is too. A `Byte`, a `U32` and a `U64` have no sign, so
+    // they are compared without one, and a `Rune` is compared with one, as `<` compares it.
     bool is_32 = subject.kind == WASM_VALUE_TYPE_BYTE || subject.kind == WASM_VALUE_TYPE_I32 ||
-                 subject.kind == WASM_VALUE_TYPE_U32;
+                 subject.kind == WASM_VALUE_TYPE_RUNE || subject.kind == WASM_VALUE_TYPE_U32;
     bool is_unsigned = subject.kind == WASM_VALUE_TYPE_BYTE ||
                        subject.kind == WASM_VALUE_TYPE_U32 || subject.kind == WASM_VALUE_TYPE_U64;
     byte equal = is_32 ? WASM_OPCODE_I32_EQ : WASM_OPCODE_I64_EQ;

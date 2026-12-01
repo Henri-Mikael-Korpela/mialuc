@@ -3082,7 +3082,8 @@ static bool x64_condition_write(X64_Builder *builder, Ast_Node_Index condition,
 /**
  * Checks the match statement `match` and writes its start: the subject, which is stored in the
  * place of the statement in the frame, see `x64_procedure_layout`, so that it is worked out once
- * and every case compares the same value. The subject is an integer, a `Str` or an enum,
+ * and every case compares the same value. The subject is an integer, a `Rune`, a `Str` or an
+ * enum,
  * every pattern is one of that type, see `x64_match_pattern`, and no two patterns match a value in
  * common, so the order of the cases does not change what the statement does. A match of an enum
  * without a default case has a case for every member, unless it is `#(partial)`, which only a
@@ -3097,8 +3098,8 @@ static bool x64_match_start_write(X64_Builder *builder, Ast_Node_Index match) {
         return x64_fail(builder, X64_BUILD_STATUS_ENUM_TYPE_UNKNOWN,
                         builder->nodes[subject].payload.enum_literal.name);
     }
-    // A number is in a word, a `Byte` and a `U32` from zero and an `I32` with its sign, so the
-    // signed order of the word is the order of every integer type. A `U64` has constants of at most
+    // A number is in a word, a `Byte`, a `U32` and the code point of a `Rune` from zero and an
+    // `I32` with its sign, so the signed order of the word is the order of every such type. A `U64` has constants of at most
     // the largest `Int`, so a subject above it is below every pattern in that order, and matches
     // none, as it should.
     bool is_valid = subject_type.kind == X64_TYPE_KIND_BYTE ||
@@ -3106,6 +3107,7 @@ static bool x64_match_start_write(X64_Builder *builder, Ast_Node_Index match) {
                     subject_type.kind == X64_TYPE_KIND_I32 ||
                     subject_type.kind == X64_TYPE_KIND_I64 ||
                     subject_type.kind == X64_TYPE_KIND_INT ||
+                    subject_type.kind == X64_TYPE_KIND_RUNE ||
                     subject_type.kind == X64_TYPE_KIND_STR ||
                     subject_type.kind == X64_TYPE_KIND_U32 ||
                     subject_type.kind == X64_TYPE_KIND_U64;
@@ -3187,8 +3189,8 @@ static bool x64_match_start_write(X64_Builder *builder, Ast_Node_Index match) {
  * Returns what `pattern`, the pattern of a case of a match statement whose subject is of the type
  * `subject`, matches, see `X64_Match_Pattern`. A pattern is known when the program is compiled: for
  * an enum it is a member of the enum of the subject, written `.RED` or `Color.RED`, and for an
- * `Int`, a `Byte` or a `Str` it is a constant of that type, or for an `Int` and a `Byte` a range of
- * constants, which must have a number in it. The status says what is wrong otherwise.
+ * integer, a `Rune` or a `Str` it is a constant of that type, or for an integer and a `Rune` a
+ * range of constants, which must have a number in it. The status says what is wrong otherwise.
  */
 static X64_Match_Pattern x64_match_pattern(X64_Builder const *builder, X64_Type subject,
                                            Ast_Node_Index pattern) {

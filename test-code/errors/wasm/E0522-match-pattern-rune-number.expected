@@ -1,0 +1,12 @@
+error[E0522]: the pattern of the case is not of the type of what is matched
+ --> test-code/errors/wasm/E0522-match-pattern-rune-number.mu:7:9
+  |
+5 |     character := 'a'
+6 |     match character ->
+7 |         case 97 ->
+  |         ^^^^ not of the type of the match
+8 |             return 1
+9 |         case ->
+  |
+  = note: a string and a Rune are not an Int, a member is of one enum only, a Byte is from 0 to 255
+          or a rune of ASCII and a range is only for an integer or a Rune
