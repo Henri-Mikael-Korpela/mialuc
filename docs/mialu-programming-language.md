@@ -82,6 +82,8 @@
   - [destroy](#destroy)
 - [Scope resolution](#scope-resolution)
 - [Attributes](#attributes)
+  - [Built-in attributes](#built-in-attributes)
+  - [Attributes of struct fields](#attributes-of-struct-fields)
 - [Parametric polymorphism](#parametric-polymorphism)
   - [Polymorphic procedures](#polymorphic-procedures)
   - [Polymorphic structs](#polymorphic-structs)
@@ -177,7 +179,7 @@ Mialu has reserved words that cannot be used as names for identifiers. Reserved 
 Reserved words are categorized into used and unused keywords and literal words. Mialu has the following keywords in use, in alphabetical order:
 
 ```mialu
-and
+and attr
 break
 case cast const continue
 defer dynamic
@@ -1210,7 +1212,7 @@ sum :: proc(a: Int, b: Int) Int ->
     return a + b
 ```
 
-A constant can also be a [struct](#structs) or an [enum](#enumerations), which are types, the [member of an enum](#enumerations), or a value that is known when the program is compiled, which is written on its own line:
+A constant can also be a [struct](#structs) or an [enum](#enumerations), which are types, an [attribute](#attributes-of-struct-fields), the [member of an enum](#enumerations), or a value that is known when the program is compiled, which is written on its own line:
 
 ```mialu
 LIMIT :: 100
@@ -2258,6 +2260,15 @@ result in an error.
 
 Two struct types are different types even if they share the same fields of the same type.
 
+A field can have a list of [attributes](#attributes-of-struct-fields) between its name and the colon, which are metadata about it:
+
+```mialu
+json_name :: attr(name: Str)
+
+Person :: struct ->
+    first_name #(json_name("firstName")): Str
+```
+
 A field of a struct object is read by writing a dot and its name after the object, such as `p.age`. Example:
 
 ```mialu
@@ -3004,6 +3015,7 @@ There is no shadowing of names so a name cannot be declared twice in the same sc
 - the label of a `break` or a `continue` is not the label of a statement that it is inside of, the label of a `continue` is not the one of a loop, or a statement has the label of a statement around it,
 - a `defer` takes a variable definition, a `return`, a `break` or a `continue`, a deferred statement has a `return` or a `defer` in it, or a `break` or a `continue` in it leaves it, see [Defer](#defer),
 - two fields of a struct have the same name,
+- an attribute of a field of a struct is not the name of an attribute, is given twice, or is given arguments that do not match its parameters, see [Attributes of struct fields](#attributes-of-struct-fields),
 - the name that an assignment assigns to is not a variable or a global variable, but a parameter or a constant, or the iterator of a for statement. A field that is assigned through a parameter or an iterator is an error as well, unless the parameter is a pointer, but only the target tells whether a name is a pointer, see [WebAssembly](#webassembly).
 
 Assigning through a pointer, as in `p^ = 1` or `p.age = 1`, changes what `p` points to and not `p`, so `p` can be a parameter. A variable whose address is taken, as in `%x` and `%x.field`, is still a variable of the procedure: the analysis only notes that its address is taken, because a target may keep such a variable somewhere else than the others, see [WebAssembly](#webassembly).
@@ -3012,7 +3024,11 @@ Scope resolution is about names only. Whether the value of a name has the right 
 
 ## Attributes
 
-An attribute gives a definition a property that its syntax does not say. The attributes of a definition are written as an attribute list after its name, before the `:`. An attribute list begins with `#`, and each attribute in it is a name surrounded by parentheses:
+Attributes are written in an attribute list: a `#` and then each attribute between parentheses. There are two kinds. The [built-in attributes](#built-in-attributes), such as `#(static)`, change what a definition or a statement means. The [attributes of struct fields](#attributes-of-struct-fields), which a program defines itself, such as `#(json_name("firstName"))`, are metadata and change nothing about the program.
+
+### Built-in attributes
+
+A built-in attribute gives a definition a property that its syntax does not say. The attributes of a definition are written as an attribute list after its name, before the `:`. An attribute list begins with `#`, and each attribute in it is a name surrounded by parentheses:
 
 ```mialu
 counter #(static) := 0
@@ -3020,7 +3036,42 @@ counter #(static) := 0
 
 A list can have more than one attribute, which are written one after the other, such as `#(first)(second)`, and the `#` is written once. The list is not an expression and it has no value. Spaces may be written between its tokens, but the convention is to write no space inside it and one space before the `#`, as above. A list has at least one attribute, so `#()` is an error, and so is a name that is not between parentheses, such as `#static`.
 
-The attributes are built into the language. Mialu has two so far: `static`, which is an attribute of a variable, see [Global variables](#global-variables), and `partial`, which is an attribute of a match statement and is written after `match`, as in `match #(partial) color ->`, see [Match statements](#match-statements). Any other attribute is an error, and so is an attribute that is given twice in the same list, or one that is not an attribute of what it is given to, such as `static` on a match statement. Attributes are accepted on the definition of a global variable and on a match statement only. A constant and a variable of a procedure take none yet, so they are errors there.
+These attributes are built into the language. Mialu has two so far: `static`, which is an attribute of a variable, see [Global variables](#global-variables), and `partial`, which is an attribute of a match statement and is written after `match`, as in `match #(partial) color ->`, see [Match statements](#match-statements). Any other attribute is an error, and so is an attribute that is given twice in the same list, or one that is not an attribute of what it is given to, such as `static` on a match statement. Attributes are accepted on the definition of a global variable and on a match statement only. A constant and a variable of a procedure take none yet, so they are errors there.
+
+### Attributes of struct fields
+
+An attribute of this kind is metadata about a field of a [struct](#structs): data about the program that is written next to what it describes, such as the name that a field has in a file format. A program defines its own attributes with `attr`, as a [constant](#constants):
+
+```mialu
+/// The name that a field has in JSON.
+json_name :: attr(name: Str)
+
+/// A field that is not written out.
+hidden :: attr()
+```
+
+The parentheses have the parameters of the attribute, each a name and a type, separated by commas. They are always written, also when there are no parameters. The type of a parameter is a type that a constant can have: a number type, such as `Int`, `Byte`, `F32` or [`C_Int`](#types-of-c), `Rune`, `Bool` or `Str`. Two parameters of an attribute cannot have the same name.
+
+An attribute is attached to a field with an attribute list between the name of the field and the colon. The list is a `#` and then each attribute between parentheses: its name, followed by its arguments between parentheses of their own:
+
+```mialu
+PREFIX :: "user_"
+
+Person :: struct ->
+    first_name #(json_name("firstName")): Str
+    id #(json_name(PREFIX ++ "id")): Int
+    password #(hidden)(json_name("password")): Str
+```
+
+There is one argument for each parameter, in the order of the parameters. Each argument is a [constant expression](#constants) of the type of its parameter, so a literal and an untyped constant become that type when their value fits in it, as for a typed constant. An attribute without parameters is written with or without the parentheses for the arguments: `#(hidden)` and `#(hidden())` are the same. The list is on the same line as the field.
+
+A field can have several attributes, written one after the other in one list, with one `#`, as in `#(hidden)(json_name("password"))`, but not the same attribute twice. Any field of a struct can have them: also a field that is a struct of its own, a field of a case of a [union](#unions) and a field of a [polymorphic struct](#polymorphic-structs). Nothing else can: not a variable, a parameter, a procedure, a struct itself or a member of an enum.
+
+The name of an attribute is a name like that of any other constant. It can be used above its definition, and the attribute of another [package](#packages) is written with the name of the package before it, such as `#(mu.json_name("id"))`, in a file that imports the package. An attribute is not a value and not a type, so its name is only written in an attribute list.
+
+The compiler checks that each name in the list of a field is an attribute and that the arguments match its parameters, also in a struct that nothing uses. Otherwise an attribute of a field changes nothing: the struct has the same fields, values and size, and nothing of the attribute is in the program that is built, on any target. A program cannot read the attributes of a field yet, which is a part of [reflection](#reflection) that is still to come.
+
+> **Rationale** An attribute is defined before it is used, with the types of its parameters, so that a misspelled name or a wrong argument is an error of the compiler. Attributes that are free text, such as the struct tags of Go, are only checked when something reads them.
 
 ## Parametric polymorphism
 

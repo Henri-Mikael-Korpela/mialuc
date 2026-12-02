@@ -99,6 +99,7 @@ typedef enum {
     TOKEN_KIND_INDENTATION,
     TOKEN_KIND_INTEGER_LITERAL,
     TOKEN_KIND_KEYWORD_AND,
+    TOKEN_KIND_KEYWORD_ATTR,
     TOKEN_KIND_KEYWORD_BREAK,
     /**
      * Starts a case of a match statement, see `AST_NODE_TYPE_MATCH_CASE`, or of a union match.

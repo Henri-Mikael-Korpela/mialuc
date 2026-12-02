@@ -2,8 +2,11 @@
 /// each other's definitions without importing anything.
 package shapes
 
+/// The name of a field outside the program, which any package can attach.
+label :: attr(name: Str)
+
 Rectangle :: struct ->
-    width: Int
+    width #(label("w")): Int
     height: Int
     kind: Kind
 

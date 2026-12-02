@@ -1,0 +1,9 @@
+error[E0441]: an argument of the attribute 'key' is not known when the program is compiled
+  --> test-code/errors/front/E0441-attribute-argument-not-constant.mu:9:12
+   |
+ 7 |
+ 8 | Person :: struct ->
+ 9 |     name #(key(name_make())): Str
+   |            ^^^ an argument is not a constant expression
+10 |
+11 | main :: proc() Int ->

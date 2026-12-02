@@ -907,8 +907,8 @@ static void main_outline_row_print(Str source, int depth, char const *kind, Str 
 /**
  * Prints a line for each definition of the module in the order of the source, and below a struct
  * a line for each of its fields and below an enum a line for each of its members, which is what an
- * editor shows as the outline of a file. The kind is `procedure`, `struct`, `enum`, `constant` or
- * `variable` for a definition, and `field` or `member` for what is in a struct or an enum.
+ * editor shows as the outline of a file. The kind is `procedure`, `struct`, `enum`, `attribute`,
+ * `constant` or `variable` for a definition, and `field` or `member` for what is in a struct or an enum.
  */
 static void main_run_command_print_outline(Str source, Parse_Result parse_result,
                                           size_t first_node) {
@@ -944,6 +944,8 @@ static void main_run_command_print_outline(Str source, Parse_Result parse_result
         } else if (value_type == AST_NODE_TYPE_ENUM_TYPE) {
             kind = "enum";
             child_kind = "member";
+        } else if (value_type == AST_NODE_TYPE_ATTRIBUTE_TYPE) {
+            kind = "attribute";
         }
         main_outline_row_print(source, 0, kind, ast_definition_name(node));
 
@@ -1344,6 +1346,42 @@ static bool main_procedure_text_write(Ast_Node const *nodes, Ast_Node_Index proc
 }
 
 /**
+ * Writes what `attribute`, an `AST_NODE_TYPE_ATTRIBUTE_TYPE`, is to `text`, such as
+ * `attr(name: Str)`. Returns false when it does not fit.
+ */
+static bool main_attribute_text_write(Ast_Node const *nodes, Ast_Node_Index attribute,
+                                      char *text, size_t text_size_bytes) {
+    assert(nodes != NULL);
+    assert(nodes[attribute].node_type == AST_NODE_TYPE_ATTRIBUTE_TYPE);
+
+    int written = snprintf(text, text_size_bytes, "attr(");
+    if (written < 0 || (size_t)written >= text_size_bytes) {
+        return false;
+    }
+    size_t length = (size_t)written;
+
+    for (Ast_Node_Index child = nodes[attribute].first_child; child != AST_NODE_INDEX_NONE;
+         child = nodes[child].next_sibling) {
+        Str name = nodes[child].payload.parameter.name;
+        written = snprintf(text + length, text_size_bytes - length, "%s%.*s: ",
+                           child == nodes[attribute].first_child ? "" : ", ", (int)name.length,
+                           (char const *)name.bytes);
+        if (written < 0 || length + (size_t)written >= text_size_bytes) {
+            return false;
+        }
+        length += (size_t)written;
+        if (not main_type_text_write(nodes, nodes[child].first_child, text + length,
+                                     text_size_bytes - length)) {
+            return false;
+        }
+        length += strlen(text + length);
+    }
+
+    written = snprintf(text + length, text_size_bytes - length, ")");
+    return written >= 0 && length + (size_t)written < text_size_bytes;
+}
+
+/**
  * Writes the type of what the definition `target` declares to `text`: the type that the
  * definition gives, otherwise the type that its value has. For a value, the names that it is made
  * of are followed, and so are the operands of arithmetic and a call of a procedure that returns one
@@ -1395,6 +1433,9 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
             value = node->first_child;
             if (nodes[value].node_type == AST_NODE_TYPE_PROCEDURE) {
                 return main_procedure_text_write(nodes, value, text, text_size_bytes);
+            }
+            if (nodes[value].node_type == AST_NODE_TYPE_ATTRIBUTE_TYPE) {
+                return main_attribute_text_write(nodes, value, text, text_size_bytes);
             }
             if (nodes[value].node_type == AST_NODE_TYPE_STRUCT_TYPE ||
                 nodes[value].node_type == AST_NODE_TYPE_ENUM_TYPE) {
@@ -2348,6 +2389,13 @@ static void main_run_command_print_types(Str source, Parse_Result parse_result,
                 target = bindings[index].target;
             }
             break;
+        case AST_NODE_TYPE_ATTRIBUTE_USE:
+            // An attribute of a field is a use of the attribute that is defined.
+            name = node->payload.attribute.name;
+            if (bindings[index].kind == SEMANTIC_BINDING_KIND_CONSTANT) {
+                target = bindings[index].target;
+            }
+            break;
         case AST_NODE_TYPE_ENUM_MEMBER:
             // The type of a member is its enum. It has no definition to take it from, so the
             // enum is the one that is the target.
@@ -2845,6 +2893,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_INTEGER_LITERAL:
             printf("INTEGER_LITERAL %" PRId64 "\n", token.payload.integer_literal.value);
+            break;
+        case TOKEN_KIND_KEYWORD_ATTR:
+            printf("KEYWORD_ATTR\n");
             break;
         case TOKEN_KIND_KEYWORD_BREAK:
             printf("KEYWORD_BREAK\n");

@@ -1529,8 +1529,8 @@ static bool x64_constants_collect(X64_Builder *builder) {
             continue;
         }
         Ast_Node_Type value_type = builder->nodes[procedure].node_type;
-        if (value_type == AST_NODE_TYPE_STRUCT_TYPE || value_type == AST_NODE_TYPE_ENUM_TYPE) {
-            // A struct and an enum are types, which have no code, and the analysis does not count
+        if (ast_node_type_is_declaration(value_type)) {
+            // An attribute is information, and a struct and an enum are types, which have no code, and the analysis does not count
             // them among the constants that a binding is the position of. The numbers of the
             // members of an enum are an `Int`, which is the only type of them.
             if (value_type == AST_NODE_TYPE_ENUM_TYPE &&
@@ -8284,9 +8284,12 @@ static bool x64_struct_field_find(X64_Builder const *builder, Ast_Node_Index str
 static Ast_Node_Index x64_field_union_match(X64_Builder const *builder, Ast_Node_Index field) {
     assert(builder->nodes[field].node_type == AST_NODE_TYPE_FIELD);
 
+    // The attributes of the field come after the union match, or after the type without one.
     Ast_Node_Index match = builder->nodes[builder->nodes[field].first_child].next_sibling;
-    assert(match == AST_NODE_INDEX_NONE ||
-           builder->nodes[match].node_type == AST_NODE_TYPE_UNION_MATCH);
+    if (match == AST_NODE_INDEX_NONE ||
+        builder->nodes[match].node_type != AST_NODE_TYPE_UNION_MATCH) {
+        return AST_NODE_INDEX_NONE;
+    }
     return match;
 }
 

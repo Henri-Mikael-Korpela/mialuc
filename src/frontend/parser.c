@@ -67,6 +67,8 @@ enum {
      * The most libraries of the system that a program can import, each with its own name.
      */
     PARSE_SYSTEM_LIBRARY_MAX = 16,
+    // How many attributes one field of a struct can have.
+    PARSE_FIELD_ATTRIBUTE_COUNT_MAX = 16,
 };
 
 enum {
@@ -117,6 +119,8 @@ typedef struct {
 static Ast_Node_Index parse_array_literal       (Parser *parser);
 static Ast_Node_Index parse_assignment          (Parser *parser);
 static bool           parse_attributes          (Parser *parser, Ast_Node_Index definition);
+static Ast_Node_Index parse_attribute_type      (Parser *parser);
+static Ast_Node_Index parse_attribute_use       (Parser *parser);
 static bool           parse_block_close         (Parser *parser, Ast_Node_Index block);
 static Ast_Node_Index parse_block_open          (Parser *parser, Ast_Node_Index statement);
 static Ast_Node_Index parse_branch              (Parser *parser, Ast_Node_Index statement);
@@ -462,6 +466,8 @@ static Ast_Node_Index parse_definition(Parser *parser) {
     } else if (not is_typed_constant && next == TOKEN_KIND_KEYWORD_ENUM) {
         // An enum ends with its members.
         value = parse_enum_type(parser, INDENTATION_LEVEL_TOP);
+    } else if (not is_typed_constant && next == TOKEN_KIND_KEYWORD_ATTR) {
+        value = parse_attribute_type(parser);
     } else if (not is_typed_constant && next == TOKEN_KIND_KEYWORD_PROC) {
         value = parse_procedure(parser, INDENTATION_LEVEL_TOP, false, AST_FOREIGN_TARGET_JS,
                                 STR_EMPTY);
@@ -486,6 +492,81 @@ static Ast_Node_Index parse_definition(Parser *parser) {
 
     assert(parser->nodes[definition].first_child == value);
     return definition;
+}
+
+/**
+ * Parses `attr(name: Str, count: Int)`, which defines an attribute, with the parameters that its
+ * uses give arguments to, which can be none, as in `attr()`. It is one line. Which types the
+ * parameters can have is for the analysis to tell. The current token is `attr`.
+ */
+static Ast_Node_Index parse_attribute_type(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_ATTR);
+
+    parse_token_advance(parser);
+    Ast_Node_Index attribute = parse_node_make(parser, AST_NODE_TYPE_ATTRIBUTE_TYPE);
+    if (attribute == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'(' after 'attr'")) ||
+        not parse_procedure_parameters(parser, attribute) ||
+        not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("',' or ')'")) ||
+        not parse_line_end_expect(parser)) {
+        return AST_NODE_INDEX_NONE;
+    }
+    return attribute;
+}
+
+/**
+ * Parses one attribute of the list of a field of a struct: `(name)` or `(name(arguments))`, where
+ * the name can have the name of a package before it, which is one token by now. Returns the node
+ * of the use, which the caller appends to the field. The current token is the first `(`.
+ */
+static Ast_Node_Index parse_attribute_use(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'(' after '#'"))) {
+        return AST_NODE_INDEX_NONE;
+    }
+    Token const *name = parse_token_current(parser);
+    if (name->kind != TOKEN_KIND_IDENTIFIER) {
+        return parse_fail(parser, STR("an attribute name"));
+    }
+    Ast_Node_Index attribute = parse_node_make(parser, AST_NODE_TYPE_ATTRIBUTE_USE);
+    if (attribute == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parser->nodes[attribute].payload.attribute.name = name->payload.identifier.text;
+    parse_token_advance(parser);
+
+    if (parse_token_current(parser)->kind != TOKEN_KIND_PARENTHESIS_LEFT) {
+        if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("'(' or ')'"))) {
+            return AST_NODE_INDEX_NONE;
+        }
+        return attribute;
+    }
+    parse_token_advance(parser);
+    // Every argument consumes a token, so there are fewer arguments than tokens, which bounds the
+    // loop.
+    for (size_t i = 0; i < parser->token_count; i += 1) {
+        if (parse_token_current(parser)->kind == TOKEN_KIND_PARENTHESIS_RIGHT) {
+            break;
+        }
+        Ast_Node_Index argument = parse_expression(parser);
+        if (argument == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        parse_node_append_child(parser, attribute, argument);
+        if (parse_token_current(parser)->kind != TOKEN_KIND_COMMA) {
+            break;
+        }
+        parse_token_advance(parser);
+    }
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("',' or ')'")) ||
+        not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"))) {
+        return AST_NODE_INDEX_NONE;
+    }
+    return attribute;
 }
 
 /**
@@ -1184,7 +1265,8 @@ static bool parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure
  */
 static bool parse_procedure_parameters(Parser *parser, Ast_Node_Index procedure) {
     assert(procedure < parser->node_count);
-    assert(parser->nodes[procedure].node_type == AST_NODE_TYPE_PROCEDURE);
+    assert(parser->nodes[procedure].node_type == AST_NODE_TYPE_PROCEDURE ||
+           parser->nodes[procedure].node_type == AST_NODE_TYPE_ATTRIBUTE_TYPE);
 
     if (parse_token_current(parser)->kind == TOKEN_KIND_PARENTHESIS_RIGHT) {
         return true;
@@ -3273,7 +3355,7 @@ static bool parse_struct_literal_is_polymorphic(Parser const *parser) {
 /**
  * Parses the definition of a struct after `::`: the word `struct`, `->`, and the fields, which are
  * the lines that are indented one level deeper than the line of the definition, each of them
- * `name: Type`. A field can be a struct of its own, written `name: struct ->`, whose fields are
+ * `name: Type`, with the attribute list of the field, such as `#(name("text"))`, before the `:`. A field can be a struct of its own, written `name: struct ->`, whose fields are
  * the lines below it, indented one level deeper still. A line can also be a union match,
  * `union match kind ->`, with its cases one level deeper, each of them `case .MEMBER ->` and
  * the fields of the case one level deeper still. The fields of a case are fields of the struct
@@ -3402,7 +3484,31 @@ static Ast_Node_Index parse_struct_type(Parser *parser, uint32_t indentation_lev
         parse_token_advance(parser);
         parse_node_append_child(parser, frame->node, field);
 
-        if (not parse_token_expect(parser, TOKEN_KIND_TYPE_SEPARATOR, STR("':'"))) {
+        // The attributes are written before the type, which has to be the first child of the field,
+        // so they are kept aside until it is.
+        Ast_Node_Index attributes[PARSE_FIELD_ATTRIBUTE_COUNT_MAX];
+        size_t attribute_count = 0;
+        if (parse_token_current(parser)->kind == TOKEN_KIND_HASH) {
+            parse_token_advance(parser);
+            // The list has at least one attribute, and every attribute consumes tokens, which
+            // bounds the loop.
+            for (size_t j = 0; j < parser->token_count; j += 1) {
+                if (attribute_count == PARSE_FIELD_ATTRIBUTE_COUNT_MAX) {
+                    return parse_fail(parser, STR("fewer attributes"));
+                }
+                attributes[attribute_count] = parse_attribute_use(parser);
+                if (attributes[attribute_count] == AST_NODE_INDEX_NONE) {
+                    return AST_NODE_INDEX_NONE;
+                }
+                attribute_count += 1;
+                if (parse_token_current(parser)->kind != TOKEN_KIND_PARENTHESIS_LEFT) {
+                    break;
+                }
+            }
+        }
+
+        Str expected = attribute_count == 0 ? STR("':' or '#'") : STR("':' or '('");
+        if (not parse_token_expect(parser, TOKEN_KIND_TYPE_SEPARATOR, expected)) {
             return AST_NODE_INDEX_NONE;
         }
 
@@ -3418,6 +3524,9 @@ static Ast_Node_Index parse_struct_type(Parser *parser, uint32_t indentation_lev
             parse_node_append_child(parser, field, nested);
             if (not parse_struct_type_union_tag(parser, field, frame)) {
                 return AST_NODE_INDEX_NONE;
+            }
+            for (size_t j = 0; j < attribute_count; j += 1) {
+                parse_node_append_child(parser, field, attributes[j]);
             }
             if (not parse_token_expect(parser, TOKEN_KIND_ARROW, STR("'->'")) ||
                 not parse_line_end_expect(parser)) {
@@ -3440,6 +3549,9 @@ static Ast_Node_Index parse_struct_type(Parser *parser, uint32_t indentation_lev
             parse_node_append_child(parser, field, type);
             if (not parse_struct_type_union_tag(parser, field, frame)) {
                 return AST_NODE_INDEX_NONE;
+            }
+            for (size_t j = 0; j < attribute_count; j += 1) {
+                parse_node_append_child(parser, field, attributes[j]);
             }
             if (not parse_line_end_expect(parser)) {
                 return AST_NODE_INDEX_NONE;

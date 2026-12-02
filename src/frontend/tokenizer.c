@@ -663,6 +663,8 @@ static Tokenize_Integer_Literal tokenizer_integer_literal(Str source, size_t off
 static Token_Kind tokenizer_keyword_type(Str text) {
     if (str_equals(text, STR("proc"))) {
         return TOKEN_KIND_KEYWORD_PROC;
+    } else if (str_equals(text, STR("attr"))) {
+        return TOKEN_KIND_KEYWORD_ATTR;
     } else if (str_equals(text, STR("break"))) {
         return TOKEN_KIND_KEYWORD_BREAK;
     } else if (str_equals(text, STR("case"))) {

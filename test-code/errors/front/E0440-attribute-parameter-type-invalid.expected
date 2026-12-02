@@ -1,0 +1,12 @@
+error[E0440]: the parameter 'of' of an attribute has a type that it cannot have
+ --> test-code/errors/front/E0440-attribute-parameter-type-invalid.mu:3:17
+  |
+1 | package E0440_attribute_parameter_type_invalid
+2 |
+3 | address :: attr(of: ^Int)
+  |                 ^^ cannot have this type
+4 |
+5 | main :: proc() Int ->
+  |
+  = note: an argument of an attribute is a constant, so a parameter has a type that a constant can
+          have, such as Int, Bool or Str

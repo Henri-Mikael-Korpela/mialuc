@@ -1,0 +1,9 @@
+error[E0442]: an argument of the attribute 'key' is not of the type of its parameter
+ --> test-code/errors/front/E0442-attribute-argument-type-mismatch.mu:6:12
+  |
+4 |
+5 | Person :: struct ->
+6 |     name #(key(1)): Str
+  |            ^^^ an argument of another type
+7 |
+8 | main :: proc() Int ->

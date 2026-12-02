@@ -62,6 +62,28 @@ typedef enum {
      */
     SEMANTIC_STATUS_ASSIGNMENT_TARGET_NOT_VARIABLE,
     /**
+     * An attribute that is attached to a field has more or fewer arguments than parameters.
+     * The subject is the name of the attribute, as in the three below.
+     */
+    SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_COUNT_MISMATCH,
+    /**
+     * An argument of an attribute is not known when the program is compiled.
+     */
+    SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_NOT_CONSTANT,
+    /**
+     * An argument of an attribute is not of the type of its parameter.
+     */
+    SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_TYPE_MISMATCH,
+    /**
+     * A name in the attribute list of a field is not the name of an attribute.
+     */
+    SEMANTIC_STATUS_ATTRIBUTE_NOT_DEFINED,
+    /**
+     * A parameter of an attribute has a type that no constant can have.
+     * The subject is the name of the parameter.
+     */
+    SEMANTIC_STATUS_ATTRIBUTE_PARAMETER_TYPE_INVALID,
+    /**
      * An attribute list names the same attribute twice.
      * The subject is the second one.
      */

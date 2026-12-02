@@ -1,0 +1,4 @@
+The sum of the numbers of a node, 1 + 3 + 4 + 5: 13n
+The text of the field that has two attributes: "two"
+A field with an attribute in a polymorphic struct: 6n
+exit code: 0

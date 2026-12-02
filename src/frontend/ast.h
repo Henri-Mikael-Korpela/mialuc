@@ -18,6 +18,8 @@ typedef enum {
     AST_NODE_TYPE_ARRAY_TYPE,
     AST_NODE_TYPE_ASSIGNMENT,
     AST_NODE_TYPE_ATTRIBUTE,
+    AST_NODE_TYPE_ATTRIBUTE_TYPE,
+    AST_NODE_TYPE_ATTRIBUTE_USE,
     AST_NODE_TYPE_BITWISE_AND,
     AST_NODE_TYPE_BITWISE_AND_NOT,
     AST_NODE_TYPE_BITWISE_OR,
@@ -217,6 +219,14 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  * - `AST_NODE_TYPE_ATTRIBUTE`: no children. One attribute of a definition, such as `static` in
  *   `#(static)`, with the name between the parentheses in the payload. Which names are attributes
  *   that the language has is for the analysis to tell, not the parser.
+ * - `AST_NODE_TYPE_ATTRIBUTE_TYPE`: one `AST_NODE_TYPE_PARAMETER` for each parameter, which can be
+ *   none. It is the `attr(name: Str)` of an attribute that the program defines, the value of an
+ *   `AST_NODE_TYPE_CONSTANT_DEFINITION`. It is no value and no code: an attribute is information
+ *   about what it is attached to.
+ * - `AST_NODE_TYPE_ATTRIBUTE_USE`: one child for each argument, an expression, which the analysis
+ *   checks is a constant of the type of its parameter. It attaches the attribute of the name in
+ *   `payload.attribute.name`, as in `#(mu.json_attr_name("firstName"))`, to the field that it is a
+ *   child of. The analysis binds it to the definition of the attribute.
  * - `AST_NODE_TYPE_BITWISE_AND`: two children, the left and the right operand of `&`, in that
  *   order. Like `AST_NODE_TYPE_BITWISE_OR`, with the bits that are set in both operands.
  * - `AST_NODE_TYPE_BITWISE_AND_NOT`: two children, the left and the right operand of `&~`, in
@@ -273,7 +283,7 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   targets, as any other string that is a constant is. It is empty until then.
  * - `AST_NODE_TYPE_CONSTANT_DEFINITION`: the value that is bound to the name is the first child.
  *   It is an `AST_NODE_TYPE_PROCEDURE`, an `AST_NODE_TYPE_STRUCT_TYPE`, an
- *   `AST_NODE_TYPE_ENUM_TYPE`, the member of an enum, which is an `AST_NODE_TYPE_FIELD_ACCESS` of
+ *   `AST_NODE_TYPE_ENUM_TYPE`, an `AST_NODE_TYPE_ATTRIBUTE_TYPE`, the member of an enum, which is an `AST_NODE_TYPE_FIELD_ACCESS` of
  *   an `AST_NODE_TYPE_IDENTIFIER`, as in `DEFAULT :: Color.RED`, or any other expression, which the
  *   analysis checks is a constant, see `constant_evaluate`, such as `LIMIT :: 100` or
  *   `GREETING :: "Hello"`. A typed constant, `LIMIT : Byte : 100`, has a second child, its type,
@@ -315,7 +325,9 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  * - `AST_NODE_TYPE_FIELD`: the type of the field, which is an `AST_NODE_TYPE_TYPE_NAME`,
  *   an `AST_NODE_TYPE_POINTER_TYPE` or, for a field that is a struct of its own, an
  *   `AST_NODE_TYPE_STRUCT_TYPE`, and for a field of a case of a union match an
- *   `AST_NODE_TYPE_UNION_MATCH` after it. The name of the
+ *   `AST_NODE_TYPE_UNION_MATCH` after it. Last come the `AST_NODE_TYPE_ATTRIBUTE_USE` nodes of
+ *   the attributes of the field, in the order of the source, whose nodes are made before the one of
+ *   the type, as they are written before it. The name of the
  *   field is in the payload. It is a child of an `AST_NODE_TYPE_STRUCT_TYPE`, also when it is
  *   written inside a union match: the fields of the cases are children of the struct that the
  *   union match is in, in the order of the source, so every walk over the fields of a struct sees
@@ -894,6 +906,12 @@ bool ast_definition_is_reflection_type(Ast_Node const *definition);
  * `AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION`: the children of the module, which share one scope.
  */
 Str ast_definition_name(Ast_Node const *definition);
+
+/**
+ * Returns whether a constant definition whose value is a node of `node_type` defines a type or an
+ * attribute: a struct, an enum or an attribute, which have no code and no value.
+ */
+bool ast_node_type_is_declaration(Ast_Node_Type node_type);
 
 /**
  * Returns the index after the last node of the procedure at index `procedure`, which is the index

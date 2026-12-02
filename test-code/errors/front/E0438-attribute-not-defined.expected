@@ -1,0 +1,11 @@
+error[E0438]: 'NAME' is not an attribute
+ --> test-code/errors/front/E0438-attribute-not-defined.mu:6:12
+  |
+4 |
+5 | Person :: struct ->
+6 |     name #(NAME): Str
+  |            ^^^^ not an attribute
+7 |
+8 | main :: proc() Int ->
+  |
+  = note: an attribute is defined as a constant, such as 'name :: attr(text: Str)'

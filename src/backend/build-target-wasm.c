@@ -1450,12 +1450,10 @@ static Ast_Node_Index wasm_constant_find(Wasm_Builder const *builder, Ast_Node_I
     Ast_Node_Index current = from;
     // Every definition is a distinct node, so there cannot be more than there are nodes.
     for (size_t i = 0; i < builder->node_count && current != AST_NODE_INDEX_NONE; i += 1) {
-        // A struct and an enum are constants too, but they are types and not functions.
+        // A struct, an enum and an attribute are constants too, but they are not functions.
         if (builder->nodes[current].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            builder->nodes[builder->nodes[current].first_child].node_type !=
-                AST_NODE_TYPE_STRUCT_TYPE &&
-            builder->nodes[builder->nodes[current].first_child].node_type !=
-                AST_NODE_TYPE_ENUM_TYPE) {
+            not ast_node_type_is_declaration(
+                builder->nodes[builder->nodes[current].first_child].node_type)) {
             return current;
         }
         current = builder->nodes[current].next_sibling;
@@ -5016,6 +5014,8 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ASSIGNMENT:
     case AST_NODE_TYPE_ATTRIBUTE:
+    case AST_NODE_TYPE_ATTRIBUTE_TYPE:
+    case AST_NODE_TYPE_ATTRIBUTE_USE:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_CALL_STATEMENT:
     case AST_NODE_TYPE_CONSTANT_DEFINITION:
@@ -6732,6 +6732,8 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ASSIGNMENT:
     case AST_NODE_TYPE_ATTRIBUTE:
+    case AST_NODE_TYPE_ATTRIBUTE_TYPE:
+    case AST_NODE_TYPE_ATTRIBUTE_USE:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_CALL_STATEMENT:
     case AST_NODE_TYPE_ENUM_MEMBER:
@@ -8648,6 +8650,8 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ASSIGNMENT:
     case AST_NODE_TYPE_ATTRIBUTE:
+    case AST_NODE_TYPE_ATTRIBUTE_TYPE:
+    case AST_NODE_TYPE_ATTRIBUTE_USE:
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
@@ -10579,9 +10583,12 @@ static bool wasm_check_structs(Wasm_Builder *builder) {
 static Ast_Node_Index wasm_field_union_match(Wasm_Builder const *builder, Ast_Node_Index field) {
     assert(builder->nodes[field].node_type == AST_NODE_TYPE_FIELD);
 
+    // The attributes of the field come after the union match, or after the type without one.
     Ast_Node_Index match = builder->nodes[builder->nodes[field].first_child].next_sibling;
-    assert(match == AST_NODE_INDEX_NONE ||
-           builder->nodes[match].node_type == AST_NODE_TYPE_UNION_MATCH);
+    if (match == AST_NODE_INDEX_NONE ||
+        builder->nodes[match].node_type != AST_NODE_TYPE_UNION_MATCH) {
+        return AST_NODE_INDEX_NONE;
+    }
     return match;
 }
 

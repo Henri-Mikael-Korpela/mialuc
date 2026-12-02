@@ -33,6 +33,8 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_ARRAY_LITERAL:
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ATTRIBUTE:
+    case AST_NODE_TYPE_ATTRIBUTE_TYPE:
+    case AST_NODE_TYPE_ATTRIBUTE_USE:
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
     case AST_NODE_TYPE_BITWISE_AND_NOT:
@@ -104,6 +106,11 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     // Unreachable: every node type is handled above.
     assert(false);
     return false;
+}
+
+bool ast_node_type_is_declaration(Ast_Node_Type node_type) {
+    return node_type == AST_NODE_TYPE_ATTRIBUTE_TYPE || node_type == AST_NODE_TYPE_ENUM_TYPE ||
+           node_type == AST_NODE_TYPE_STRUCT_TYPE;
 }
 
 bool ast_node_type_is_remainder(Ast_Node_Type node_type) {
@@ -587,6 +594,13 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
         case AST_NODE_TYPE_ENUM_LITERAL:
             printf("ENUM_LITERAL %.*s\n", (int)node.payload.enum_literal.name.length,
                    node.payload.enum_literal.name.bytes);
+            break;
+        case AST_NODE_TYPE_ATTRIBUTE_TYPE:
+            printf("ATTRIBUTE_TYPE\n");
+            break;
+        case AST_NODE_TYPE_ATTRIBUTE_USE:
+            printf("ATTRIBUTE_USE %.*s\n", (int)node.payload.attribute.name.length,
+                   node.payload.attribute.name.bytes);
             break;
         case AST_NODE_TYPE_ENUM_MEMBER:
             printf("ENUM_MEMBER %.*s\n", (int)node.payload.enum_member.name.length,

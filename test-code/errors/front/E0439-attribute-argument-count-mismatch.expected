@@ -1,0 +1,9 @@
+error[E0439]: the attribute 'key' is given a different number of arguments than it has parameters
+ --> test-code/errors/front/E0439-attribute-argument-count-mismatch.mu:6:12
+  |
+4 |
+5 | Person :: struct ->
+6 |     name #(key): Str
+  |            ^^^ a different number of arguments
+7 |
+8 | main :: proc() Int ->

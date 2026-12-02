@@ -435,6 +435,31 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .label = "unknown attribute",
         .note = "the only attribute of a global variable is 'static'",
     },
+    [ERROR_CODE_ATTRIBUTE_NOT_DEFINED] = {
+        .title = "'{subject}' is not an attribute",
+        .label = "not an attribute",
+        .note = "an attribute is defined as a constant, such as 'name :: attr(text: Str)'",
+    },
+    [ERROR_CODE_ATTRIBUTE_ARGUMENT_COUNT_MISMATCH] = {
+        .title = "the attribute '{subject}' is given a different number of arguments than it has "
+                 "parameters",
+        .label = "a different number of arguments",
+    },
+    [ERROR_CODE_ATTRIBUTE_PARAMETER_TYPE_INVALID] = {
+        .title = "the parameter '{subject}' of an attribute has a type that it cannot have",
+        .label = "cannot have this type",
+        .note = "an argument of an attribute is a constant, so a parameter has a type that a "
+                "constant can have, such as Int, Bool or Str",
+    },
+    [ERROR_CODE_ATTRIBUTE_ARGUMENT_NOT_CONSTANT] = {
+        .title = "an argument of the attribute '{subject}' is not known when the program is "
+                 "compiled",
+        .label = "an argument is not a constant expression",
+    },
+    [ERROR_CODE_ATTRIBUTE_ARGUMENT_TYPE_MISMATCH] = {
+        .title = "an argument of the attribute '{subject}' is not of the type of its parameter",
+        .label = "an argument of another type",
+    },
     [ERROR_CODE_MATCH_ATTRIBUTE_UNKNOWN] = {
         .title = "'{subject}' is not an attribute of a match statement",
         .label = "unknown attribute",
@@ -1100,6 +1125,14 @@ static Error_Code const REPORT_SEMANTIC_CODES[] = {
     [SEMANTIC_STATUS_ATTRIBUTE_DUPLICATE] = ERROR_CODE_ATTRIBUTE_DUPLICATE,
     [SEMANTIC_STATUS_ATTRIBUTE_UNKNOWN] = ERROR_CODE_ATTRIBUTE_UNKNOWN,
     [SEMANTIC_STATUS_MATCH_ATTRIBUTE_UNKNOWN] = ERROR_CODE_MATCH_ATTRIBUTE_UNKNOWN,
+    [SEMANTIC_STATUS_ATTRIBUTE_NOT_DEFINED] = ERROR_CODE_ATTRIBUTE_NOT_DEFINED,
+    [SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_COUNT_MISMATCH] =
+        ERROR_CODE_ATTRIBUTE_ARGUMENT_COUNT_MISMATCH,
+    [SEMANTIC_STATUS_ATTRIBUTE_PARAMETER_TYPE_INVALID] =
+        ERROR_CODE_ATTRIBUTE_PARAMETER_TYPE_INVALID,
+    [SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_NOT_CONSTANT] = ERROR_CODE_ATTRIBUTE_ARGUMENT_NOT_CONSTANT,
+    [SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_TYPE_MISMATCH] =
+        ERROR_CODE_ATTRIBUTE_ARGUMENT_TYPE_MISMATCH,
     [SEMANTIC_STATUS_GLOBAL_NOT_STATIC] = ERROR_CODE_GLOBAL_NOT_STATIC,
     [SEMANTIC_STATUS_GLOBAL_VALUE_NOT_CONSTANT] = ERROR_CODE_GLOBAL_VALUE_NOT_CONSTANT,
     [SEMANTIC_STATUS_FOREIGN_IMPORT_DUPLICATE] = ERROR_CODE_FOREIGN_IMPORT_DUPLICATE,

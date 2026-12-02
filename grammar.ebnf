@@ -293,13 +293,14 @@ foreign_procedure =
 
 (* A constant definition. It starts in the first column, so a line that starts with a space or a
    tab does not match here. `::` is two separate ':' characters for the compiler, so spaces may
-   be between them. The value is a procedure, a struct, an enum, or an expression on one line, such
+   be between them. The value is a procedure, a struct, an enum, an attribute, or an expression on one line, such
    as `100`, `"Hello"`, `LIMIT * 2` or the member of an enum such as `Color.RED`, which the compiler
    checks is known when the program is compiled. A typed constant has its type between the two
    colons, `LIMIT : Byte : 200`, and its value is an expression. *)
 constant_definition =
     name , ws , ":" , ws ,
-    ( ":" , ws , ( procedure | struct_definition | enum_definition | constant_value ) |
+    ( ":" , ws ,
+      ( procedure | struct_definition | enum_definition | attribute_definition | constant_value ) |
       type , ws , ":" , ws , constant_value ) ;
 
 constant_value = expression , ws , line_end ;
@@ -334,10 +335,33 @@ enum_body = { blank_line } , enum_member , { blank_line | enum_member } ;
 
 enum_member = indentation_1 , name , ws , line_end ;
 
+(* An attribute is metadata about a field of a struct. `name :: attr(parameters)` defines one,
+   with the parentheses also when it has no parameters, and each parameter is a name and a type. A
+   field can have an attribute list between its name and the colon: a `#` and one or more
+   attributes, each of them between parentheses, like the attribute list of a global variable. An
+   attribute is its name, which can have the name of its package, and then it can have arguments
+   between parentheses, as in `first_name #(mu.json_attr_name("firstName")): Str`. The
+   compiler checks that the name is the one of an attribute, that a field does not have it twice,
+   and that there is one argument for each parameter, a constant of its type. The type of a
+   parameter is a type that a constant can have. *)
+attribute_definition = "attr" , ws , "(" , ws , [ attribute_parameters , ws ] , ")" , ws ,
+    line_end ;
+
+attribute_parameters = attribute_parameter , { ws , "," , ws , attribute_parameter } ;
+
+attribute_parameter = name , ws , ":" , ws , name ;
+
+field_start = name , ws , [ field_attributes , ws ] , ":" , ws ;
+
+field_attributes = "#" , ws , field_attribute , { ws , field_attribute } ;
+
+field_attribute =
+    "(" , ws , qualified_name , ws , [ "(" , ws , [ arguments , ws ] , ")" , ws ] , ")" ;
+
 struct_body_1 = { blank_line } , struct_item_1 , { blank_line | struct_item_1 } ;
 struct_item_1 = struct_field_1 | union_match_1 ;
 struct_field_1 =
-    indentation_1 , name , ws , ":" , ws ,
+    indentation_1 , field_start ,
     ( type , ws , line_end | "struct" , branch_end , struct_body_2 ) ;
 
 (* The union match, its cases and the fields of the cases, for a struct of the first level. *)
@@ -348,13 +372,13 @@ union_case_2 =
     indentation_2 , "case" , ws , "." , ws , name , branch_end ,
     { blank_line } , case_field_3 , { blank_line | case_field_3 } ;
 case_field_3 =
-    indentation_3 , name , ws , ":" , ws ,
+    indentation_3 , field_start ,
     ( type , ws , line_end | "struct" , branch_end , struct_body_4 ) ;
 
 struct_body_2 = { blank_line } , struct_item_2 , { blank_line | struct_item_2 } ;
 struct_item_2 = struct_field_2 | union_match_2 ;
 struct_field_2 =
-    indentation_2 , name , ws , ":" , ws ,
+    indentation_2 , field_start ,
     ( type , ws , line_end | "struct" , branch_end , struct_body_3 ) ;
 
 (* The same for a struct of the second level. The fields of its cases are in the fourth level, so
@@ -365,15 +389,15 @@ union_match_2 =
 union_case_3 =
     indentation_3 , "case" , ws , "." , ws , name , branch_end ,
     { blank_line } , case_field_4 , { blank_line | case_field_4 } ;
-case_field_4 = indentation_4 , name , ws , ":" , ws , type , ws , line_end ;
+case_field_4 = indentation_4 , field_start , type , ws , line_end ;
 
 struct_body_3 = { blank_line } , struct_field_3 , { blank_line | struct_field_3 } ;
 struct_field_3 =
-    indentation_3 , name , ws , ":" , ws ,
+    indentation_3 , field_start ,
     ( type , ws , line_end | "struct" , branch_end , struct_body_4 ) ;
 
 struct_body_4 = { blank_line } , struct_field_4 , { blank_line | struct_field_4 } ;
-struct_field_4 = indentation_4 , name , ws , ":" , ws , type , ws , line_end ;
+struct_field_4 = indentation_4 , field_start , type , ws , line_end ;
 
 (* A global variable, which is also defined in the first column. It has static storage duration:
    it exists for as long as the program runs, and it is initialized once, before any procedure is
@@ -907,7 +931,7 @@ keyword =
     "proc" | "return" | "if" | "else" | "for" | "in" | "break" | "const" | "continue" | "struct" |
     "enum" | "not" | "and" | "or" | "foreign" | "import" | "type_info_of" | "union" | "match" |
     "case" | "defer" | "cast" | "package" | "dynamic" | "type_id" | "mod" |
-    "rem" ;
+    "rem" | "attr" ;
 
 (* The words that are literals: the two values of a `Bool` and the null pointer. *)
 literal_word = "true" | "false" | "nil" ;

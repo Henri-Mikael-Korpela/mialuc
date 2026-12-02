@@ -176,8 +176,7 @@ bool constant_definition_is_value(Ast_Node const *nodes, Ast_Node_Index definiti
     assert(value != AST_NODE_INDEX_NONE);
 
     Ast_Node_Type value_type = nodes[value].node_type;
-    if (value_type == AST_NODE_TYPE_ENUM_TYPE || value_type == AST_NODE_TYPE_PROCEDURE ||
-        value_type == AST_NODE_TYPE_STRUCT_TYPE) {
+    if (ast_node_type_is_declaration(value_type) || value_type == AST_NODE_TYPE_PROCEDURE) {
         return false;
     }
     // `Color.RED` is the member of an enum, which has a type of its own and is not a number,
@@ -659,6 +658,8 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_ARRAY_TYPE:
     case AST_NODE_TYPE_ASSIGNMENT:
     case AST_NODE_TYPE_ATTRIBUTE:
+    case AST_NODE_TYPE_ATTRIBUTE_TYPE:
+    case AST_NODE_TYPE_ATTRIBUTE_USE:
     case AST_NODE_TYPE_BLOCK:
     case AST_NODE_TYPE_BREAK_STATEMENT:
     case AST_NODE_TYPE_CALL_STATEMENT:
@@ -721,11 +722,17 @@ static Constant_Value constant_convert(Ast_Node const *nodes, Ast_Node_Index def
     if (type == AST_NODE_INDEX_NONE) {
         return value;
     }
+    return constant_convert_to(nodes, type, definition, value);
+}
+
+Constant_Value constant_convert_to(Ast_Node const *nodes, Ast_Node_Index type,
+                                   Ast_Node_Index place, Constant_Value value) {
+    assert(value.status == CONSTANT_STATUS_OK);
 
     // A constant is one value, so only the types that are one value of a fixed kind can be given:
     // there is no constant pointer, array or struct.
     if (nodes[type].node_type != AST_NODE_TYPE_TYPE_NAME) {
-        return constant_fail(CONSTANT_STATUS_TYPE_INVALID, definition);
+        return constant_fail(CONSTANT_STATUS_TYPE_INVALID, place);
     }
     Str name = nodes[type].payload.type_name.name;
     Constant_Type target = CONSTANT_TYPE_INT;
@@ -779,7 +786,7 @@ static Constant_Value constant_convert(Ast_Node const *nodes, Ast_Node_Index def
         target = CONSTANT_TYPE_STR;
         untyped = CONSTANT_TYPE_UNTYPED_STRING;
     } else {
-        return constant_fail(CONSTANT_STATUS_TYPE_INVALID, definition);
+        return constant_fail(CONSTANT_STATUS_TYPE_INVALID, place);
     }
 
     if (value.type == target) {
@@ -788,30 +795,30 @@ static Constant_Value constant_convert(Ast_Node const *nodes, Ast_Node_Index def
     if (constant_type_is_c(target) && (value.type == CONSTANT_TYPE_UNTYPED_INTEGER ||
                                        value.type == CONSTANT_TYPE_UNTYPED_FLOAT)) {
         if (not constant_fits_c(target, value)) {
-            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, definition);
+            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
         }
         return constant_to_c(target, value);
     }
     // A `Byte` is made of an untyped rune too, when it is in the ASCII range.
     bool is_byte_rune = target == CONSTANT_TYPE_BYTE && value.type == CONSTANT_TYPE_UNTYPED_RUNE;
     if (value.type != untyped && not is_byte_rune) {
-        return constant_fail(CONSTANT_STATUS_TYPE_MISMATCH, definition);
+        return constant_fail(CONSTANT_STATUS_TYPE_MISMATCH, place);
     }
     if (target == CONSTANT_TYPE_BYTE && not constant_is_byte(value)) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, definition);
+        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
     }
     if (target == CONSTANT_TYPE_I32 && not constant_is_i32(value)) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, definition);
+        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
     }
     if (target == CONSTANT_TYPE_U32 && not constant_is_u32(value)) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, definition);
+        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
     }
     if (target == CONSTANT_TYPE_U64 && not constant_is_u64(value)) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, definition);
+        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
     }
     if (target == CONSTANT_TYPE_F32) {
         if (not constant_is_f32(value)) {
-            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, definition);
+            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
         }
         // The constant has the number that an `F32` holds, not the digits that were written.
         value.floating = (double)(float)value.floating;

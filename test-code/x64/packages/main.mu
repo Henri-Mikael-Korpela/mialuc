@@ -9,6 +9,10 @@ import "world/terrain"
 /// The program's own `made_count` and `create` are apart from those of the packages.
 made_count :: 7
 
+/// An attribute of a package is attached with the name of the package before it.
+Name_Of_Side :: struct ->
+    side #(shapes.label("side" ++ int_to_str(made_count))): Int
+
 create :: proc(side: Int) Int ->
     return side + made_count
 
@@ -35,6 +39,8 @@ run :: proc() Int ->
     first := shapes.first_of(tiles)
     check(%totals, first.ground.width, 4)
     check(%totals, length_of(own_kind_name()), 3)
+    named := Name_Of_Side { side = 6 }
+    check(%totals, named.side, 6)
     return report(%totals)
 
 main :: proc() Int ->

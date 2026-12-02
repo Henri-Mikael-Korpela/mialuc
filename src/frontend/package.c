@@ -1328,6 +1328,10 @@ static Package_Status package_mangle(Package_Mangling *mangling, Ast_Node *nodes
         case AST_NODE_TYPE_CALL:
             node->payload.call.name = package_mangle_name(mangling, node->payload.call.name);
             break;
+        case AST_NODE_TYPE_ATTRIBUTE_USE:
+            node->payload.attribute.name =
+                package_mangle_name(mangling, node->payload.attribute.name);
+            break;
         case AST_NODE_TYPE_TYPE_NAME:
             node->payload.type_name.name =
                 package_mangle_text(mangling, node->payload.type_name.name);

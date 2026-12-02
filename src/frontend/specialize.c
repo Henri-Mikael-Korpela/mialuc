@@ -1934,8 +1934,7 @@ static bool specialize_definition_type(Specializer const *specializer, Ast_Node_
     case AST_NODE_TYPE_CONSTANT_DEFINITION: {
         Ast_Node_Index value = node->first_child;
         Ast_Node_Type value_type = nodes[value].node_type;
-        if (value_type == AST_NODE_TYPE_PROCEDURE || value_type == AST_NODE_TYPE_STRUCT_TYPE ||
-            value_type == AST_NODE_TYPE_ENUM_TYPE) {
+        if (value_type == AST_NODE_TYPE_PROCEDURE || ast_node_type_is_declaration(value_type)) {
             return false;
         }
         // A typed constant has its type after its value.

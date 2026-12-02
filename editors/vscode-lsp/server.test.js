@@ -594,6 +594,56 @@ test("a call of a polymorphic procedure shows the types that are deduced", async
     });
 });
 
+test("an attribute is in the outline and shows its parameters where it is attached", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///attributes.mu";
+        const text = [
+            "package attributes",
+            "",
+            "/// The name that a field has in JSON.",
+            "json_name :: attr(name: Str)",
+            "hidden :: attr()",
+            "",
+            "Person :: struct ->",
+            "    first_name #(json_name(\"firstName\"))(hidden): Str",
+            "",
+            "main :: proc() Int ->",
+            "    return 0",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = async (line, character) =>
+            (await request("textDocument/hover", {
+                textDocument: { uri }, position: { line, character },
+            })).result.contents.value;
+
+        // Where it is defined and where it is attached, with its documentation.
+        const jsonName = /json_name: attr\(name: Str\)[^]*The name that a field has in JSON\./;
+        assert.match(await hover(3, 0), jsonName);
+        assert.match(await hover(7, 17), jsonName);
+        assert.match(await hover(7, 43), /hidden: attr\(\)/);
+        assert.match(await hover(7, 4), /first_name: Str/);
+        assert.match(await hover(4, 10), /attr[^]*definition of an attribute/);
+
+        const symbols = (await request("textDocument/documentSymbol", { textDocument: { uri } }))
+            .result;
+        assert.deepStrictEqual(symbols.map((symbol) => [symbol.name, symbol.kind]), [
+            ["json_name", 11], ["hidden", 11], ["Person", 23], ["main", 12],
+        ]);
+        assert.strictEqual((await request("shutdown", null)).result, null);
+    });
+});
+
 test("publishes the error of a document that does not compile and clears it when it is fixed", async () => {
     await withServer(async (request, notify, notifications) => {
         await request("initialize", {

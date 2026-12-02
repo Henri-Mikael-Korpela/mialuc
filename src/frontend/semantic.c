@@ -49,6 +49,12 @@ typedef struct {
 static void             semantic_address_of_resolve (Semantic_Analyzer *analyzer,
                                                      Ast_Node_Index address_of);
 static bool             semantic_array_lengths_resolve(Semantic_Analyzer *analyzer);
+static bool             semantic_attribute_types_check(Semantic_Analyzer *analyzer);
+static bool             semantic_attribute_use_check(Semantic_Analyzer *analyzer,
+                                                     Ast_Node_Index use,
+                                                     Ast_Node_Index definition);
+static bool             semantic_attribute_uses_check(Semantic_Analyzer *analyzer,
+                                                      Ast_Node_Index definition);
 static bool             semantic_attributes_check   (Semantic_Analyzer *analyzer,
                                                      Ast_Node_Index node, Str known,
                                                      Semantic_Status unknown_status,
@@ -172,6 +178,9 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
     }
     if (is_ok) {
         is_ok = semantic_enum_members_check(&analyzer);
+    }
+    if (is_ok) {
+        is_ok = semantic_attribute_types_check(&analyzer);
     }
 
     Ast_Node_Index definition = node_elements[root].first_child;
@@ -466,7 +475,12 @@ static bool semantic_constants_check(Semantic_Analyzer *analyzer) {
     for (size_t i = 0; i < analyzer->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
         Ast_Node_Type definition_type = nodes[definition].node_type;
         if (definition_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-            constant_definition_is_value(nodes, definition)) {
+            nodes[nodes[definition].first_child].node_type == AST_NODE_TYPE_STRUCT_TYPE) {
+            if (not semantic_attribute_uses_check(analyzer, definition)) {
+                return false;
+            }
+        } else if (definition_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+                   constant_definition_is_value(nodes, definition)) {
             Constant_Value value = constant_evaluate(analyzer->nodes, analyzer->node_count,
                                                      analyzer->bindings, analyzer->constants,
                                                      &analyzer->text, definition);
@@ -658,6 +672,128 @@ static Str semantic_constant_subject(Semantic_Analyzer const *analyzer, Ast_Node
         current = current_node->first_child;
     }
     return ast_definition_name(&analyzer->nodes[definition]);
+}
+
+/**
+ * Checks the parameters of every attribute that the program defines: no two of one attribute have
+ * the same name, and the type of each is one that a constant can have, as the arguments of its uses
+ * are constants. Returns false after it recorded an error.
+ */
+static bool semantic_attribute_types_check(Semantic_Analyzer *analyzer) {
+    Ast_Node const *nodes = analyzer->nodes;
+    for (size_t i = 0; i < analyzer->node_count; i += 1) {
+        if (nodes[i].node_type != AST_NODE_TYPE_ATTRIBUTE_TYPE) {
+            continue;
+        }
+
+        // Every parameter is a distinct node, so each list ends.
+        for (Ast_Node_Index parameter = nodes[i].first_child; parameter != AST_NODE_INDEX_NONE;
+             parameter = nodes[parameter].next_sibling) {
+            Str name = nodes[parameter].payload.parameter.name;
+            for (Ast_Node_Index earlier = nodes[i].first_child; earlier != parameter;
+                 earlier = nodes[earlier].next_sibling) {
+                if (str_equals(nodes[earlier].payload.parameter.name, name)) {
+                    return semantic_fail(analyzer, SEMANTIC_STATUS_PARAMETER_NAME_DUPLICATE, name);
+                }
+            }
+
+            Ast_Node_Index type = nodes[parameter].first_child;
+            // Whether a constant can have the type does not depend on the value, so any one tells.
+            Constant_Value any = {.string = AST_NODE_INDEX_NONE,
+                                  .error = AST_NODE_INDEX_NONE,
+                                  .type = CONSTANT_TYPE_UNTYPED_INTEGER,
+                                  .status = CONSTANT_STATUS_OK};
+            if (nodes[type].node_type != AST_NODE_TYPE_TYPE_NAME ||
+                constant_convert_to(nodes, type, parameter, any).status ==
+                    CONSTANT_STATUS_TYPE_INVALID) {
+                return semantic_fail(analyzer, SEMANTIC_STATUS_ATTRIBUTE_PARAMETER_TYPE_INVALID,
+                                     name);
+            }
+        }
+    }
+    return true;
+}
+
+/**
+ * Checks the attributes that are attached to the fields of the struct that `definition` defines,
+ * also to the fields of the structs inside it. Returns false after it recorded an error.
+ */
+static bool semantic_attribute_uses_check(Semantic_Analyzer *analyzer, Ast_Node_Index definition) {
+    Ast_Node const *nodes = analyzer->nodes;
+    Ast_Node_Index end = semantic_definition_end(analyzer, definition);
+    for (Ast_Node_Index field = definition + 1; field < end; field += 1) {
+        if (nodes[field].node_type != AST_NODE_TYPE_FIELD) {
+            continue;
+        }
+        // Every child is a distinct node, so the list ends.
+        for (Ast_Node_Index use = nodes[field].first_child; use != AST_NODE_INDEX_NONE;
+             use = nodes[use].next_sibling) {
+            if (nodes[use].node_type != AST_NODE_TYPE_ATTRIBUTE_USE) {
+                continue;
+            }
+            Str name = nodes[use].payload.attribute.name;
+            for (Ast_Node_Index earlier = nodes[field].first_child; earlier != use;
+                 earlier = nodes[earlier].next_sibling) {
+                if (nodes[earlier].node_type == AST_NODE_TYPE_ATTRIBUTE_USE &&
+                    str_equals(nodes[earlier].payload.attribute.name, name)) {
+                    return semantic_fail(analyzer, SEMANTIC_STATUS_ATTRIBUTE_DUPLICATE, name);
+                }
+            }
+            if (not semantic_attribute_use_check(analyzer, use, definition)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/**
+ * Checks that the name of `use`, an attribute that is attached to a field of the struct that
+ * `definition` defines, is the one of an attribute, and binds the use to its definition, and that
+ * there is one argument for each parameter, a constant of its type. Returns false after it recorded
+ * an error.
+ */
+static bool semantic_attribute_use_check(Semantic_Analyzer *analyzer, Ast_Node_Index use,
+                                         Ast_Node_Index definition) {
+    Ast_Node const *nodes = analyzer->nodes;
+    Str name = nodes[use].payload.attribute.name;
+
+    Semantic_Binding binding = semantic_definition_find(analyzer, name);
+    if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
+        nodes[nodes[binding.target].first_child].node_type != AST_NODE_TYPE_ATTRIBUTE_TYPE) {
+        return semantic_fail(analyzer, SEMANTIC_STATUS_ATTRIBUTE_NOT_DEFINED, name);
+    }
+    analyzer->bindings[use] = binding;
+
+    Ast_Node_Index parameter = nodes[nodes[binding.target].first_child].first_child;
+    Ast_Node_Index argument = nodes[use].first_child;
+    // Every argument is a distinct node, so the list ends.
+    for (; argument != AST_NODE_INDEX_NONE && parameter != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling, parameter = nodes[parameter].next_sibling) {
+        Constant_Value value = constant_evaluate(analyzer->nodes, analyzer->node_count,
+                                                 analyzer->bindings, analyzer->constants,
+                                                 &analyzer->text, argument);
+        if (value.status == CONSTANT_STATUS_NOT_CONSTANT) {
+            return semantic_fail(analyzer, SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_NOT_CONSTANT, name);
+        }
+        if (value.status != CONSTANT_STATUS_OK) {
+            return semantic_constant_fail(analyzer, value, definition);
+        }
+        Constant_Value converted =
+            constant_convert_to(nodes, nodes[parameter].first_child, argument, value);
+        if (converted.status == CONSTANT_STATUS_TYPE_MISMATCH) {
+            return semantic_fail(analyzer, SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_TYPE_MISMATCH, name);
+        }
+        // The argument may have no name to point at, such as the number 300, so the attribute that
+        // it is given to is what the error is told at.
+        if (converted.status != CONSTANT_STATUS_OK) {
+            return semantic_fail(analyzer, SEMANTIC_STATUS_CONSTANT_VALUE_NOT_REPRESENTABLE, name);
+        }
+    }
+    if (argument != AST_NODE_INDEX_NONE || parameter != AST_NODE_INDEX_NONE) {
+        return semantic_fail(analyzer, SEMANTIC_STATUS_ATTRIBUTE_ARGUMENT_COUNT_MISMATCH, name);
+    }
+    return true;
 }
 
 /**
@@ -1314,10 +1450,10 @@ static void semantic_definitions_collect(Semantic_Analyzer *analyzer, Array_Slic
             continue;
         }
         name_table_add(&analyzer->definitions, ast_definition_name(node), current, constant_count);
-        // A struct and an enum are types and become no function, so they take no place among the
-        // constants.
+        // A struct and an enum are types, and an attribute is information, which become no
+        // function, so they take no place among the constants.
         Ast_Node_Type value_type = analyzer->nodes[node->first_child].node_type;
-        if (value_type != AST_NODE_TYPE_STRUCT_TYPE && value_type != AST_NODE_TYPE_ENUM_TYPE) {
+        if (not ast_node_type_is_declaration(value_type)) {
             constant_count += 1;
         }
     }

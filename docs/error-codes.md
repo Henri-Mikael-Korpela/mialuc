@@ -111,7 +111,7 @@ These are found when the names of the program are resolved, see [Scope resolutio
 | E0409 | 'name' is not a variable, so it cannot be assigned to | A parameter or a constant is assigned to. |
 | E0410 | 'name' is the iterator of a for loop, so it cannot be assigned to | |
 | E0411 | 'name' is not a procedure, so it cannot be called | |
-| E0412 | the attribute 'name' is given twice | |
+| E0412 | the attribute 'name' is given twice | Of a global variable, of a match statement or of a field of a struct. |
 | E0413 | 'name' is not an attribute of a global variable | The only one is `static`. |
 | E0414 | 'name' is not an attribute of a match statement | The only one is `partial`. |
 | E0415 | global variable 'name' must have the attribute #(static) | A global variable has static storage duration. |
@@ -137,6 +137,11 @@ These are found when the names of the program are resolved, see [Scope resolutio
 | E0435 | 'type' gives a polymorphic struct another number of type arguments than its N type parameters | A polymorphic struct is written with a type for each of its type parameters, as in `Pair(Int)`, and never without them. |
 | E0436 | 'type' gives type arguments to a type that is not a polymorphic struct | Only a struct with type parameters, `struct($T: type_id)`, takes types between parentheses. |
 | E0437 | the copies of the polymorphic definitions at 'name' go past a limit of the compiler, N | The specializations need more rounds, copies, nodes or text than the compiler has room for, as a procedure that calls itself with a larger type each time does. |
+| E0438 | 'name' is not an attribute | Each name in the attribute list of a field of a struct must be a constant that is defined with `attr`. |
+| E0439 | the attribute 'name' is given a different number of arguments than it has parameters | |
+| E0440 | the parameter 'name' of an attribute has a type that it cannot have | The type of a parameter is a type that a constant can have, such as `Int`, `Bool` or `Str`. |
+| E0441 | an argument of the attribute 'name' is not known when the program is compiled | |
+| E0442 | an argument of the attribute 'name' is not of the type of its parameter | A number that does not fit in the type is [E0460](#e0451---e0499-what-is-known-when-the-program-is-compiled). |
 
 ## E0451 - E0499: what is known when the program is compiled
 

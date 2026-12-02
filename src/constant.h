@@ -270,6 +270,15 @@ Constant_Value constant_evaluate(Ast_Node *nodes, size_t node_count,
 bool constant_definition_is_value(Ast_Node const *nodes, Ast_Node_Index definition);
 
 /**
+ * Returns `value`, which is `CONSTANT_STATUS_OK`, as a value of the type that the node `type` names,
+ * as a typed constant takes its value: an untyped value is converted when it fits, and a typed one
+ * must have the type already. A failure is about the node `place`: `CONSTANT_STATUS_TYPE_INVALID`
+ * when no constant can have the type, whatever the value is, or that the value is not of it.
+ */
+Constant_Value constant_convert_to(Ast_Node const *nodes, Ast_Node_Index type,
+                                   Ast_Node_Index place, Constant_Value value);
+
+/**
  * Returns whether `value`, which must be `CONSTANT_STATUS_OK`, becomes a `Byte` where one is
  * wanted: an untyped integer from 0 to 255, or an untyped rune in the ASCII range, from 0 to 127,
  * which is the one byte that it is in UTF-8.
