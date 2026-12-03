@@ -1,8 +1,7 @@
 // Enums, whose members are their numbers counted from 0: members written with and without the enum,
-// constants that are members, comparisons, match statements that have a case for every member or
-// are partial, and the information about an enum from `type_info_of`, which is a table in the data
-// of the program. The results are the ones that the language specification gives. The exit code of
-// the program is the number of wrong results, 0.
+// constants that are members, comparisons, and match statements that have a case for every member or
+// are partial. The results are the ones that the language specification gives. The exit code of the
+// program is the number of wrong results, 0.
 
 package enum_members
 
@@ -18,8 +17,6 @@ Color :: enum Int ->
     BLUE
 
 DEFAULT_COLOR :: Color.GREEN
-
-Color_Members #(static) := type_info_of(Color).members
 
 Car :: struct ->
     color: Color
@@ -55,12 +52,6 @@ next_color :: proc(color: Color) Color ->
         return .BLUE
     return .RED
 
-sum_of_numbers :: proc() Int ->
-    total := 0
-    for member in type_info_of(Color).members ->
-        total += member.value
-    return total
-
 main :: proc() Int ->
     wrong := 0
     color : Color = .BLUE
@@ -77,9 +68,4 @@ main :: proc() Int ->
     if car.color == .GREEN ->
         car.color = .BLUE
     wrong += check("the car is %lld", color_code(car.color), 30)
-
-    wrong += check("Color has %lld members", length_of(Color_Members), 3)
-    wrong += check("sum_of_numbers() is %lld", sum_of_numbers(), 3)
-    puts(str_to_c_str(Color_Members[1].name))
-    puts(str_to_c_str(type_info_of(Color).name))
     return wrong

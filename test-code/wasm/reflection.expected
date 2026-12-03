@@ -4,4 +4,12 @@ Numbers of Color and of Weekday added, 0 + 1 + 2 and 0 + 1 + 2 + 3 + 4: 3n 10n
 The name of the last Weekday member: FRIDAY
 Names of the enums: Color Weekday
 Index 3 of three members: RuntimeError: unreachable
+The sum of the integers, 6: 6n
+A digit for the type of each field, 12345: 12345n
+The numbers of fields, 5 and 2: 5n 2n
+A copy and a changed copy are equal, 1 and 0: 1 0
+The sum after scaling the id, 15: 15n
+The sum and the length of the title after a reset, 0: 0n
+The sum of a pair, 42: 42n
+The names of the structs: Item Pair(Int)
 exit code: 0

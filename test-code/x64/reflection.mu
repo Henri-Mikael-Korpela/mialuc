@@ -1,10 +1,8 @@
-// Static reflection of structs: `type_info_of(Type).member_ids` has an ID for each field, which a
-// for statement goes through while the program is compiled, `value.{id}` is the field of the ID,
-// and `type_of` gives its type, which a match statement and a type parameter take. Each procedure
-// is checked against the result that the language gives, and the exit code of the program is the
-// number of wrong results, 0.
+// Static reflection: what a program knows about its own types while it is compiled, of enums and of
+// structs. Each procedure is checked against the result that the language gives, and the exit code
+// of the program is the number of wrong results, 0.
 
-package struct_reflection
+package type_reflection
 
 import foreign libc
 
@@ -12,9 +10,25 @@ foreign libc ->
     printf :: proc(format: C_Str, number: Int) Int -> ...
     puts :: proc(content: C_Str) Int -> ...
 
+// Enums: `type_info_of` gives the name and the members of an enum, which are a table in the data of
+// the program.
+
 Color :: enum Int ->
     RED
     GREEN
+    BLUE
+
+Color_Members #(static) := type_info_of(Color).members
+
+sum_of_numbers :: proc() Int ->
+    total := 0
+    for member in type_info_of(Color).members ->
+        total += member.value
+    return total
+
+// Structs: `type_info_of(Type).member_ids` has an ID for each field, which a for statement goes
+// through while the program is compiled, `value.{id}` is the field of the ID, and `type_of` gives
+// its type, which a match statement and a type parameter take.
 
 Point :: struct ->
     x: Int
@@ -111,6 +125,11 @@ check :: proc(name: C_Str, actual: Int, expected: Int, wrong: ^Int) ->
 
 main :: proc() Int ->
     wrong := 0
+    check("number of members of Color", length_of(Color_Members), 3, %wrong)
+    check("sum of the numbers of Color", sum_of_numbers(), 3, %wrong)
+    puts(str_to_c_str(Color_Members[1].name))
+    puts(str_to_c_str(type_info_of(Color).name))
+
     item := Item { id = 1, title = "pen", visible = true, color = .GREEN, at = Point { x = 2, y = 3 } }
     check("sum of the integers", sum_integers(%item), 6, %wrong)
     check("kinds of the fields", kinds_of_fields(%item), 12345, %wrong)

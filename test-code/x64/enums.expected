@@ -4,8 +4,4 @@ warm_code(.RED) is 1
 warm_code(.GREEN) is 0
 next_color(.BLUE) is 10
 the car is 30
-Color has 3 members
-sum_of_numbers() is 3
-GREEN
-Color
 exit code: 0
