@@ -1,8 +1,0 @@
-BIG + 1 wraps to -9223372036854775808, and 5000000000 * 3: -9223372036854775808n 15000000000n
--7 / 2 goes toward zero, -3, and -7 < 7: -3n true
-10 + 5 - 3 * 4 / 6 is 8: 8n
-An I64 and an Int are cast to each other: 12345678901n 12345678901n -2147483648n
-An I64 is made an I32 with int_to_i32, a plain number: 123456
-JavaScript doubles an I64: 42n
-An I64 that does not fit in an I32 traps: unreachable
-exit code: 0

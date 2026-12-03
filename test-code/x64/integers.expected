@@ -1,0 +1,113 @@
+0b100 is 4
+42 is 42
+0xFF is 255
+0xcafe is 51966
+0b1111_0000 is 240
+1_000_001 is 1000001
+0xFF_FF is 65535
+0x7FFF_FFFF_FFFF_FFFF is 9223372036854775807
+-5 is -5
+-112 is -112
+-0x10 is -16
+-0b101 is -5
+-9_223_372_036_854_775_807 is -9223372036854775807
+3 * -4 is -12
+base - -2 is 12
+base -5 + base-1 is 14
+40 + 2 is 42
+LIMIT is 2147483647
+SMALLEST is -2147483648
+STEP is 1000
+global is 7
+LIMIT + 1 is -2147483648
+SMALLEST - 1 is 2147483647
+65536 * 65536 is 0
+46341 * 46341 wraps to -2147479015
+7 / 2 is 3
+-7 / 2 is -3
+-7 + 7 is 0
+-7 < 7 is 1
+-7 > 7 is 0
+-7 == -7 is 1
+7 not= 8 is 1
+LIMIT >= 1 is 1
+SMALLEST <= 1 is 1
+compound is 8
+field is 30
+element is 16
+sum is 28
+through a pointer is 9
+cast to Int is -2147483648
+cast of a Byte is 200
+cast of a Rune is 65
+int_to_i32 is 123456
+int_to_i32 of a negative is -5
+int_to_i32 of the largest is 2147483647
+int_to_i32 of the smallest is -2147483648
+float of an I32 is 35
+abs of -5 is 5
+abs of a variable is 7
+atoi of -12 is -12
+atoi sign is 8
+40 + 2 is 42
+BIG is 9223372036854775807
+LOWEST is -1
+STEP is 1000
+a large literal is 5000000001
+BIG + 1 is -1
+LOWEST - 1 is 9223372036854775807
+7 / 2 is 3
+-7 / 2 is -3
+-7 * 3 is -21
+-7 < 7 is 1
+-7 > 7 is 0
+-7 == -7 is 1
+7 not= 8 is 1
+BIG >= 1 is 1
+LOWEST <= 1 is 1
+compound is 8
+field is 194
+element is 16
+sum is 5000000023
+through a pointer is 9
+Int to I64 is 12345678901
+I64 to Int is 12345678901
+I32 to I64 is -9
+Byte to I64 is 200
+I64 to I32 is 7
+float of an I64 is -35
+I64 of a float is -35
+_abs64 of -5 is 5
+_abs64 of a variable is 7
+_atoi64 of a large number is -5000000000
+strnlen is 5
+40 + 2 is 42
+HIGHEST is 4294967295
+BIG is 9223372036854775807
+STEP is 1000
+HIGHEST + 1 wraps to 0
+0 - 1 wraps to 4294967295
+HIGHEST * 2 wraps to 4294967294
+3000000000 > 5 is 1
+5 < 3000000000 is 1
+3000000000 / 2 is 1500000000
+3000000000 >= HIGHEST is 0
+BIG + BIG > BIG is 1
+(BIG + BIG) / 2 is 9223372036854775807
+0 - 1 > BIG is 1
+0 - 1 <= BIG is 0
+10 + 5 - 3 * 4 / 6 is 8
+10 - 11 > BIG is 1
+(10 - 11) / 2 is 9223372036854775807
+cast(U64)-1 is -1
+cast(U64)-1 > BIG is 1
+cast(U32) of a Byte is 200
+cast(U32) of a Rune is 65
+cast(Int) of a U32 is 3000000000
+cast(F64) of a U32 is 3000000000
+a packet has the size 3000000001
+a packet has the offset 3000000000
+1 rotated by 31 bits is 2147483648
+2147483648 rotated by 1 bit is 1
+strlen is 5
+exit code: 0

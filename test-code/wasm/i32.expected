@@ -1,8 +1,0 @@
-LIMIT + 1 and SMALLEST - 1 wrap around, -2147483648 and 2147483647: -2147483648 2147483647
-46341 * 46341 wraps to -2147479015: -2147479015
--7 / 2 goes toward zero, -3, and -7 < 7: -3 true
-40 + 2, and 10 + 5 - 3 * 4 / 6: 42 8
-An I32 is made an Int with a cast, and an Int an I32 with int_to_i32: -2147483648n 123456
-The average of -10 and 20 is made by JavaScript: 5
-An Int that does not fit in an I32 traps: unreachable
-exit code: 0
