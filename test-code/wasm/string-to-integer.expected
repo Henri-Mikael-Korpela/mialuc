@@ -1,6 +1,0 @@
-1234 and -42: 1234n -42n
-abc, the empty string, - and 12a are not numbers: false false false false
-The largest and the smallest Int: 9223372036854775807n -9223372036854775808n
-One more than either is not a number: false false
-Strings that are variables, 40 and 2: 42n
-exit code: 0

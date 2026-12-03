@@ -10,4 +10,146 @@ and are 2 characters
 a byte of 195 is not ASCII: 0
 and the text is empty: 0
 a byte of 128 is not ASCII: 0
+literal == literal is 1
+literal not= literal is 1
+constant == literal is 1
+variable == same is 1
+variable == other is 0
+variable not= other is 1
+variable not= same is 0
+variable == literal is 1
+literal == variable is 1
+variable not= literal is 0
+prefix is 0
+longer is 0
+first byte is 0
+last byte is 0
+different case is 0
+nothing == empty is 1
+nothing == word is 0
+word not= nothing is 1
+typed constant is 1
+parameter is 1
+parameter other is 0
+result is 1
+field is 1
+field other is 0
+element is 1
+elements are 0
+condition is 1
+or is 1
+names that are not Alice are 2
+joined is 1
+escaped_letters() is 7100
+escaped_numbers() is 40
+escaped_non_ascii() is 111
+escaped_quotes() is 3165
+escaped_joined() is 510
+Héllo has 5 characters
+abc has 3 characters
+empty has 0 characters
+nothing has 0 characters
+mixed has 5 characters
+sum is 137456
+ASCII sum is 294
+order is 228105116105
+vowels are 3
+without commas 3
+before the comma 2
+a slice has 5 characters
+pairs are 6
+a is 97
+c is 99
+length of abc is 3
+first is 228
+second is 105
+last is 105
+characters are 4
+a Rune is a Rune: 1
+a is 97
+é is 233
+€ is 8364
+rocket is 128640
+z is 122
+characters of mixed are 5
+computed is 8364
+parameter is 233
+constant is 196
+constant length is 3
+nothing has 0
+empty has 0
+visited 5
+Hello is 1
+World is 1
+Hello length is 5
+whole is 1
+last is 1
+empty at start is 0
+empty in the middle is 0
+empty at end is 0
+empty is the empty string 1
+ä is 1
+iti is 1
+äi is 1
+äi has 2 characters
+€b is 1
+rocket is 1
+rocket code point is 128640
+slice of a slice is 1
+computed is 1
+parameter is 1
+subscript of a slice is 87
+not= is 0
+s[0:12] is the string: 1
+s[:12] is the string: 1
+s[0:] is the string: 1
+s[:] is the string: 1
+s[:5] is hello: 1
+s[7:] is world: 1
+s[12:] has no characters: 0
+s[:0] has no characters: 0
+s[offset:offset + length] is wor: 1
+s[offset:][:length] is wor: 1
+s[:5][1:][:3] is ell: 1
+t[:2] is añ: 1
+t[2:] is 🚀é!: 1
+t[2:][:1] is 🚀: 1
+t[4:] is !: 1
+t[:] has 5 characters
+rest(s) has the characters 11
+0 is 0, ok 1
+7 is 7, ok 1
+42 is 42, ok 1
+-42 is -42, ok 1
+-0 is 0, ok 1
+0042 is 42, ok 1
+largest is 1, ok 1
+smallest is -1, ok 1
+over is 0, ok 0
+under is 0, ok 0
+long is 0, ok 0
+empty is 0, ok 0
+- is 0, ok 0
++5 is 0, ok 0
+space 5 is 0, ok 0
+5 space is 0, ok 0
+12a is 0, ok 0
+abc is 0, ok 0
+--5 is 0, ok 0
+/ is 0, ok 0
+: is 0, ok 0
+variable is 123, ok 1
+joined is 1234, ok 1
+a Str without a value is 0, ok 0
+only ok is 0, ok 1
+zero
+a literal
+negative
+the largest
+the smallest
+an I32
+arithmetic
+joined
+length
+a variable
 exit code: 0

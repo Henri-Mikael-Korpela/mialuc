@@ -1,3 +1,52 @@
 Address and length: [0, 3]
 Name: Bob
+print == print, and print not= run: true true
+A longer string, and one with a different byte, are not the same: false false
+Nothing is the same as the empty string, and not as text: true false
+A result is compared as a parameter: true
+The people called Alice, which is 2: 2n
+Greeting: Hello, world
+Echo: Hello, world
+Second: 
+Excited: Hello, world! 🚀
+Framed: «Hello, world! 🚀»héllo, 日本語, 😀
+Framed again: <«Hello, world! 🚀»héllo, 日本語, 😀>
+Letters: "one\ttwo\nthree\rfour"
+Controls, 7 8 27 12 11: 7 8 27 12 11
+Quotes: "say \"hi\", a backslash \\ and a quote '"
+Numbers, AAAA A: AAAA A
+Non ASCII, é 日本 🚀: é 日本 🚀
+Joined: "a\nb\tc"
+Not a constant: "tab:\t, quote:\""
+Characters, 3: 3n
+Second character, é U+E9: U+E9
+Héllo has 5 characters, though 6 bytes: 5n
+The code points of aé€🚀z add up to 137456: 137456n
+The vowels of Héllo, wörld, which are é, o and ö: 3n
+break and continue, 2 and 3: 2n 3n
+A string that has no value has no characters: 0n
+The first and the second character of äiti, 228 and 105: 228 105
+Characters of 1, 2, 3 and 4 bytes: [97, 233, 8364, 128640, 122]
+aé€🚀z has 5 characters, though it has 11 bytes: 5n
+A string without a value has no characters: true
+An index that is not below the number of characters traps: unreachable
+text[0:5] and text[7:12] of Hello, World!: Hello World
+The bounds are characters, so äiti[1:4] and äiti[0:2] are: iti äi
+An empty slice has 0 characters: 0n
+A slice of a slice, and the Rune at index 2 of World, which is r, 114: orl 114
+The whole string is a slice too: Hello
+A bound that is past the end traps: unreachable
+s[0:12], s[:12], s[0:] and s[:] are the same string, 0: 0n
+"hello, world"[:5] and [7:] are hello and world: hello world
+s[7:7 + 3] and s[7:][:3] are both wor: wor wor
+t[2:][:1] of "añ🚀é!" is 🚀, t[2:] has 3 characters and t[:2] has 2: 🚀 32n
+"hello"[6:] traps: unreachable
+"hello"[5:] has no characters, and does not trap: 0n
+1234 and -42: 1234n -42n
+abc, the empty string, - and 12a are not numbers: false false false false
+The largest and the smallest Int: 9223372036854775807n -9223372036854775808n
+One more than either is not a number: false false
+Strings that are variables, 40 and 2: 42n
+The version is 1.20.300, which is 8 characters long: 8n
+The smallest number is 20 characters long: 20n
 exit code: 0

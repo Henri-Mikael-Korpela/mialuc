@@ -1,6 +1,0 @@
-print == print, and print not= run: true true
-A longer string, and one with a different byte, are not the same: false false
-Nothing is the same as the empty string, and not as text: true false
-A result is compared as a parameter: true
-The people called Alice, which is 2: 2n
-exit code: 0

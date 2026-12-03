@@ -1,6 +1,0 @@
-The first and the second character of äiti, 228 and 105: 228 105
-Characters of 1, 2, 3 and 4 bytes: [97, 233, 8364, 128640, 122]
-aé€🚀z has 5 characters, though it has 11 bytes: 5n
-A string without a value has no characters: true
-An index that is not below the number of characters traps: unreachable
-exit code: 0

@@ -1,7 +1,0 @@
-letters() is 7100
-numbers() is 40
-non_ascii() is 111
-quotes() is 3165
-joined() is 510
-a	bé🚀 and a "quote"
-exit code: 0
