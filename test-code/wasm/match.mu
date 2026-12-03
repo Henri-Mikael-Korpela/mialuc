@@ -259,3 +259,197 @@ deferred_match :: proc(color: Color) Int ->
     trace = 0
     note_deferred_match(color)
     return trace
+
+// A `Byte` matched with runes of ASCII.
+
+/// A `Byte` is matched with runes of ASCII as well as with numbers, as it is compared with `==`: a
+/// rune in the range from 0 to 127 is the one byte that it is in UTF-8, so a range of characters is
+/// a range of bytes.
+is_name_byte :: proc(value: Byte) Bool ->
+    match value ->
+        case '0'..<='9' ->
+            return true
+        case 'A'..<='Z' ->
+            return true
+        case 'a'..<='z' ->
+            return true
+        case '-' ->
+            return true
+        case '_' ->
+            return true
+        case ->
+            return false
+
+LETTER_A :: 'a'
+
+/// A constant rune is a pattern, an end of a range can be a number, and cases share a block.
+byte_rune_kind :: proc(value: Byte) Int ->
+    match value ->
+        case '\n' ->
+        case '\r' ->
+            return 1
+        case ' '..<'0' ->
+            return 2
+        case LETTER_A ->
+            return 3
+        case 'b'..<=122 ->
+            return 4
+        case 128..<=255 ->
+            return 5
+        case ->
+            return 0
+
+/// Counts the bytes of a name that are allowed in it, which are 6 in `a-b_Z9 !`.
+count_name_bytes :: proc() Int ->
+    bytes := [const]Byte { 97, 45, 98, 95, 90, 57, 32, 33 }
+    count := 0
+    for b in bytes ->
+        if is_name_byte(b) ->
+            count += 1
+    return count
+
+byte_rune_kinds :: proc() Int ->
+    total := byte_rune_kind(10) + byte_rune_kind(13) * 10 + byte_rune_kind(32) * 100
+    total += byte_rune_kind(97) * 1000 + byte_rune_kind(99) * 10000
+    total += byte_rune_kind(200) * 100000 + byte_rune_kind(65) * 1000000
+    return total
+
+/// A constant of a rune is a pattern, with its type or without it.
+EURO :: '€'
+NEW_LINE : Rune : '\n'
+
+/// The number of bytes that the UTF-8 of a character takes, from the range that its code point is
+/// in.
+utf8_length :: proc(character: Rune) Int ->
+    match character ->
+        case '\000'..<'\u0080' ->
+            return 1
+        case '\u0080'..<'\u0800' ->
+            return 2
+        case '\u0800'..<'\U00010000' ->
+            return 3
+        case ->
+            return 4
+
+/// Single characters and ranges of them, an inclusive end, and cases that share a block.
+rune_kind :: proc(character: Rune) Int ->
+    match character ->
+        case NEW_LINE ->
+        case '\r' ->
+            return 1
+        case 'a'..<='z' ->
+        case 'A'..<='Z' ->
+            return 2
+        case 'é' ->
+            return 3
+        case EURO ->
+            return 4
+        case '😀'..<='🙏' ->
+            return 5
+        case ->
+            return 0
+
+/// The lengths of the characters of a string, as the digits of one number.
+rune_lengths_of :: proc(text: Str) Int ->
+    total := 0
+    for character in text ->
+        total = total * 10 + utf8_length(character)
+    return total
+
+/// The kinds of the characters of a string, as the digits of one number.
+rune_kinds_of :: proc(text: Str) Int ->
+    total := 0
+    for character in text ->
+        total = total * 10 + rune_kind(character)
+    return total
+
+rune_lengths :: proc() Int ->
+    return rune_lengths_of("aé€😀")
+
+rune_kinds :: proc() Int ->
+    return rune_kinds_of("\n\rqQé€😀😂🙏")
+
+other_runes :: proc() Int ->
+    return rune_kinds_of("1 è₭🙐") + rune_kind('\U0001F5FF')
+
+File_Error :: enum Int ->
+    NONE
+    NOT_FOUND
+    ACCESS_DENIED
+    OTHER
+
+ERROR_FILE_NOT_FOUND : U32 : 2
+ERROR_PATH_NOT_FOUND : U32 : 3
+ERROR_ACCESS_DENIED : U32 : 5
+LARGE : U32 : 3000000000
+TOP : U64 : 9223372036854775807
+
+error_from :: proc(code: U32) File_Error ->
+    match code ->
+        case ERROR_FILE_NOT_FOUND ->
+        case ERROR_PATH_NOT_FOUND ->
+            return .NOT_FOUND
+        case ERROR_ACCESS_DENIED ->
+            return .ACCESS_DENIED
+        case ->
+            return .OTHER
+
+/// The number of the error, which is the order of its member.
+error_number :: proc(code: U32) Int ->
+    error := error_from(code)
+    if error == File_Error.NOT_FOUND ->
+        return 1
+    if error == File_Error.ACCESS_DENIED ->
+        return 2
+    return 3
+
+size_class :: proc(size: U32) Int ->
+    match size ->
+        case 0 ->
+            return 0
+        case 1..<4096 ->
+            return 1
+        case 4096..<=LARGE ->
+            return 2
+        case ->
+            return 3
+
+sign_class :: proc(n: I32) Int ->
+    match n ->
+        case -1 ->
+            return 10
+        case -100..<-1 ->
+            return 11
+        case 0 ->
+            return 12
+        case 1..<=100 ->
+            return 13
+        case ->
+            return 14
+
+wide_class :: proc(n: U64) Int ->
+    match n ->
+        case 0 ->
+            return 0
+        case 1..<=TOP ->
+            return 1
+        case ->
+            return 2
+
+signed_wide_class :: proc(n: I64) Int ->
+    match n ->
+        case -5_000_000_000 ->
+            return 1
+        case 5_000_000_000 ->
+            return 2
+        case ->
+            return 0
+
+large_size :: proc() Int ->
+    big : U32 = 4000000000
+    return size_class(big)
+
+above_top :: proc() Int ->
+    top : U64 = TOP
+    above := top + 1
+    return wide_class(above)

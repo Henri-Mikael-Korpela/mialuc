@@ -1,6 +1,0 @@
-Codes 2, 3, 5 and 4 give NOT_FOUND, NOT_FOUND, ACCESS_DENIED and OTHER, 1 1 2 3: 1n 1n 2n 3n
-Sizes 0, 100, 4096, 3000000000 and 4000000000 are 0, 1, 2, 2 and 3: 0n 1n 2n 2n 3n
-Signs -1, -50, 0, 100, 101 and -101 are 10, 11, 12, 13, 14 and 14: 10n 11n 12n 13n 14n 14n
-The U64 values 0, the largest Int, one above it and 0 - 1 are 0, 1, 2 and 2: 0n 1n 2n 2n
-The I64 values -5000000000, 5000000000 and 5 are 1, 2 and 0: 1n 2n 0n
-exit code: 0

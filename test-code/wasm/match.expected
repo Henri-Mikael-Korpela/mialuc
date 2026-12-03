@@ -13,4 +13,17 @@ Multiples of 3 up to 9, as continue skips the rest of the other passes, 18: 18n
 Nested matches, 10, 11, 20 and 20: 10n 11n 20n 20n
 A defer in a case runs at its end, 214, and the default case 34: 214n 34n
 A deferred match runs last, 92 for GREEN: 92n
+'x', '7', 'Q', '-', '_' are in a name, ' ' and '!' are not: true true true true true false false
+Bytes of a name in a-b_Z9 !, 6: 6n
+Line feed 1, carriage return 1, space 2, 'a' 3, 'c' 4, 200 is 5, 'A' is 0, so 543211: 543211n
+The UTF-8 of 'a', 'é', '€' and '😀' takes 1, 2, 3 and 4 bytes: 1n 2n 3n 4n
+The last characters of 1, 2, 3 and 4 bytes: 1n 2n 3n 4n
+The lengths of the characters of a string, 1234: 1234n
+Their kinds, a line break 1, a letter 2, 'é' 3, '€' 4, a face 5, so 112234555: 112234555n
+Other characters match the default case, 0: 0n
+Codes 2, 3, 5 and 4 give NOT_FOUND, NOT_FOUND, ACCESS_DENIED and OTHER, 1 1 2 3: 1n 1n 2n 3n
+Sizes 0, 100, 4096, 3000000000 and 4000000000 are 0, 1, 2, 2 and 3: 0n 1n 2n 2n 3n
+Signs -1, -50, 0, 100, 101 and -101 are 10, 11, 12, 13, 14 and 14: 10n 11n 12n 13n 14n 14n
+The U64 values 0, the largest Int, one above it and 0 - 1 are 0, 1, 2 and 2: 0n 1n 2n 2n
+The I64 values -5000000000, 5000000000 and 5 are 1, 2 and 0: 1n 2n 0n
 exit code: 0

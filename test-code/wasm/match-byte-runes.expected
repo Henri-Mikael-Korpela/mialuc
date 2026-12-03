@@ -1,4 +1,0 @@
-'x', '7', 'Q', '-', '_' are in a name, ' ' and '!' are not: true true true true true false false
-Bytes of a name in a-b_Z9 !, 6: 6n
-Line feed 1, carriage return 1, space 2, 'a' 3, 'c' 4, 200 is 5, 'A' is 0, so 543211: 543211n
-exit code: 0
