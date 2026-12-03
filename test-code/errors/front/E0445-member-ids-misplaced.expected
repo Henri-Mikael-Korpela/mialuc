@@ -1,0 +1,8 @@
+error[E0445]: 'member_ids' can only be gone through by a for statement or counted by 'length_of'
+ --> test-code/errors/front/E0445-member-ids-misplaced.mu:8:32
+  |
+6 |
+7 | main :: proc() Int ->
+8 |     ids := type_info_of(Point).member_ids
+  |                                ^^^^^^^^^^ not a value
+9 |     return 0

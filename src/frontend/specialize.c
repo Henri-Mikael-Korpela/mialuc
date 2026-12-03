@@ -34,7 +34,26 @@ enum {
      * is made of, which is the depth that a constant expression is allowed to have.
      */
     SPECIALIZE_TYPE_DEPTH_MAX = 64,
+    /**
+     * The most reflection constructs that one round takes the place of, see `Specialize_Plan`.
+     * The ones after them wait for the next round, so this bounds the memory of a round and not
+     * the program.
+     */
+    SPECIALIZE_PLAN_MAX = 256,
+    /**
+     * The most nodes of the expression of a `type_of` that are waiting to be visited when its end
+     * is looked for, see `specialize_subtree_end`.
+     */
+    SPECIALIZE_SUBTREE_STACK_MAX = 256,
 };
+
+/**
+ * The length of `Specializer.rewrites` of a node that a reflection construct accounts for and that
+ * nothing takes the place of, such as the `type_of` of a match that waits for its type. The text
+ * itself is NULL, so it is no text to copy. Any other length of a NULL text is one more than the
+ * index of the plan of the node.
+ */
+static size_t const SPECIALIZE_REWRITE_CONSUMED = SIZE_MAX;
 
 // The bit of a mark that says that a node was replaced by the nodes of a type, see
 // `specialize_copy_range`. The generations of the marks are below it.
@@ -92,6 +111,65 @@ typedef enum {
     SPECIALIZE_DEDUCTION_PENDING,
 } Specialize_Deduction;
 
+// What takes the place of a reflection construct. Alphabetical, because nothing depends on the
+// order.
+typedef enum {
+    /**
+     * `length_of(type_info_of(S).member_ids)` becomes the number `count`.
+     */
+    SPECIALIZE_PLAN_LENGTH,
+    /**
+     * A loop over member IDs becomes a copy of its block for each field of the struct type
+     * `target`.
+     */
+    SPECIALIZE_PLAN_LOOP,
+    /**
+     * A match of a type becomes the block `target`, or nothing when it is `AST_NODE_INDEX_NONE`.
+     */
+    SPECIALIZE_PLAN_MATCH,
+    /**
+     * `type_info_of(S).name` becomes the string `text`.
+     */
+    SPECIALIZE_PLAN_NAME,
+    /**
+     * `type_of(x)` becomes the type `text`.
+     */
+    SPECIALIZE_PLAN_TYPE,
+} Specialize_Plan_Kind;
+
+/**
+ * A reflection construct of the tree of the round whose copy is something else, see
+ * `Specialize_Plan_Kind`. The node of the construct has the plan in `Specializer.rewrites`.
+ */
+typedef struct {
+    Str text;
+    size_t count;
+    Ast_Node_Index target;
+    Specialize_Plan_Kind kind;
+} Specialize_Plan;
+
+/**
+ * The field that a member ID stands for while the block of its loop is copied: the iterator is
+ * declared by `loop`, and `name` is the name of the field and `type` the text of its type, which is
+ * empty for a type that has no name, such as the type of a field that is a struct of its own.
+ */
+typedef struct {
+    Str name;
+    Str type;
+    Ast_Node_Index loop;
+} Specialize_Member;
+
+// What came of looking for what a reflection construct is about. Alphabetical, because nothing
+// depends on the order.
+typedef enum {
+    SPECIALIZE_LOOKUP_FOUND,
+    SPECIALIZE_LOOKUP_NOT_FOUND,
+    /**
+     * Not known yet, such as the copy of a polymorphic struct that is not made yet.
+     */
+    SPECIALIZE_LOOKUP_PENDING,
+} Specialize_Lookup;
+
 /**
  * The state shared by the functions of the specialization. The tree of a round is the one that is
  * read, with its analysis and the origins of its nodes, and the next tree is the one that is made,
@@ -138,6 +216,16 @@ typedef struct {
     size_t pending_count;
     Ast_Node_Index pending_call;
     Str pending_parameter;
+    // The error when the first thing that is not known is a reflection construct and it stays so,
+    // or `SPECIALIZE_STATUS_OK` when it is a call.
+    Specialize_Status pending_status;
+    Str pending_subject;
+    // The plans of the round, and the block or the cases that the scan leaves alone, from
+    // `skip_start` up to `skip_end`, because they are only code once they are copied.
+    Specialize_Plan plans[SPECIALIZE_PLAN_MAX];
+    size_t plan_count;
+    Ast_Node_Index skip_start;
+    Ast_Node_Index skip_end;
     Str subject;
     Str detail;
     Str other;
@@ -159,7 +247,8 @@ static Specialize_Type_Text specialize_canonical       (Specialize_Type_Tokens c
 static bool             specialize_copy_range          (Specializer *specializer,
                                                         Ast_Node_Index start, Ast_Node_Index end,
                                                         Specialize_Substitution const *substitution,
-                                                        Ast_Node_Index *copy);
+                                                        Specialize_Member const *member,
+                                                        bool is_span, Ast_Node_Index *copy);
 static bool             specialize_copy_tree           (Specializer *specializer, bool is_final);
 static Ast_Node_Index   specialize_definition_end      (Specializer const *specializer,
                                                         Ast_Node_Index definition);
@@ -177,6 +266,51 @@ static bool             specialize_expression_type     (Specializer const *speci
                                                         Specialize_Type_Text *text);
 static bool             specialize_fail                (Specializer *specializer,
                                                         Specialize_Status status, Str subject);
+static bool             specialize_call_reflect        (Specializer *specializer,
+                                                        Ast_Node_Index call, bool *is_handled);
+static Ast_Node_Index   specialize_chain_end           (Specializer const *specializer,
+                                                        Ast_Node_Index node);
+static bool             specialize_field_access_reflect(Specializer *specializer,
+                                                        Ast_Node_Index access);
+static bool             specialize_for_reflect         (Specializer *specializer,
+                                                        Ast_Node_Index loop);
+static bool             specialize_is_member_ids       (Specializer const *specializer,
+                                                        Ast_Node_Index node);
+static bool             specialize_is_planned          (Specializer const *specializer,
+                                                        Ast_Node_Index node);
+static bool             specialize_match_reflect       (Specializer *specializer,
+                                                        Ast_Node_Index match);
+static void             specialize_pend                (Specializer *specializer,
+                                                        Specialize_Status status, Str subject);
+static void             specialize_plan_add            (Specializer *specializer,
+                                                        Ast_Node_Index node, Specialize_Plan plan);
+static bool             specialize_plan_emit           (Specializer *specializer,
+                                                        Ast_Node_Index node,
+                                                        Specialize_Plan const *plan,
+                                                        Ast_Node_Index *copy);
+static bool             specialize_plan_mark           (Specializer *specializer,
+                                                        Ast_Node_Index node,
+                                                        Specialize_Plan const *plan,
+                                                        uint32_t generation);
+static bool             specialize_reflect             (Specializer *specializer,
+                                                        Ast_Node_Index node, bool *is_handled);
+static Specialize_Lookup specialize_struct_find        (Specializer const *specializer,
+                                                        Ast_Node_Index type,
+                                                        Ast_Node_Index *struct_type);
+static bool             specialize_struct_has_union    (Specializer const *specializer,
+                                                        Ast_Node_Index struct_type);
+static bool             specialize_subtree_end         (Specializer *specializer,
+                                                        Ast_Node_Index node, Ast_Node_Index *end);
+static bool             specialize_type_is_known       (Specializer const *specializer,
+                                                        Specialize_Type_Tokens const *tokens);
+static Specialize_Lookup specialize_type_of_text       (Specializer const *specializer,
+                                                        Ast_Node_Index type_of,
+                                                        Specialize_Type_Text *text);
+static bool             specialize_wrapper_emit        (Specializer *specializer,
+                                                        Ast_Node const *place,
+                                                        Ast_Node_Index source,
+                                                        Specialize_Member const *member,
+                                                        Ast_Node_Index *statement);
 static Ast_Node_Index   specialize_origin              (Specializer const *specializer,
                                                         Ast_Node_Index node);
 static void             specialize_nodes_clear         (Specializer *specializer,
@@ -257,6 +391,11 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .pending_count = 0,
         .pending_call = AST_NODE_INDEX_NONE,
         .pending_parameter = STR_EMPTY,
+        .pending_status = SPECIALIZE_STATUS_OK,
+        .pending_subject = STR_EMPTY,
+        .plan_count = 0,
+        .skip_start = AST_NODE_INDEX_NONE,
+        .skip_end = AST_NODE_INDEX_NONE,
         .subject = STR_EMPTY,
         .detail = STR_EMPTY,
         .other = STR_EMPTY,
@@ -295,6 +434,8 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         specializer->change_count = 0;
         specializer->pending_count = 0;
         specializer->pending_call = AST_NODE_INDEX_NONE;
+        specializer->pending_status = SPECIALIZE_STATUS_OK;
+        specializer->plan_count = 0;
         specializer->generation += 1;
         specializer->round_generation = specializer->generation;
         is_ok = specialize_round_scan(specializer);
@@ -302,7 +443,10 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
             break;
         }
         if (specializer->change_count == 0) {
-            if (specializer->pending_count > 0) {
+            if (specializer->pending_status != SPECIALIZE_STATUS_OK) {
+                is_ok = specialize_fail(specializer, specializer->pending_status,
+                                        specializer->pending_subject);
+            } else if (specializer->pending_count > 0) {
                 specializer->detail = specializer->pending_parameter;
                 is_ok = specialize_fail(
                     specializer, SPECIALIZE_STATUS_TYPE_PARAMETER_UNDEDUCED,
@@ -445,7 +589,19 @@ static bool specialize_round_scan(Specializer *specializer) {
         }
 
         for (Ast_Node_Index node = definition; node < end; node += 1) {
+            if (node == specializer->skip_start) {
+                node = specializer->skip_end - 1;
+                specializer->skip_start = AST_NODE_INDEX_NONE;
+                continue;
+            }
             Ast_Node const *current = &nodes[node];
+            bool is_handled = false;
+            if (not specialize_reflect(specializer, node, &is_handled)) {
+                return false;
+            }
+            if (is_handled) {
+                continue;
+            }
             Str text = STR_EMPTY;
             switch (current->node_type) {
             case AST_NODE_TYPE_CALL:
@@ -1111,6 +1267,745 @@ static bool specialize_request(Specializer *specializer, Ast_Node_Index generic,
 }
 
 /**
+ * Looks at `node` of a definition of the tree of the round for reflection, and adds the plan of
+ * what takes its place, when what it needs is known. `*is_handled` is set when there is nothing
+ * else for the scan to do with the node. Returns false after it recorded an error.
+ */
+static bool specialize_reflect(Specializer *specializer, Ast_Node_Index node, bool *is_handled) {
+    assert(node < specializer->node_count);
+
+    Ast_Node const *current = &specializer->nodes[node];
+    *is_handled = false;
+    // A node that a construct before it accounts for.
+    bool is_consumed = specializer->rewrites[node].bytes == NULL &&
+                       specializer->rewrites[node].length != 0;
+    if (current->node_type == AST_NODE_TYPE_CALL) {
+        return specialize_call_reflect(specializer, node, is_handled);
+    }
+    if (current->node_type == AST_NODE_TYPE_FIELD_ACCESS && not is_consumed) {
+        return specialize_field_access_reflect(specializer, node);
+    }
+    if (current->node_type == AST_NODE_TYPE_FOR_STATEMENT) {
+        return specialize_for_reflect(specializer, node);
+    }
+    if (current->node_type == AST_NODE_TYPE_MATCH_STATEMENT) {
+        return specialize_match_reflect(specializer, node);
+    }
+    if (current->node_type == AST_NODE_TYPE_MEMBER_ACCESS) {
+        // The blocks of the loops over member IDs are skipped, so this one is in none.
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_ID_EXPECTED,
+                               specializer->nodes[current->last_child].payload.identifier.name);
+    }
+    if (current->node_type == AST_NODE_TYPE_TYPE_OF && not is_consumed) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_OF_MISPLACED,
+                               current->payload.jump.keyword);
+    }
+    return true;
+}
+
+/**
+ * Plans what takes the place of a call that has to do with reflection:
+ * `length_of(type_info_of(S).member_ids)` is a number, and the `type_of` that a call of a
+ * polymorphic procedure gives a type parameter is a type, which the call is looked at again with in
+ * the next round. Sets `*is_handled` when the call is one of these. Returns false after it recorded
+ * an error.
+ */
+static bool specialize_call_reflect(Specializer *specializer, Ast_Node_Index call,
+                                    bool *is_handled) {
+    Ast_Node const *nodes = specializer->nodes;
+    Semantic_Binding binding = specializer->bindings[call];
+    Ast_Node_Index first = nodes[call].first_child;
+
+    if (binding.kind == SEMANTIC_BINDING_KIND_NONE &&
+        str_equals(nodes[call].payload.call.name, STR("length_of")) &&
+        first != AST_NODE_INDEX_NONE && nodes[first].next_sibling == AST_NODE_INDEX_NONE &&
+        specialize_is_member_ids(specializer, first)) {
+        Ast_Node_Index type = nodes[nodes[first].first_child].first_child;
+        Ast_Node_Index struct_type = AST_NODE_INDEX_NONE;
+        Specialize_Lookup lookup = specialize_struct_find(specializer, type, &struct_type);
+        // What is not a struct is told by the access of the field.
+        if (lookup == SPECIALIZE_LOOKUP_NOT_FOUND) {
+            return true;
+        }
+        specializer->rewrites[first] =
+            (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+        *is_handled = true;
+        Str field_name = nodes[first].payload.field_access.name;
+        if (lookup == SPECIALIZE_LOOKUP_PENDING) {
+            specialize_pend(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN, field_name);
+            return true;
+        }
+        if (specialize_struct_has_union(specializer, struct_type)) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN,
+                                   field_name);
+        }
+        Specialize_Plan plan = {
+            .text = STR_EMPTY,
+            .count = 0,
+            .target = struct_type,
+            .kind = SPECIALIZE_PLAN_LENGTH,
+        };
+        for (Ast_Node_Index field = nodes[struct_type].first_child; field != AST_NODE_INDEX_NONE;
+             field = nodes[field].next_sibling) {
+            plan.count += 1;
+        }
+        specialize_plan_add(specializer, call, plan);
+        return true;
+    }
+
+    if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
+        not ast_definition_is_polymorphic(nodes, binding.target)) {
+        return true;
+    }
+    Ast_Node_Index procedure = nodes[binding.target].first_child;
+    size_t parameter_count = 0;
+    for (Ast_Node_Index parameter = nodes[procedure].first_child;
+         parameter != AST_NODE_INDEX_NONE && nodes[parameter].node_type == AST_NODE_TYPE_PARAMETER;
+         parameter = nodes[parameter].next_sibling) {
+        parameter_count += 1;
+    }
+    size_t argument_count = 0;
+    for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling) {
+        argument_count += 1;
+    }
+    // Only a call that gives every parameter gives types.
+    if (argument_count != parameter_count) {
+        return true;
+    }
+    Ast_Node_Index parameter = nodes[procedure].first_child;
+    for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling) {
+        bool is_wanted = ast_parameter_is_type(nodes, parameter) &&
+                         nodes[argument].node_type == AST_NODE_TYPE_TYPE_OF;
+        parameter = nodes[parameter].next_sibling;
+        if (not is_wanted) {
+            continue;
+        }
+        *is_handled = true;
+        specializer->rewrites[argument] =
+            (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+        Str keyword = nodes[argument].payload.jump.keyword;
+        Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+        if (specialize_type_of_text(specializer, argument, &text) != SPECIALIZE_LOOKUP_FOUND) {
+            specialize_pend(specializer, SPECIALIZE_STATUS_TYPE_OF_UNKNOWN, keyword);
+            continue;
+        }
+        if (text.length == 0) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_OF_UNKNOWN, keyword);
+        }
+        Str stored = specialize_store(specializer, specialize_text_str(&text), keyword);
+        if (stored.bytes == NULL) {
+            return false;
+        }
+        Specialize_Plan plan = {
+            .text = stored,
+            .count = 0,
+            .target = AST_NODE_INDEX_NONE,
+            .kind = SPECIALIZE_PLAN_TYPE,
+        };
+        specialize_plan_add(specializer, argument, plan);
+    }
+    return true;
+}
+
+/**
+ * Plans what takes the place of `access` when it is a field of the information about a struct,
+ * `type_info_of(S).name`, and checks the fields of the information that the front end knows.
+ * The information about an enum is for the target, except that it has no `member_ids`. Returns
+ * false after it recorded an error.
+ */
+static bool specialize_field_access_reflect(Specializer *specializer, Ast_Node_Index access) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index info = nodes[access].first_child;
+    if (nodes[info].node_type != AST_NODE_TYPE_TYPE_INFO_OF) {
+        return true;
+    }
+
+    Str field = nodes[access].payload.field_access.name;
+    bool is_member_ids = str_equals(field, STR("member_ids"));
+    Ast_Node_Index type = nodes[info].first_child;
+    Ast_Node_Index struct_type = AST_NODE_INDEX_NONE;
+    Specialize_Lookup lookup = specialize_struct_find(specializer, type, &struct_type);
+    if (lookup == SPECIALIZE_LOOKUP_PENDING) {
+        specialize_pend(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN, field);
+        return true;
+    }
+    if (lookup == SPECIALIZE_LOOKUP_NOT_FOUND) {
+        if (is_member_ids) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN, field);
+        }
+        return true;
+    }
+    if (is_member_ids) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_IDS_MISPLACED, field);
+    }
+    if (not str_equals(field, STR("name"))) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN, field);
+    }
+
+    // The name is the one of the type as it is written, and the copy of a polymorphic struct has
+    // its types in it, such as `Pair(Int)`.
+    Str written = nodes[type].payload.type_name.name;
+    Specialize_Type_Tokens const tokens = specialize_type_tokenize(written);
+    Specialize_Type_Text name = specialize_canonical(&tokens, 0, tokens.count);
+    Str stored = specialize_store(specializer, specialize_text_str(&name), written);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    Specialize_Plan plan = {
+        .text = stored,
+        .count = 0,
+        .target = struct_type,
+        .kind = SPECIALIZE_PLAN_NAME,
+    };
+    specialize_plan_add(specializer, access, plan);
+    return true;
+}
+
+/**
+ * Plans the copies of the block of `loop` when it goes through the member IDs of a struct, and
+ * checks how the block uses the iterator. The block is skipped by the scan, because it is only code
+ * once it is copied. Returns false after it recorded an error.
+ */
+static bool specialize_for_reflect(Specializer *specializer, Ast_Node_Index loop) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index sequence = nodes[loop].first_child;
+    if (not specialize_is_member_ids(specializer, sequence)) {
+        return true;
+    }
+
+    Str iterator = nodes[loop].payload.for_statement.name;
+    // The label and the `defer` of a statement come right before it.
+    if (loop > 0 && (nodes[loop - 1].node_type == AST_NODE_TYPE_LABELED_STATEMENT ||
+                     nodes[loop - 1].node_type == AST_NODE_TYPE_DEFER_STATEMENT)) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_LOOP_INVALID, iterator);
+    }
+    Ast_Node_Index block = nodes[loop].last_child;
+    Ast_Node_Index block_end = nodes[block].payload.block.end;
+
+    // The identifiers that may use the iterator are marked first, because the node of `x.{id}`
+    // comes after its identifier.
+    specializer->generation += 1;
+    uint32_t allowed = specializer->generation;
+    for (Ast_Node_Index node = block; node < block_end; node += 1) {
+        if (nodes[node].node_type == AST_NODE_TYPE_MEMBER_ACCESS) {
+            specializer->marks[nodes[node].last_child] = allowed;
+        } else if (nodes[node].node_type == AST_NODE_TYPE_TYPE_OF) {
+            specializer->marks[nodes[node].first_child] = allowed;
+        }
+    }
+    for (Ast_Node_Index node = block; node < block_end; node += 1) {
+        Semantic_Binding binding = specializer->bindings[node];
+        if (binding.kind == SEMANTIC_BINDING_KIND_NONE || binding.target != loop) {
+            continue;
+        }
+        if (binding.kind == SEMANTIC_BINDING_KIND_JUMP_TARGET) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_LOOP_INVALID,
+                                   nodes[node].payload.jump.keyword);
+        }
+        if (nodes[node].node_type == AST_NODE_TYPE_CALL) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_ID_MISPLACED,
+                                   nodes[node].payload.call.name);
+        }
+        if (specializer->marks[node] != allowed) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_ID_MISPLACED,
+                                   nodes[node].payload.identifier.name);
+        }
+    }
+
+    specializer->rewrites[sequence] = (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+    specializer->skip_start = block;
+    specializer->skip_end = block_end;
+
+    Str field = nodes[sequence].payload.field_access.name;
+    Ast_Node_Index struct_type = AST_NODE_INDEX_NONE;
+    Specialize_Lookup lookup = specialize_struct_find(
+        specializer, nodes[nodes[sequence].first_child].first_child, &struct_type);
+    if (lookup == SPECIALIZE_LOOKUP_PENDING) {
+        specialize_pend(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN, field);
+        return true;
+    }
+    if (lookup == SPECIALIZE_LOOKUP_NOT_FOUND ||
+        specialize_struct_has_union(specializer, struct_type)) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN, field);
+    }
+    Specialize_Plan plan = {
+        .text = STR_EMPTY,
+        .count = 0,
+        .target = struct_type,
+        .kind = SPECIALIZE_PLAN_LOOP,
+    };
+    specialize_plan_add(specializer, loop, plan);
+    return true;
+}
+
+/**
+ * Returns whether the struct `struct_type` has a union. A field of a case of a union can only be
+ * read where the program tells that the case is the one, which the copies of a loop cannot, so a
+ * struct with a union has no member IDs.
+ */
+static bool specialize_struct_has_union(Specializer const *specializer,
+                                        Ast_Node_Index struct_type) {
+    Ast_Node const *nodes = specializer->nodes;
+    for (Ast_Node_Index field = nodes[struct_type].first_child; field != AST_NODE_INDEX_NONE;
+         field = nodes[field].next_sibling) {
+        for (Ast_Node_Index part = nodes[field].first_child; part != AST_NODE_INDEX_NONE;
+             part = nodes[part].next_sibling) {
+            if (nodes[part].node_type == AST_NODE_TYPE_UNION_MATCH) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Plans the block that takes the place of `match` when its subject is `type_of`: the block of the
+ * case that names the type, or of the default case. The cases are skipped by the scan, because
+ * only the block that is chosen is code. Every case must name a type that there is. Returns false
+ * after it recorded an error.
+ */
+static bool specialize_match_reflect(Specializer *specializer, Ast_Node_Index match) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index subject = ast_match_subject(nodes, match);
+    if (nodes[subject].node_type != AST_NODE_TYPE_TYPE_OF) {
+        return true;
+    }
+
+    Ast_Node_Index first_child = nodes[match].first_child;
+    if (first_child != subject) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MATCH_ATTRIBUTE_INVALID,
+                               nodes[first_child].payload.attribute.name);
+    }
+    Ast_Node_Index last_block = ast_match_case_block(nodes, nodes[match].last_child);
+    assert(last_block != AST_NODE_INDEX_NONE);
+    specializer->rewrites[subject] = (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+    specializer->skip_start = nodes[subject].next_sibling;
+    specializer->skip_end = nodes[last_block].payload.block.end;
+
+    Str keyword = nodes[subject].payload.jump.keyword;
+    Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+    if (specialize_type_of_text(specializer, subject, &text) != SPECIALIZE_LOOKUP_FOUND) {
+        specialize_pend(specializer, SPECIALIZE_STATUS_TYPE_OF_UNKNOWN, keyword);
+        return true;
+    }
+    Specialize_Type_Tokens const text_tokens = specialize_type_tokenize(specialize_text_str(&text));
+    Specialize_Type_Text actual = specialize_canonical(&text_tokens, 0, text_tokens.count);
+
+    Ast_Node_Index matched = AST_NODE_INDEX_NONE;
+    Ast_Node_Index fallback = AST_NODE_INDEX_NONE;
+    for (Ast_Node_Index match_case = nodes[subject].next_sibling;
+         match_case != AST_NODE_INDEX_NONE; match_case = nodes[match_case].next_sibling) {
+        Ast_Node_Index pattern = ast_match_case_pattern(nodes, match_case);
+        if (pattern == AST_NODE_INDEX_NONE) {
+            fallback = match_case;
+            continue;
+        }
+        Specialize_Type_Text written = {.length = 0, .is_overflowed = false};
+        if (not specialize_type_node_text(nodes, pattern, &written)) {
+            return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_PATTERN_UNKNOWN, keyword);
+        }
+        Specialize_Type_Tokens const tokens =
+            specialize_type_tokenize(specialize_text_str(&written));
+        if (not specialize_type_is_known(specializer, &tokens)) {
+            // The text of the pattern is made here, so the error points at the name in the source.
+            Ast_Node_Index leaf = pattern;
+            for (size_t depth = 0; depth < AST_BLOCK_DEPTH_MAX &&
+                                   nodes[leaf].node_type != AST_NODE_TYPE_TYPE_NAME;
+                 depth += 1) {
+                leaf = nodes[leaf].first_child;
+            }
+            return specialize_fail(specializer, SPECIALIZE_STATUS_TYPE_PATTERN_UNKNOWN,
+                                   nodes[leaf].payload.type_name.name);
+        }
+
+        Specialize_Type_Text canonical = specialize_canonical(&tokens, 0, tokens.count);
+        if (matched == AST_NODE_INDEX_NONE &&
+            str_equals(specialize_text_str(&canonical), specialize_text_str(&actual))) {
+            matched = match_case;
+        }
+    }
+    if (matched == AST_NODE_INDEX_NONE) {
+        matched = fallback;
+    }
+    // A case without a block runs the block of the next case.
+    while (matched != AST_NODE_INDEX_NONE &&
+           ast_match_case_block(nodes, matched) == AST_NODE_INDEX_NONE) {
+        matched = nodes[matched].next_sibling;
+    }
+
+    Specialize_Plan plan = {
+        .text = STR_EMPTY,
+        .count = 0,
+        .target = AST_NODE_INDEX_NONE,
+        .kind = SPECIALIZE_PLAN_MATCH,
+    };
+    if (matched != AST_NODE_INDEX_NONE) {
+        plan.target = ast_match_case_block(nodes, matched);
+    }
+    specialize_plan_add(specializer, match, plan);
+    return true;
+}
+
+/**
+ * Returns whether the name of the type of `tokens`, which is the first word that is not the length
+ * of an array, is a type that there is: a primitive type, a struct or an enum.
+ */
+static bool specialize_type_is_known(Specializer const *specializer,
+                                     Specialize_Type_Tokens const *tokens) {
+    static char const *const primitives[] = {
+        "Bool", "Byte", "C_Double", "C_Float", "C_Int", "C_Str", "C_UInt", "F32",
+        "F64",  "I32",  "I64",      "Int",     "Rune",  "Str",   "U32",    "U64",
+    };
+
+    Str name = STR_EMPTY;
+    for (size_t i = 0; tokens->is_valid && i < tokens->count && name.bytes == NULL; i += 1) {
+        if (tokens->tokens[i].kind == 'w' && (i == 0 || tokens->tokens[i - 1].kind != '[')) {
+            name = tokens->tokens[i].text;
+        }
+    }
+    if (name.bytes == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(primitives) / sizeof(primitives[0]); i += 1) {
+        if (str_equals(name, str_make(primitives[i], strlen(primitives[i])))) {
+            return true;
+        }
+    }
+    Ast_Node_Index definition = specialize_definition_find(specializer, name);
+    if (definition == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    Ast_Node_Type value =
+        specializer->nodes[specializer->nodes[definition].first_child].node_type;
+    return value == AST_NODE_TYPE_STRUCT_TYPE || value == AST_NODE_TYPE_ENUM_TYPE;
+}
+
+/**
+ * Returns whether `node` is `type_info_of(S).member_ids`.
+ */
+static bool specialize_is_member_ids(Specializer const *specializer, Ast_Node_Index node) {
+    Ast_Node const *nodes = specializer->nodes;
+    return nodes[node].node_type == AST_NODE_TYPE_FIELD_ACCESS &&
+           nodes[nodes[node].first_child].node_type == AST_NODE_TYPE_TYPE_INFO_OF &&
+           str_equals(nodes[node].payload.field_access.name, STR("member_ids"));
+}
+
+/**
+ * Looks for the struct that the node of a type, `type`, names, and sets `*struct_type` to its
+ * `AST_NODE_TYPE_STRUCT_TYPE`. A copy of a polymorphic struct that is not made yet is pending.
+ */
+static Specialize_Lookup specialize_struct_find(Specializer const *specializer, Ast_Node_Index type,
+                                                Ast_Node_Index *struct_type) {
+    Ast_Node const *nodes = specializer->nodes;
+    if (nodes[type].node_type != AST_NODE_TYPE_TYPE_NAME) {
+        return SPECIALIZE_LOOKUP_NOT_FOUND;
+    }
+    Specialize_Type_Tokens const tokens =
+        specialize_type_tokenize(nodes[type].payload.type_name.name);
+    Specialize_Type_Text name = specialize_canonical(&tokens, 0, tokens.count);
+    Ast_Node_Index definition =
+        specialize_definition_find(specializer, specialize_text_str(&name));
+    if (definition == AST_NODE_INDEX_NONE) {
+        if (tokens.is_valid && tokens.count > 1) {
+            return SPECIALIZE_LOOKUP_PENDING;
+        }
+        return SPECIALIZE_LOOKUP_NOT_FOUND;
+    }
+    Ast_Node_Index value = nodes[definition].first_child;
+    if (nodes[value].node_type != AST_NODE_TYPE_STRUCT_TYPE ||
+        ast_definition_is_polymorphic(nodes, definition)) {
+        return SPECIALIZE_LOOKUP_NOT_FOUND;
+    }
+    *struct_type = value;
+    return SPECIALIZE_LOOKUP_FOUND;
+}
+
+/**
+ * Writes the type of `type_of`, an `AST_NODE_TYPE_TYPE_OF`, to `text`, which is empty for a type
+ * that has no name. Its child is a type already when it was a member ID, and otherwise the
+ * expression whose type it is.
+ */
+static Specialize_Lookup specialize_type_of_text(Specializer const *specializer,
+                                                 Ast_Node_Index type_of,
+                                                 Specialize_Type_Text *text) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index operand = nodes[type_of].first_child;
+    Ast_Node_Type node_type = nodes[operand].node_type;
+    if (node_type == AST_NODE_TYPE_TYPE_NAME || node_type == AST_NODE_TYPE_POINTER_TYPE ||
+        node_type == AST_NODE_TYPE_ARRAY_TYPE) {
+        if (not specialize_type_node_text(nodes, operand, text)) {
+            text->length = 0;
+        }
+        return SPECIALIZE_LOOKUP_FOUND;
+    }
+    if (not specialize_expression_type(specializer, operand, 0, text)) {
+        return SPECIALIZE_LOOKUP_PENDING;
+    }
+    return SPECIALIZE_LOOKUP_FOUND;
+}
+
+/**
+ * Counts something that the round does not know yet, which is the error `status` at `subject` when
+ * no later round learns it.
+ */
+static void specialize_pend(Specializer *specializer, Specialize_Status status, Str subject) {
+    if (specializer->pending_count == 0) {
+        specializer->pending_status = status;
+        specializer->pending_subject = subject;
+    }
+    specializer->pending_count += 1;
+}
+
+/**
+ * Notes that `plan` takes the place of `node` in the next tree. When there is no room for it, the
+ * node stays as it is, and the round after the next one looks at it again, so it is counted as a
+ * change either way.
+ */
+static void specialize_plan_add(Specializer *specializer, Ast_Node_Index node,
+                                Specialize_Plan plan) {
+    specializer->change_count += 1;
+    if (specializer->plan_count == SPECIALIZE_PLAN_MAX) {
+        specializer->rewrites[node] = (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+        return;
+    }
+    specializer->plans[specializer->plan_count] = plan;
+    specializer->plan_count += 1;
+    specializer->rewrites[node] = (Str){.bytes = NULL, .length = specializer->plan_count};
+}
+
+/**
+ * Returns whether `node` of the tree of the round has a plan.
+ */
+static bool specialize_is_planned(Specializer const *specializer, Ast_Node_Index node) {
+    Str rewrite = specializer->rewrites[node];
+    return rewrite.bytes == NULL && rewrite.length != 0 &&
+           rewrite.length != SPECIALIZE_REWRITE_CONSUMED;
+}
+
+/**
+ * Marks the nodes that the plan of `node` takes the place of, other than `node` itself, as left out
+ * of the copy of `generation`. Returns false after it recorded an error.
+ */
+static bool specialize_plan_mark(Specializer *specializer, Ast_Node_Index node,
+                                 Specialize_Plan const *plan, uint32_t generation) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index start = node + 1;
+    Ast_Node_Index end = node + 1;
+    switch (plan->kind) {
+    case SPECIALIZE_PLAN_LENGTH:
+        // The argument is made after what it has, so it is the last node of the call.
+        end = nodes[node].first_child + 1;
+        break;
+    case SPECIALIZE_PLAN_LOOP:
+        end = nodes[nodes[node].last_child].payload.block.end;
+        break;
+    case SPECIALIZE_PLAN_MATCH:
+        end = nodes[ast_match_case_block(nodes, nodes[node].last_child)].payload.block.end;
+        break;
+    case SPECIALIZE_PLAN_NAME:
+        // The access is made after its child, so what it has is before it.
+        start = nodes[node].first_child;
+        end = node;
+        break;
+    case SPECIALIZE_PLAN_TYPE:
+        if (not specialize_subtree_end(specializer, node, &end)) {
+            return false;
+        }
+        break;
+    }
+    for (Ast_Node_Index dropped = start; dropped < end; dropped += 1) {
+        specializer->marks[dropped] = generation;
+        specializer->rewrites[dropped] = STR_EMPTY;
+    }
+    return true;
+}
+
+/**
+ * Sets `*end` to the index after the last node under `node`, an `AST_NODE_TYPE_TYPE_OF`. Returns
+ * false after it recorded an error, which is an expression with more nodes waiting than there is
+ * room for.
+ */
+static bool specialize_subtree_end(Specializer *specializer, Ast_Node_Index node,
+                                   Ast_Node_Index *end) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index stack[SPECIALIZE_SUBTREE_STACK_MAX];
+    size_t count = 1;
+    stack[0] = node;
+    Ast_Node_Index last = node;
+    // Every node is visited once.
+    for (size_t step = 0; step < specializer->node_count && count > 0; step += 1) {
+        count -= 1;
+        Ast_Node_Index current = stack[count];
+        if (current > last) {
+            last = current;
+        }
+        for (Ast_Node_Index child = nodes[current].first_child; child != AST_NODE_INDEX_NONE;
+             child = nodes[child].next_sibling) {
+            if (count == SPECIALIZE_SUBTREE_STACK_MAX) {
+                specializer->number = SPECIALIZE_SUBTREE_STACK_MAX;
+                return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT,
+                                       nodes[node].payload.jump.keyword);
+            }
+            stack[count] = child;
+            count += 1;
+        }
+    }
+    *end = last + 1;
+    return true;
+}
+
+/**
+ * Makes what the plan of `node` says at the end of the next tree, and sets `*copy` to its first
+ * node. A loop over member IDs becomes as many statements in a row as the struct has fields, which
+ * are linked here. Returns false after it recorded an error.
+ */
+static bool specialize_plan_emit(Specializer *specializer, Ast_Node_Index node,
+                                 Specialize_Plan const *plan, Ast_Node_Index *copy) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node const *place = &nodes[node];
+
+    if (plan->kind == SPECIALIZE_PLAN_TYPE) {
+        return specialize_type_nodes_emit(specializer, plan->text, place, copy);
+    }
+    if (plan->kind == SPECIALIZE_PLAN_LENGTH || plan->kind == SPECIALIZE_PLAN_NAME) {
+        if (specializer->target_count == specializer->target_max) {
+            specializer->number = (int64_t)specializer->target_max;
+            return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, plan->text);
+        }
+        Ast_Node_Index made = (Ast_Node_Index)specializer->target_count;
+        specializer->target[made] = *place;
+        specializer->target[made].first_child = AST_NODE_INDEX_NONE;
+        specializer->target[made].last_child = AST_NODE_INDEX_NONE;
+        specializer->target[made].next_sibling = AST_NODE_INDEX_NONE;
+        if (plan->kind == SPECIALIZE_PLAN_LENGTH) {
+            specializer->target[made].node_type = AST_NODE_TYPE_INTEGER_LITERAL;
+            specializer->target[made].payload.integer_literal.value = (int64_t)plan->count;
+        } else {
+            specializer->target[made].node_type = AST_NODE_TYPE_STRING_LITERAL;
+            specializer->target[made].payload.string_literal.text = plan->text;
+        }
+        specializer->target_origins[made] = AST_NODE_INDEX_NONE;
+        specializer->target_count += 1;
+        *copy = made;
+        return true;
+    }
+
+    if (plan->kind == SPECIALIZE_PLAN_MATCH) {
+        return specialize_wrapper_emit(specializer, place, plan->target, NULL, copy);
+    }
+
+    assert(plan->kind == SPECIALIZE_PLAN_LOOP);
+    Ast_Node_Index block = nodes[node].last_child;
+    Ast_Node_Index previous = AST_NODE_INDEX_NONE;
+    *copy = AST_NODE_INDEX_NONE;
+    for (Ast_Node_Index field = nodes[plan->target].first_child; field != AST_NODE_INDEX_NONE;
+         field = nodes[field].next_sibling) {
+        Specialize_Type_Text type = {.length = 0, .is_overflowed = false};
+        Str stored = STR_EMPTY;
+        // A field that is a struct of its own, or a pointer to a procedure, has no type to name.
+        if (specialize_type_node_text(nodes, nodes[field].first_child, &type)) {
+            stored = specialize_store(specializer, specialize_text_str(&type),
+                                      nodes[field].payload.field.name);
+            if (stored.bytes == NULL) {
+                return false;
+            }
+        }
+        Specialize_Member member = {
+            .name = nodes[field].payload.field.name,
+            .type = stored,
+            .loop = node,
+        };
+        Ast_Node_Index statement = AST_NODE_INDEX_NONE;
+        if (not specialize_wrapper_emit(specializer, place, block, &member, &statement)) {
+            return false;
+        }
+        if (previous == AST_NODE_INDEX_NONE) {
+            *copy = statement;
+        } else {
+            specializer->target[previous].next_sibling = statement;
+        }
+        previous = statement;
+    }
+    // A struct without fields leaves a statement that does nothing.
+    if (*copy == AST_NODE_INDEX_NONE) {
+        return specialize_wrapper_emit(specializer, place, AST_NODE_INDEX_NONE, NULL, copy);
+    }
+    return true;
+}
+
+/**
+ * Makes `if true ->` at the end of the next tree, with a copy of the statements of `source`, a
+ * block of the tree of the round, as its block, or with an empty block for `AST_NODE_INDEX_NONE`,
+ * and sets `*statement` to it. An if statement is no target of `break` or `continue`, so the jumps
+ * in the statements go where they went, and its block is a scope of its own, so the variables of
+ * two copies are two. The if statement has the place of `place`. Returns false after it recorded
+ * an error.
+ */
+static bool specialize_wrapper_emit(Specializer *specializer, Ast_Node const *place,
+                                    Ast_Node_Index source, Specialize_Member const *member,
+                                    Ast_Node_Index *statement) {
+    Ast_Node const *nodes = specializer->nodes;
+    // The if statement, its condition and its block.
+    if (specializer->target_count + 3 > specializer->target_max) {
+        specializer->number = (int64_t)specializer->target_max;
+        return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, STR_EMPTY);
+    }
+    Ast_Node_Index wrapper = (Ast_Node_Index)specializer->target_count;
+    Ast_Node_Index condition = wrapper + 1;
+    Ast_Node_Index block = wrapper + 2;
+    for (Ast_Node_Index made = wrapper; made <= block; made += 1) {
+        specializer->target[made] = (Ast_Node){
+            .node_type = AST_NODE_TYPE_IF_STATEMENT,
+            .first_child = AST_NODE_INDEX_NONE,
+            .last_child = AST_NODE_INDEX_NONE,
+            .next_sibling = AST_NODE_INDEX_NONE,
+            .source_offset = place->source_offset,
+            .result_count = 0,
+            .result_index = 0,
+            .file = place->file,
+        };
+        specializer->target_origins[made] = AST_NODE_INDEX_NONE;
+    }
+    specializer->target_count += 3;
+    specializer->target[wrapper].payload.if_statement.has_else = false;
+    specializer->target[wrapper].first_child = condition;
+    specializer->target[wrapper].last_child = block;
+    specializer->target[condition].node_type = AST_NODE_TYPE_BOOL_LITERAL;
+    specializer->target[condition].payload.bool_literal.value = true;
+    specializer->target[condition].next_sibling = block;
+    specializer->target[block].node_type = AST_NODE_TYPE_BLOCK;
+
+    if (source != AST_NODE_INDEX_NONE && nodes[source].first_child != AST_NODE_INDEX_NONE) {
+        Ast_Node_Index first = AST_NODE_INDEX_NONE;
+        if (not specialize_copy_range(specializer, source + 1, nodes[source].payload.block.end,
+                                      NULL, member, true, &first)) {
+            return false;
+        }
+        specializer->target[block].first_child = specializer->positions[nodes[source].first_child];
+        specializer->target[block].last_child = specialize_chain_end(
+            specializer, specializer->positions[nodes[source].last_child]);
+    }
+    specializer->target[block].payload.block.end = (Ast_Node_Index)specializer->target_count;
+    *statement = wrapper;
+    return true;
+}
+
+/**
+ * Returns the last of the nodes of the next tree that are linked after `node`.
+ */
+static Ast_Node_Index specialize_chain_end(Specializer const *specializer, Ast_Node_Index node) {
+    // Every node of the chain is a node of the tree, so there are fewer than it has.
+    for (size_t step = 0; step < specializer->target_count &&
+                          specializer->target[node].next_sibling != AST_NODE_INDEX_NONE;
+         step += 1) {
+        node = specializer->target[node].next_sibling;
+    }
+    return node;
+}
+
+/**
  * Links `copy`, a definition of the next tree, after the ones that are linked, whose first and last
  * are `definitions`.
  */
@@ -1164,7 +2059,7 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
         if (target_root == AST_NODE_INDEX_NONE &&
             (definition == AST_NODE_INDEX_NONE || definition >= specializer->imported_end)) {
             if (not specialize_copy_range(specializer, specializer->root, specializer->root + 1,
-                                          NULL, &target_root)) {
+                                          NULL, NULL, false, &target_root)) {
                 return false;
             }
             specializer->target[target_root].first_child = AST_NODE_INDEX_NONE;
@@ -1179,7 +2074,8 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
         // The copies are linked as the children of the module, in the order that they are made.
         Ast_Node_Index copy = AST_NODE_INDEX_NONE;
         if (not (is_final && is_polymorphic)) {
-            if (not specialize_copy_range(specializer, definition, end, NULL, &copy)) {
+            if (not specialize_copy_range(specializer, definition, end, NULL, NULL, false,
+                                          &copy)) {
                 return false;
             }
             specialize_definition_link(specializer, definitions, copy);
@@ -1217,8 +2113,8 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
                 }
                 assert(argument == substitution.count);
                 substitution.name = request->name;
-                if (not specialize_copy_range(specializer, definition, end, &substitution,
-                                              &copy)) {
+                if (not specialize_copy_range(specializer, definition, end, &substitution, NULL,
+                                              false, &copy)) {
                     return false;
                 }
                 specialize_definition_link(specializer, definitions, copy);
@@ -1250,15 +2146,53 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
  * name that is one is replaced by the nodes of the type, and a text that has one has the type in
  * its place, see `specialize_substitute`. Its nodes have no origin, since none of the tree that was
  * given is them. Returns false after it recorded an error.
+ *
+ * Without `substitution` the nodes that have a plan of the round are replaced by what the plan
+ * says, see `specialize_plan_emit`. With `is_span` the nodes are the statements of a block and not a
+ * definition, so the first keeps its link to the next one. With `member`, the block is the one of a
+ * loop over member IDs, and what uses the iterator is the field that the member is. The copy of such
+ * a block has no plans, because the scan skipped it, so this function calls itself through
+ * `specialize_plan_emit` once at most.
  */
 static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start,
                                   Ast_Node_Index end, Specialize_Substitution const *substitution,
+                                  Specialize_Member const *member, bool is_span,
                                   Ast_Node_Index *copy) {
     Ast_Node const *nodes = specializer->nodes;
     assert(start < end);
     assert(end <= specializer->node_count);
 
     uint32_t generation = specializer->round_generation;
+    // The statements of a block that takes the place of something are copied while their nodes are
+    // marked as left out of the copy around them, so they are marked on their own.
+    if (is_span) {
+        specializer->generation += 1;
+        generation = specializer->generation;
+    }
+    if (member != NULL) {
+        // The member ID of `x.{id}` is left out, because the node becomes the access of a field.
+        for (Ast_Node_Index node = start; node < end; node += 1) {
+            if (nodes[node].node_type != AST_NODE_TYPE_MEMBER_ACCESS) {
+                continue;
+            }
+            Ast_Node_Index id = nodes[node].last_child;
+            if (specializer->bindings[id].target == member->loop) {
+                specializer->marks[id] = generation;
+            }
+        }
+    }
+    if (substitution == NULL) {
+        for (Ast_Node_Index node = start; node < end; node += 1) {
+            if (not specialize_is_planned(specializer, node)) {
+                continue;
+            }
+            Specialize_Plan const *plan =
+                &specializer->plans[specializer->rewrites[node].length - 1];
+            if (not specialize_plan_mark(specializer, node, plan, generation)) {
+                return false;
+            }
+        }
+    }
     if (substitution != NULL) {
         specializer->generation += 1;
         generation = specializer->generation;
@@ -1299,6 +2233,40 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             continue;
         }
         Ast_Node const *source = &nodes[node];
+
+        // What a plan of the round says takes the place of the node and of what is under it.
+        if (substitution == NULL && specialize_is_planned(specializer, node)) {
+            Specialize_Plan const *plan =
+                &specializer->plans[specializer->rewrites[node].length - 1];
+            specializer->rewrites[node] = STR_EMPTY;
+            Ast_Node_Index replacement = AST_NODE_INDEX_NONE;
+            if (not specialize_plan_emit(specializer, node, plan, &replacement)) {
+                return false;
+            }
+            // A loop and a match are copied with blocks of their own, which marked the nodes that
+            // they left out, so the nodes that are replaced are marked again.
+            if (not specialize_plan_mark(specializer, node, plan, generation)) {
+                return false;
+            }
+            specializer->positions[node] = replacement;
+            specializer->ends[node] = (Ast_Node_Index)specializer->target_count;
+            specializer->marks[node] = generation | SPECIALIZE_MARK_REPLACED;
+            continue;
+        }
+        // The only identifier of a member ID that is left is the operand of `type_of`, which is
+        // the type of the field.
+        if (member != NULL && source->node_type == AST_NODE_TYPE_IDENTIFIER &&
+            specializer->bindings[node].kind == SEMANTIC_BINDING_KIND_VARIABLE &&
+            specializer->bindings[node].target == member->loop) {
+            Ast_Node_Index root = AST_NODE_INDEX_NONE;
+            if (not specialize_type_nodes_emit(specializer, member->type, source, &root)) {
+                return false;
+            }
+            specializer->positions[node] = root;
+            specializer->ends[node] = (Ast_Node_Index)specializer->target_count;
+            specializer->marks[node] = generation | SPECIALIZE_MARK_REPLACED;
+            continue;
+        }
 
         // A type name that is a type parameter, `T` or `$T`, is replaced by the nodes of its type.
         if (substitution != NULL && source->node_type == AST_NODE_TYPE_TYPE_NAME) {
@@ -1343,10 +2311,21 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
 
         // The texts of the round, or of the substitution.
         Str rewrite = specializer->rewrites[node];
-        if (substitution == NULL && rewrite.bytes != NULL) {
+        if (substitution == NULL) {
             specializer->rewrites[node] = STR_EMPTY;
         } else {
             rewrite = STR_EMPTY;
+        }
+        if (member != NULL && source->node_type == AST_NODE_TYPE_MEMBER_ACCESS &&
+            specializer->bindings[source->last_child].target == member->loop) {
+            // An error about the field points at the member ID.
+            Str name = specialize_store(specializer, member->name,
+                                        nodes[source->last_child].payload.identifier.name);
+            if (name.bytes == NULL) {
+                return false;
+            }
+            copied->node_type = AST_NODE_TYPE_FIELD_ACCESS;
+            copied->payload.field_access.name = name;
         }
         bool is_failed = false;
         switch (source->node_type) {
@@ -1418,7 +2397,11 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             next = nodes[next].next_sibling;
         }
         Ast_Node_Index target = specializer->positions[node];
-        if (next == AST_NODE_INDEX_NONE || node == start) {
+        // The nodes that replace one can be several in a row, and the link is after the last.
+        if (mark == (generation | SPECIALIZE_MARK_REPLACED)) {
+            target = specialize_chain_end(specializer, target);
+        }
+        if (next == AST_NODE_INDEX_NONE || (node == start && not is_span)) {
             specializer->target[target].next_sibling = AST_NODE_INDEX_NONE;
         } else {
             specializer->target[target].next_sibling = specializer->positions[next];
@@ -1437,6 +2420,9 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
                 first = specializer->positions[child];
             }
             last = specializer->positions[child];
+            if (specializer->marks[child] == (generation | SPECIALIZE_MARK_REPLACED)) {
+                last = specialize_chain_end(specializer, last);
+            }
         }
         specializer->target[target].first_child = first;
         specializer->target[target].last_child = last;
@@ -1462,15 +2448,20 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
  */
 static bool specialize_type_nodes_emit(Specializer *specializer, Str text, Ast_Node const *place,
                                        Ast_Node_Index *root) {
-    Specialize_Type_Tokens const tokens = specialize_type_tokenize(text);
-    assert(tokens.is_valid);
-    assert(tokens.count > 0);
+    // A type that has no name is one type name with an empty one.
+    Specialize_Type_Tokens tokens = {.count = 0, .is_valid = true};
+    if (text.length > 0) {
+        tokens = specialize_type_tokenize(text);
+        assert(tokens.is_valid);
+        assert(tokens.count > 0);
+    }
 
     *root = AST_NODE_INDEX_NONE;
     Ast_Node_Index parent = AST_NODE_INDEX_NONE;
     size_t index = 0;
     // Every node consumes at least a token, so there are fewer nodes than tokens.
-    for (size_t step = 0; step <= tokens.count && index < tokens.count; step += 1) {
+    for (size_t step = 0; step <= tokens.count && (index < tokens.count || tokens.count == 0);
+         step += 1) {
         if (specializer->target_count == specializer->target_max) {
             specializer->number = (int64_t)specializer->target_max;
             return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, text);
@@ -1489,6 +2480,11 @@ static bool specialize_type_nodes_emit(Specializer *specializer, Str text, Ast_N
         };
         specializer->target_origins[node] = AST_NODE_INDEX_NONE;
         specializer->target_count += 1;
+        if (tokens.count == 0) {
+            made->payload.type_name.name = STR("");
+            *root = node;
+            break;
+        }
 
         bool is_last = false;
         char kind = tokens.tokens[index].kind;

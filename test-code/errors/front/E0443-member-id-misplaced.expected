@@ -1,0 +1,10 @@
+error[E0443]: the member ID 'id' can only be used in 'x.{id}' and 'type_of(id)'
+  --> test-code/errors/front/E0443-member-id-misplaced.mu:10:18
+   |
+ 8 |     total := 0
+ 9 |     for id in type_info_of(Point).member_ids ->
+10 |         total += id
+   |                  ^^ not a value
+11 |     return total
+   |
+   = note: a member ID stands for a field while the program is compiled

@@ -1,0 +1,11 @@
+error[E0446]: a loop over member IDs cannot have a label, be deferred or be left, at 'break'
+  --> test-code/errors/front/E0446-member-loop-invalid.mu:9:9
+   |
+ 7 | main :: proc() Int ->
+ 8 |     for id in type_info_of(Point).member_ids ->
+ 9 |         break
+   |         ^^^^^
+10 |     return 0
+   |
+   = note: the loop is a copy of its block for each field, which is made when the program is
+           compiled

@@ -1,0 +1,11 @@
+error[E0447]: the information about this type has no 'members'
+ --> test-code/errors/front/E0447-type-info-field-unknown.mu:8:36
+  |
+6 |
+7 | main :: proc() Int ->
+8 |     members := type_info_of(Point).members
+  |                                    ^^^^^^^
+9 |     return 0
+  |
+  = note: a struct has 'name' and 'member_ids', and an enum has 'name' and 'members'; a struct with
+          a union has no 'member_ids'

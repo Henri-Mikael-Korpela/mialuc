@@ -1401,6 +1401,10 @@ static bool semantic_call_type_arguments_check(Semantic_Analyzer *analyzer, Ast_
             node->payload.type_name.name = type_name;
             is_type = true;
         }
+        // The type of an expression is a type too, which the specialization works out.
+        if (is_type_wanted && node->node_type == AST_NODE_TYPE_TYPE_OF) {
+            is_type = true;
+        }
         if (is_type_wanted && not is_type) {
             return semantic_fail(analyzer, SEMANTIC_STATUS_TYPE_ARGUMENT_INVALID, name);
         }

@@ -1,0 +1,10 @@
+error[E0448]: the type that 'type_of' is asked for is not known, or has no name
+  --> test-code/errors/front/E0448-type-of-unknown.mu:13:23
+   |
+11 | main :: proc() Int ->
+12 |     for id in type_info_of(Outer).member_ids ->
+13 |         value := zero(type_of(id))
+   |                       ^^^^^^^
+14 |     return 0
+   |
+   = help: give it a variable, a field or a member ID whose type is written

@@ -158,6 +158,7 @@ typedef enum {
      */
     TOKEN_KIND_KEYWORD_TYPE_ID,
     TOKEN_KIND_KEYWORD_TYPE_INFO_OF,
+    TOKEN_KIND_KEYWORD_TYPE_OF,
     TOKEN_KIND_KEYWORD_UNION,
     /**
      * `:` and a name with nothing in between, such as `:outer`.

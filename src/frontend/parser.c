@@ -192,6 +192,7 @@ static bool           parse_struct_type_union_tag(Parser *parser, Ast_Node_Index
 static Ast_Node_Index parse_subscripts          (Parser *parser, Ast_Node_Index operand);
 static Ast_Node_Index parse_term                (Parser *parser);
 static Ast_Node_Index parse_type_info_of        (Parser *parser);
+static Ast_Node_Index parse_type_of             (Parser *parser);
 static void           parse_token_advance       (Parser *parser);
 static Token const *  parse_token_current       (Parser const *parser);
 static bool           parse_token_expect        (Parser *parser, Token_Kind token_kind,
@@ -1757,7 +1758,15 @@ static bool parse_match_case(Parser *parser, Ast_Node_Index match) {
     parse_token_advance(parser);
 
     if (parse_token_current(parser)->kind != TOKEN_KIND_ARROW) {
-        Ast_Node_Index pattern = parse_range_or_expression(parser);
+        // The cases of a match of a type, `match type_of(x) ->`, are types, which start as no
+        // expression does, such as `^Int` and `[]Byte`.
+        Ast_Node_Index subject = ast_match_subject(parser->nodes, match);
+        Ast_Node_Index pattern = AST_NODE_INDEX_NONE;
+        if (parser->nodes[subject].node_type == AST_NODE_TYPE_TYPE_OF) {
+            pattern = parse_type(parser, STR("a type"));
+        } else {
+            pattern = parse_range_or_expression(parser);
+        }
         if (pattern == AST_NODE_INDEX_NONE) {
             return false;
         }
@@ -2912,6 +2921,9 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
     if (next == TOKEN_KIND_KEYWORD_TYPE_INFO_OF) {
         return parse_type_info_of(parser);
     }
+    if (next == TOKEN_KIND_KEYWORD_TYPE_OF) {
+        return parse_type_of(parser);
+    }
     if (next == TOKEN_KIND_PARENTHESIS_LEFT) {
         return parse_group(parser);
     }
@@ -2926,8 +2938,8 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
 
     return parse_fail(parser, STR("an integer literal, a float literal, a rune literal, a string "
                                   "literal, 'true', 'false', 'nil', a name, a call, an array "
-                                  "literal, a struct literal, 'cast', 'type_info_of', '(' or a "
-                                  "member of an enum such as '.RED'"));
+                                  "literal, a struct literal, 'cast', 'type_info_of', "
+                                  "'type_of', '(' or a member of an enum such as '.RED'"));
 }
 
 /**
@@ -2991,12 +3003,51 @@ static Ast_Node_Index parse_type_info_of(Parser *parser) {
 }
 
 /**
+ * Parses `type_of(expression)`, the type of an expression. The node has the expression as its
+ * child, and nothing follows it, because a type has no fields or elements.
+ */
+static Ast_Node_Index parse_type_of(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_TYPE_OF);
+
+    Ast_Node_Index type_of = parse_node_make(parser, AST_NODE_TYPE_TYPE_OF);
+    if (type_of == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    // The word is kept so that an error about the operator can point at it.
+    parser->nodes[type_of].payload.jump.keyword =
+        parse_token_current(parser)->payload.identifier.text;
+    parse_token_advance(parser);
+
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
+        return AST_NODE_INDEX_NONE;
+    }
+    // The operand of `type_of` is in parentheses, so it counts towards how deep they are, which
+    // bounds how often the parser calls itself.
+    if (parser->parenthesis_depth >= PARSE_PARENTHESIS_DEPTH_MAX) {
+        return parse_fail(parser, STR("fewer nested parentheses"));
+    }
+    parser->parenthesis_depth += 1;
+    Ast_Node_Index operand = parse_expression(parser);
+    parser->parenthesis_depth -= 1;
+    if (operand == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parse_node_append_child(parser, type_of, operand);
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"))) {
+        return AST_NODE_INDEX_NONE;
+    }
+
+    return type_of;
+}
+
+/**
  * Parses the subscripts that follow `operand`, which is the node of a name or of a literal:
  * `[index]` is the element at an index, `[first:end]` is the array slice of the elements from the
  * first index up to, and not including, the end, where the first index can be left out, which is
- * the start, and so can the end, which is the length, `.name` is a field of a struct, and `^` is what a
- * pointer points to. They can follow each other, and each one takes everything before it as its
- * first child. Like the
+ * the start, and so can the end, which is the length, `.name` is a field of a struct, `.{id}` is
+ * the field of a member ID, and `^` is what a pointer points to. They can follow each other, and
+ * each one takes everything before it as its first child. Like the
  * operator of an arithmetic operation, the node of a subscript is made after the nodes of its
  * operands. Returns the node of the last subscript, or `operand` when there is none.
  */
@@ -3022,6 +3073,22 @@ static Ast_Node_Index parse_subscripts(Parser *parser, Ast_Node_Index operand) {
         }
         if (next == TOKEN_KIND_DOT) {
             parse_token_advance(parser);
+            if (parse_token_current(parser)->kind == TOKEN_KIND_BRACE_LEFT) {
+                parse_token_advance(parser);
+                Ast_Node_Index member_id = parse_identifier(parser);
+                if (member_id == AST_NODE_INDEX_NONE ||
+                    not parse_token_expect(parser, TOKEN_KIND_BRACE_RIGHT, STR("'}'"))) {
+                    return AST_NODE_INDEX_NONE;
+                }
+                Ast_Node_Index member = parse_node_make(parser, AST_NODE_TYPE_MEMBER_ACCESS);
+                if (member == AST_NODE_INDEX_NONE) {
+                    return AST_NODE_INDEX_NONE;
+                }
+                parse_node_append_child(parser, member, base);
+                parse_node_append_child(parser, member, member_id);
+                base = member;
+                continue;
+            }
             Token const *field_name = parse_token_current(parser);
             if (field_name->kind != TOKEN_KIND_IDENTIFIER) {
                 return parse_fail(parser, STR("a field name"));

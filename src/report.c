@@ -560,6 +560,46 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "and the type of that argument must be known",
         .help = "give every parameter, the type parameters too, as in 'zero(Int)'",
     },
+    [ERROR_CODE_MEMBER_ID_MISPLACED] = {
+        .title = "the member ID '{subject}' can only be used in 'x.{{id}' and 'type_of(id)'",
+        .label = "not a value",
+        .note = "a member ID stands for a field while the program is compiled",
+    },
+    [ERROR_CODE_MEMBER_ID_EXPECTED] = {
+        .title = "'{subject}' is not a member ID",
+        .label = "not a member ID",
+        .help = "only the iterator of 'for id in type_info_of(Type).member_ids ->' is one",
+    },
+    [ERROR_CODE_MEMBER_IDS_MISPLACED] = {
+        .title = "'{subject}' can only be gone through by a for statement or counted by "
+                 "'length_of'",
+        .label = "not a value",
+    },
+    [ERROR_CODE_MEMBER_LOOP_INVALID] = {
+        .title = "a loop over member IDs cannot have a label, be deferred or be left, at "
+                 "'{subject}'",
+        .note = "the loop is a copy of its block for each field, which is made when the program "
+                "is compiled",
+    },
+    [ERROR_CODE_TYPE_INFO_FIELD_UNKNOWN] = {
+        .title = "the information about this type has no '{subject}'",
+        .note = "a struct has 'name' and 'member_ids', and an enum has 'name' and 'members'; a "
+                "struct with a union has no 'member_ids'",
+    },
+    [ERROR_CODE_TYPE_OF_UNKNOWN] = {
+        .title = "the type that '{subject}' is asked for is not known, or has no name",
+        .help = "give it a variable, a field or a member ID whose type is written",
+    },
+    [ERROR_CODE_TYPE_OF_MISPLACED] = {
+        .title = "'{subject}' gives a type, which cannot be used here",
+        .note = "the type of 'type_of' is the subject of a match statement or the argument of a "
+                "'type_id' parameter",
+    },
+    [ERROR_CODE_TYPE_PATTERN_UNKNOWN] = {
+        .title = "'{subject}' is not a type, so a match of a type cannot have it as a case",
+        .label = "not a type",
+        .help = "write a type, such as 'Int' or '[]Str', or 'case ->' for every other type",
+    },
     [ERROR_CODE_TYPE_PARAMETER_CONFLICT] = {
         .title = "the type parameter '{detail}' of '{subject}' is deduced as '{other}' and as "
                  "'{target}'",
@@ -1004,7 +1044,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_X64_TYPE_INFO_UNSUPPORTED] = {
         .title = "'type_info_of' at '{subject}' is about a type that the x64 target gives no "
                  "information about",
-        .note = "the x64 target gives information about an enum only",
+        .note = "there is information about an enum and, for 'name' and 'member_ids', a "
+                "struct",
     },
     [ERROR_CODE_X64_UNSUPPORTED] = {
         .title = "'{subject}' has something that the x64 target does not build yet",
@@ -1070,7 +1111,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .help = "write a field after it right away, as in type_info_of({subject}).members",
     },
     [ERROR_CODE_WASM_TYPE_INFO_UNSUPPORTED] = {
-        .title = "the wasm target has information about enums only, and '{subject}' is not one",
+        .title = "there is no information about '{subject}', which is neither an enum nor a "
+                 "struct",
     },
 
     // The text of a program.
@@ -1686,6 +1728,21 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
     case SPECIALIZE_STATUS_LIMIT:
         code = ERROR_CODE_SPECIALIZATION_LIMIT;
         break;
+    case SPECIALIZE_STATUS_MATCH_ATTRIBUTE_INVALID:
+        code = ERROR_CODE_MATCH_PARTIAL_INVALID;
+        break;
+    case SPECIALIZE_STATUS_MEMBER_ID_EXPECTED:
+        code = ERROR_CODE_MEMBER_ID_EXPECTED;
+        break;
+    case SPECIALIZE_STATUS_MEMBER_ID_MISPLACED:
+        code = ERROR_CODE_MEMBER_ID_MISPLACED;
+        break;
+    case SPECIALIZE_STATUS_MEMBER_IDS_MISPLACED:
+        code = ERROR_CODE_MEMBER_IDS_MISPLACED;
+        break;
+    case SPECIALIZE_STATUS_MEMBER_LOOP_INVALID:
+        code = ERROR_CODE_MEMBER_LOOP_INVALID;
+        break;
     case SPECIALIZE_STATUS_PROCEDURE_NOT_CALLED:
         code = ERROR_CODE_PROCEDURE_NOT_CALLED;
         break;
@@ -1694,6 +1751,18 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_STRUCT_TYPE_ARGUMENT_COUNT_MISMATCH:
         code = ERROR_CODE_STRUCT_TYPE_ARGUMENT_COUNT_MISMATCH;
+        break;
+    case SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN:
+        code = ERROR_CODE_TYPE_INFO_FIELD_UNKNOWN;
+        break;
+    case SPECIALIZE_STATUS_TYPE_OF_MISPLACED:
+        code = ERROR_CODE_TYPE_OF_MISPLACED;
+        break;
+    case SPECIALIZE_STATUS_TYPE_OF_UNKNOWN:
+        code = ERROR_CODE_TYPE_OF_UNKNOWN;
+        break;
+    case SPECIALIZE_STATUS_TYPE_PATTERN_UNKNOWN:
+        code = ERROR_CODE_TYPE_PATTERN_UNKNOWN;
         break;
     case SPECIALIZE_STATUS_TYPE_PARAMETER_CONFLICT:
         code = ERROR_CODE_TYPE_PARAMETER_CONFLICT;

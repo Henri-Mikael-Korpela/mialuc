@@ -645,11 +645,13 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_DEREFERENCE:
     case AST_NODE_TYPE_ENUM_LITERAL:
     case AST_NODE_TYPE_FIELD_ACCESS:
+    case AST_NODE_TYPE_MEMBER_ACCESS:
     case AST_NODE_TYPE_NIL_LITERAL:
     case AST_NODE_TYPE_SLICE:
     case AST_NODE_TYPE_STRUCT_LITERAL:
     case AST_NODE_TYPE_SUBSCRIPT:
     case AST_NODE_TYPE_TYPE_INFO_OF:
+    case AST_NODE_TYPE_TYPE_OF:
         // These need the program to run, such as a call, or have no value of the kinds that a
         // constant has, such as `nil`, an array or the member of an enum.
         return constant_step_done(constant_fail(CONSTANT_STATUS_NOT_CONSTANT,

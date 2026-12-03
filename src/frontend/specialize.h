@@ -20,6 +20,17 @@
  * name of the program can be, so the copies are definitions of the program like any other, which
  * the analysis and the targets know nothing more about.
  *
+ * Specialization also does the reflection that depends on what the types are, so that the targets
+ * never meet it either:
+ *
+ * - `for id in type_info_of(S).member_ids ->` becomes one `if true ->` for each field of the
+ *   struct `S`, in the order of the fields, whose block is a copy of the block of the loop in which
+ *   `x.{id}` is the field access `x.name` and `type_of(id)` is the type of the field.
+ * - `match type_of(x) ->` becomes `if true ->` with the block of the case of the type of `x`.
+ * - `type_of(x)` that a call gives a type parameter becomes the type of `x`.
+ * - `type_info_of(S).name` becomes a string literal, and `length_of(type_info_of(S).member_ids)`
+ *   an integer literal.
+ *
  * The types that a call gives are deduced from its arguments: the type of each argument, which is
  * worked out as text, is matched with the type of its parameter, in which a type parameter stands
  * for any one type. `sum(values)` with `values: []Int` and `sum :: proc(values: []$T) T` gives `T`
@@ -50,6 +61,33 @@ typedef enum {
      * The subject is the name of the definition whose copy did not fit, and `number` the limit.
      */
     SPECIALIZE_STATUS_LIMIT,
+    /**
+     * A match of a type, `match type_of(x) ->`, has an attribute.
+     * The subject is the attribute.
+     */
+    SPECIALIZE_STATUS_MATCH_ATTRIBUTE_INVALID,
+    /**
+     * The name between the braces of `x.{id}` is not a member ID.
+     * The subject is the name.
+     */
+    SPECIALIZE_STATUS_MEMBER_ID_EXPECTED,
+    /**
+     * A member ID is used for something else than `x.{id}` and `type_of(id)`.
+     * The subject is the use.
+     */
+    SPECIALIZE_STATUS_MEMBER_ID_MISPLACED,
+    /**
+     * `type_info_of(S).member_ids` is neither what a for statement goes through nor the argument of
+     * `length_of`.
+     * The subject is `member_ids`.
+     */
+    SPECIALIZE_STATUS_MEMBER_IDS_MISPLACED,
+    /**
+     * A loop over member IDs has a label, is deferred, or is left or continued with `break` or
+     * `continue`, which the copies that take its place cannot do.
+     * The subject is the name of the iterator, or the word of the jump.
+     */
+    SPECIALIZE_STATUS_MEMBER_LOOP_INVALID,
     SPECIALIZE_STATUS_OK,
     /**
      * The analysis of the program with its copies found an error, which `semantic` has.
@@ -71,6 +109,24 @@ typedef enum {
      * The subject is the type, and `number` the number of type parameters.
      */
     SPECIALIZE_STATUS_STRUCT_TYPE_ARGUMENT_COUNT_MISMATCH,
+    /**
+     * The information about a type does not have a field, such as the `member_ids` of an enum or
+     * of a struct with a union.
+     * The subject is the field.
+     */
+    SPECIALIZE_STATUS_TYPE_INFO_FIELD_UNKNOWN,
+    /**
+     * `type_of` that is neither the subject of a match statement nor a type that a call gives a
+     * type parameter.
+     * The subject is the word `type_of`.
+     */
+    SPECIALIZE_STATUS_TYPE_OF_MISPLACED,
+    /**
+     * The type of the operand of `type_of` is not known, or it has no name and is given to a type
+     * parameter.
+     * The subject is the word `type_of`.
+     */
+    SPECIALIZE_STATUS_TYPE_OF_UNKNOWN,
     /**
      * The type that a type parameter is given is deduced as one type from one argument and as
      * another from another.
@@ -95,6 +151,11 @@ typedef enum {
      * The subject is the name of the call, and `detail` the type parameter.
      */
     SPECIALIZE_STATUS_TYPE_PARAMETER_UNDEDUCED,
+    /**
+     * A case of a match of a type names no type.
+     * The subject is the name.
+     */
+    SPECIALIZE_STATUS_TYPE_PATTERN_UNKNOWN,
 } Specialize_Status;
 
 /**

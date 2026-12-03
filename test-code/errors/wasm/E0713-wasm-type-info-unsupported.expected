@@ -1,9 +1,9 @@
-error[E0713]: the wasm target has information about enums only, and 'Point' is not one
- --> test-code/errors/wasm/E0713-wasm-type-info-unsupported.mu:7:32
+error[E0713]: there is no information about 'Int', which is neither an enum nor a struct
+ --> test-code/errors/wasm/E0713-wasm-type-info-unsupported.mu:3:32
   |
-5 |     y: Int
-6 |
-7 | info #(static) := type_info_of(Point).members
-  |                                ^^^^^
-8 |
-9 | main :: proc() Int ->
+1 | package E0713_wasm_type_info_unsupported
+2 |
+3 | info #(static) := type_info_of(Int).members
+  |                                ^^^
+4 |
+5 | main :: proc() Int ->

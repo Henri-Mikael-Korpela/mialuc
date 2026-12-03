@@ -133,6 +133,8 @@ A member of an enum is its number, `mov` of it, whether it is written as `Color.
 
 `type_info_of(Color).members` is a table in `.data`, one for each `type_info_of`, which has an `Enum_Member_Type_Info` for each member: the `Str` of its name, whose bytes are in the read-only data after the string literals, and its number, three words. The program fills the table before it calls `main`, and the value of the expression is the address of the table, which is an array, so a variable or a global variable that is given it holds the address, and its elements are indexed and gone through like those of any array. `type_info_of(Color).name` is the `Str` of the name of the enum.
 
+The reflection of structs, `type_info_of(Point).member_ids`, `x.{id}` and `type_of`, needs nothing of the target: the specialization writes it as ordinary statements and expressions before the target sees the program, see [specialize.h](../src/frontend/specialize.h).
+
 The name of a procedure that is not called is a pointer to it: `lea` of the address of its code, relative to the instruction pointer, or for a foreign procedure the address that the loader wrote to its place in the table of imports, so a pointer to a function of the C library calls it as well. A call of a variable, a parameter or a global variable loads the pointer that it holds to `r11` after the arguments, traps when it is `nil` with `test` and `jne` over a breakpoint, and is `call r11`. Every procedure with the same types of parameters and the same return type is of one type, whatever its name and the names of its parameters are. Pointers to procedures are compared with `cmp`, as addresses.
 
 ## Strings and unions
@@ -173,7 +175,7 @@ The target builds procedures whose parameters, results and variables are of the 
 - a name in an expression is a struct or an enum, which is a type and not a value,
 - a call is of a variable, a parameter or a global variable that does not hold a pointer to a procedure,
 - the type of a global variable is not an `Int`, a `Bool`, a `Byte`, a `Str` or the members of an enum, or its initial value is not of that type,
-- `type_info_of` is asked about a type that is not an enum, or is not followed by `.name` or `.members` right away,
+- `type_info_of` is asked about a type that is neither an enum nor a struct, or is not followed by `.name` or `.members` right away,
 - a union is matched against a field that is not of an enum type, or a case is not a member of that enum, or a field of a case is read or assigned where the compiler cannot tell that the object is in that case, or a struct literal gives a field of a case without the member of that case,
 - a struct contains itself, or has a field of another type than `Int`, `Rune`, `F32`, `F64`, `Bool`, `Byte`, `Str`, an enum, a struct, a pointer, a pointer to a procedure or an array slice of one of them, or the name of a struct literal is not one that is defined,
 - a field of a struct literal is not a field of the struct, or is given twice, or its value is not of the type of the field, or the literal gives a value to some fields and not to all of them,

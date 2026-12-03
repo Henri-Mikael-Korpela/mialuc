@@ -57,6 +57,8 @@
   - [Unions](#unions)
 - [Reflection](#reflection)
   - [Enumeration type info](#enumeration-type-info)
+  - [Struct type info](#struct-type-info)
+  - [Type of](#type-of)
   - [Procedure type info](#procedure-type-info)
 - [Pointers](#pointers)
   - [Taking an address](#taking-an-address)
@@ -192,7 +194,7 @@ or
 package proc
 rem return
 struct
-type_id type_info_of
+type_id type_info_of type_of
 union
 ```
 
@@ -221,7 +223,7 @@ of operator override
 private public
 ref
 safe self switch super
-this throw throws trait transmute try type_id_of type_of
+this throw throws trait transmute try type_id_of
 unsafe use
 virtual
 where while
@@ -1394,7 +1396,7 @@ describe :: proc(x: Int) Str ->
 
 > **Lessons learnt from C** In C, the cases of a `switch` fall through into each other unless each ends with `break`, and a forgotten `break` is a well-known bug that compilers can only warn about. A Mialu case never falls through: its block is its own, like the branch of an `if`.
 
-The subject is an integer, which is an `Int`, a `Byte`, an `I32`, an `I64`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a [`Rune`](#characters), a `Str` or an enum. A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
+The subject is an integer, which is an `Int`, a `Byte`, an `I32`, an `I64`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a [`Rune`](#characters), a `Str` or an enum. It can also be a type, `type_of(x)`, which makes a match of types, see [Type of](#type-of). A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
 
 ```mialu
 command_number :: proc(command: Str) Int ->
@@ -2369,7 +2371,7 @@ return 0
 
 Reflection is about a program looking at its own types. Mialu uses static reflection, which does it at compile-time.
 
-Static reflection is based on obtaining information about types. For this purpose, there's an operator `type_info_of` takes the name of a type between parentheses and gives the information about it, as a struct object. What the information is depends on the type that is asked about, and each kind of type has a struct of its own for it.
+Static reflection is based on obtaining information about types. For this purpose, there's an operator `type_info_of` takes the name of a type between parentheses and gives the information about it, as a struct object. What the information is depends on the type that is asked about, and each kind of type has a struct of its own for it. The operator [`type_of`](#type-of) gives the type of something.
 
 ### Enumeration type info
 
@@ -2408,13 +2410,109 @@ sum_of_numbers :: proc() Int ->
 
 The `Enum_Type_Info` exists only when the program is compiled, because the length of its `members` is a part of its type, and a value of a type that depends on the enum has nowhere to be kept when the program runs. So a field has to be read from it right away: `type_info_of(Color).members` and `type_info_of(Color).name` are values, and `info := type_info_of(Color)` and passing `type_info_of(Color)` to a procedure are errors. The array of the members is a constant of the program, so a [global variable](#global-variables) can be given it for its initial value, as `Color_Members` above, which is the only expression other than a literal that a global variable can be given. A global variable or a local variable that is given the members holds the address of the array and does not copy it, which is the one case where a variable of an array type is not defined with an array literal. It has the type `[3]Enum_Member_Type_Info` here, which can also be written. Its elements are indexed, sliced and gone through by a `for` statement like those of any array, and `length_of` gives their number. The elements are information, so a program should not assign to them; the compiler does not stop it.
 
-`Enum_Member_Type_Info` is a struct that the compiler adds to a program that uses `type_info_of`, as if the program ended with its definition, so a program cannot define a struct with that name as well. The compiler gives no information about a type that is not an enum for now, and asking for it is an error.
+`Enum_Member_Type_Info` is a struct that the compiler adds to a program that uses `type_info_of`, as if the program ended with its definition, so a program cannot define a struct with that name as well. The compiler gives information about enums and [structs](#struct-type-info), and asking for it about another type is an error.
 
 Not everything can be done with the information yet, which a later version of the language may allow:
 
-- `type_info_of` can only be asked about the name of an enum. The information about a struct or a primitive type is not available.
+- `type_info_of` can only be asked about the name of an enum or a struct. The information about a primitive type is not available.
 - The information is not a value that a variable or a parameter can hold, as above.
 - `Enum_Type_Info` and `Enum_Member_Type_Info` are not written as the type of a variable or a parameter, because the name of the first is not a type that a program can use. The second is, so `[]Enum_Member_Type_Info` is the type of a slice of the members.
+
+### Struct type info
+
+For a [struct](#structs), `type_info_of` gives a `Struct_Type_Info`. It has the following fields:
+
+- `name`, a `Str` with the name of the struct, such as `"Point"`, or `"Pair(Int)"` for a [polymorphic struct](#polymorphic-structs) with its type arguments,
+- `member_ids`, a member ID for each field of the struct, in the order of the fields.
+
+A **member ID** stands for one field of a struct while the program is compiled. It is not a value: it has no type, no variable can hold it, and nothing of it is in the program that is built. So `member_ids` is only used in two places: a [for statement](#for-statements) goes through it, and [`length_of`](#length_of) gives the number of fields:
+
+```mialu
+Item :: struct ->
+    id: Int
+    title: Str
+    count: Int
+
+fields_count :: proc() Int ->
+    return length_of(type_info_of(Item).member_ids)
+
+sum_of_integers :: proc(item: ^Item) Int ->
+    total := 0
+    for member_id in type_info_of(Item).member_ids ->
+        match type_of(member_id) ->
+            case Int ->
+                total += item.{member_id}
+    return total
+```
+
+The iterator of such a loop is a member ID, which can be used in two ways:
+
+- `value.{member_id}` is the field that the ID stands for. It is the same as writing the name of the field, so in the pass of the loop for `count`, `item.{member_id}` is `item.count`. It is read, assigned and addressed like any field, `item.{member_id} += 1` and `%item.{member_id}`, and `value` can be a struct or a pointer to one. The struct does not have to be the one that the ID is from: it only has to have a field of that name, so a field can be copied between two structs that have the same fields. An error about the field is shown at the member ID.
+- `type_of(member_id)` is the type of the field, see [`type_of`](#type-of).
+
+The loop does not run when the program runs. The compiler writes its block once for each field, in the order of the fields, as if it were written out that many times, each in a scope of its own. `fields_count` returns 3, and `sum_of_integers` is compiled as if it had been written as:
+
+```mialu
+sum_of_integers :: proc(item: ^Item) Int ->
+    total := 0
+    if true ->
+        total += item.id
+    if true ->
+        total += item.count
+    return total
+```
+
+The field `title` leaves nothing behind, because no case of the match is for a `Str`. Each copy is checked on its own, so the block only has to make sense for the fields that it is used with: `value.{member_id} += 1` is fine for a struct whose fields are all numbers, and otherwise it is put in a case of a [match of the type](#type-of). Because the block is copied and not repeated, the loop cannot have a [label](#labels-and-scopes), cannot be [deferred](#defer), and `break` and `continue` cannot leave it or go on with it. A `return` in it returns from the procedure, and a loop inside it has its own `break` and `continue`.
+
+The type can be a type parameter of a [polymorphic procedure](#parametric-polymorphism), which makes one procedure work for any struct:
+
+```mialu
+zero :: proc($T: type_id) T ->
+    nothing : T
+    return nothing
+
+reset :: proc(value: ^$T) ->
+    for member_id in type_info_of(T).member_ids ->
+        value.{member_id} = zero(type_of(member_id))
+
+equal :: proc(a: ^$T, b: ^T) Bool ->
+    same := true
+    for member_id in type_info_of(T).member_ids ->
+        match type_of(member_id) ->
+            case Point ->
+                same = same and equal(%a.{member_id}, %b.{member_id})
+            case ->
+                same = same and a.{member_id} == b.{member_id}
+    return same
+```
+
+A struct that has a [union](#unions) has `name` but no `member_ids`, because which of its fields exist is only known when the program runs.
+
+The program cannot yet get the name of the field of a member ID, or read its [attributes](#attributes-of-struct-fields).
+
+### Type of
+
+`type_of` gives the type of what is between its parentheses: a member ID, or an expression whose type the compiler knows without running it, such as a variable, a field or a literal. The expression is not evaluated, so a call in it does not run. A type is not a value, so `type_of` can be written in two places.
+
+**As the subject of a [match statement](#match-statements).** The patterns of such a match are types, written as anywhere else, such as `Int`, `Str`, `^Point`, `[]Byte` or `Pair(Int)`:
+
+```mialu
+kind_of :: proc(value: $T) Int ->
+    match type_of(value) ->
+        case Int ->
+        case Byte ->
+            return 1
+        case Str ->
+            return 2
+        case ->
+            return 3
+```
+
+The match is decided when the program is compiled: only the block of the first case with the type is compiled, and the other cases are left out, so a block can use operations that the other types do not have. As in any match, a case without a block shares the block of the next one, and `case ->` is the default case. No case has to cover the type: when none does and there is no default case, nothing runs. A match of a type has no attributes. A type that has no name, such as that of a field that is a struct of its own, matches the default case only. A name in a case that is no type is an error.
+
+**As the argument of a `type_id` parameter** of a polymorphic procedure, such as `zero(type_of(member_id))` above. The type must have a name.
+
+`type_of` cannot be written as the type of a variable, a parameter or a field, or as the type that `make` or `type_info_of` is given.
 
 ### Procedure type info
 
@@ -3069,7 +3167,7 @@ A field can have several attributes, written one after the other in one list, wi
 
 The name of an attribute is a name like that of any other constant. It can be used above its definition, and the attribute of another [package](#packages) is written with the name of the package before it, such as `#(mu.json_name("id"))`, in a file that imports the package. An attribute is not a value and not a type, so its name is only written in an attribute list.
 
-The compiler checks that each name in the list of a field is an attribute and that the arguments match its parameters, also in a struct that nothing uses. Otherwise an attribute of a field changes nothing: the struct has the same fields, values and size, and nothing of the attribute is in the program that is built, on any target. A program cannot read the attributes of a field yet, which is a part of [reflection](#reflection) that is still to come.
+The compiler checks that each name in the list of a field is an attribute and that the arguments match its parameters, also in a struct that nothing uses. Otherwise an attribute of a field changes nothing: the struct has the same fields, values and size, and nothing of the attribute is in the program that is built, on any target. A program cannot read the attributes of a field yet, also not through a [member ID](#struct-type-info), which is a part of [reflection](#reflection) that is still to come.
 
 > **Rationale** An attribute is defined before it is used, with the types of its parameters, so that a misspelled name or a wrong argument is an error of the compiler. Attributes that are free text, such as the struct tags of Go, are only checked when something reads them.
 

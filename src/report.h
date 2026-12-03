@@ -31,7 +31,7 @@
  * E0101 - E0199   the tokens: comments, indentation, numbers, runes and strings
  * E0201 - E0299   the syntax
  * E0301 - E0399   the packages that a program imports
- * E0401 - E0449   names, attributes, labels and the statements that jump
+ * E0401 - E0450   names, attributes, labels and the statements that jump
  * E0451 - E0499   what is known when the program is compiled: constants and array lengths
  * E0501 - E0599   what both targets reject: types, calls, structs, matches and unions
  * E0601 - E0699   what the x64 target rejects, and its limits
@@ -141,6 +141,14 @@ typedef enum {
     ERROR_CODE_ATTRIBUTE_PARAMETER_TYPE_INVALID = 440,
     ERROR_CODE_ATTRIBUTE_ARGUMENT_NOT_CONSTANT = 441,
     ERROR_CODE_ATTRIBUTE_ARGUMENT_TYPE_MISMATCH = 442,
+    ERROR_CODE_MEMBER_ID_MISPLACED = 443,
+    ERROR_CODE_MEMBER_ID_EXPECTED = 444,
+    ERROR_CODE_MEMBER_IDS_MISPLACED = 445,
+    ERROR_CODE_MEMBER_LOOP_INVALID = 446,
+    ERROR_CODE_TYPE_INFO_FIELD_UNKNOWN = 447,
+    ERROR_CODE_TYPE_OF_UNKNOWN = 448,
+    ERROR_CODE_TYPE_OF_MISPLACED = 449,
+    ERROR_CODE_TYPE_PATTERN_UNKNOWN = 450,
 
     ERROR_CODE_CONSTANT_CYCLE = 451,
     ERROR_CODE_CONSTANT_DIVISION_BY_ZERO = 452,

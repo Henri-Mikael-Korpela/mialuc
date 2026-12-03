@@ -1335,7 +1335,7 @@ has_lower_case :: proc(word: []Byte) Bool ->
 /// for a literal word and `t` for a type, which starts with a letter in upper case and is not all of
 /// them. It is empty for a word that has no style, such as the name of a variable.
 word_kind :: proc(word: []Byte) Str ->
-    if list_has("and attr break case cast const continue defer dynamic else enum for foreign if import in match mod not or package proc rem return struct type_id type_info_of union", word) ->
+    if list_has("and attr break case cast const continue defer dynamic else enum for foreign if import in match mod not or package proc rem return struct type_id type_info_of type_of union", word) ->
         return "k"
     if list_has("false nil true", word) ->
         return "n"
@@ -1723,7 +1723,7 @@ keyword_category :: proc(word: []Byte, is_unused: Bool) Str ->
         return "Definitions"
     if list_has("and not or", word) ->
         return "Logical operators"
-    if list_has("type_info_of", word) ->
+    if list_has("type_info_of type_of", word) ->
         return "Reflection"
     if list_has("false nil true", word) ->
         return "Values"

@@ -1,0 +1,11 @@
+error[E0450]: 'Nope' is not a type, so a match of a type cannot have it as a case
+ --> test-code/errors/front/E0450-type-pattern-unknown.mu:6:14
+  |
+4 |     n := 1
+5 |     match type_of(n) ->
+6 |         case Nope ->
+  |              ^^^^ not a type
+7 |             return 1
+8 |     return 0
+  |
+  = help: write a type, such as 'Int' or '[]Str', or 'case ->' for every other type

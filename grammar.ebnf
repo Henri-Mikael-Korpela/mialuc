@@ -160,6 +160,12 @@
        may match a value in common. A match of an enum without a default case must have a case for
        every member of the enum, unless it has the attribute `partial`, which is its only
        attribute and which only such a match can have. All are checked after parsing.
+     - A match of a type, whose subject is `type_of`, has a type or `case ->` for every case, and no
+       attribute. A match of another subject cannot have a type that is not an expression as a
+       pattern. `type_of` is otherwise only an argument of a `type_id` parameter. The member ID that
+       a for statement over `member_ids` gives is only used in `x.{id}` and `type_of(id)`, and that
+       loop has no label, is not deferred, and no `break` or `continue` leaves it or goes on with
+       it. All are checked after parsing.
      - A deferred if, for, loop or scope statement cannot have a `return` or a `defer` in it, and a
        `break` or a `continue` in it must not leave it, because it runs while its block is being
        left. The names in a deferred statement are looked up where the `defer` is.
@@ -637,8 +643,9 @@ simple_statement_5 =
 match_header =
     "match" , required_space , [ attribute_list , ws ] , expression , branch_end ;
 
-(* A pattern is a range, such as `0..<=5`, or an expression, such as `5`, `"print"` or `.RED`. *)
-pattern = range | expression ;
+(* A pattern is a range, such as `0..<=5`, or an expression, such as `5`, `"print"` or `.RED`. The
+   patterns of a match of a type, `match type_of(x) ->`, are types, such as `Int` or `^Point`. *)
+pattern = range | expression | type ;
 
 (* A loop statement runs its block again and again, until a `break` or a `return` leaves it. It is a
    `for` without an iterator and a range. With a condition, `for count > 0 ->`, it runs the block
@@ -790,7 +797,8 @@ cast_array_type = "[" , ws , decimal_literal , ws , "]" , ws , qualified_name ;
 operand_value =
     float_literal | signed_float_literal | integer_literal | signed_integer_literal | rune_literal |
     string_literal | bool_literal | nil_literal | enum_literal | call | group |
-    ( name | array_literal | dynamic_array_type | struct_literal | type_info_of ) , { ws , postfix } ;
+    ( name | array_literal | dynamic_array_type | struct_literal | type_info_of | type_of ) ,
+    { ws , postfix } ;
 
 (* An expression between parentheses, on one line, which groups it: `a * (b + c)`. Only an
    operator can follow it, so it has no subscripts, fields or carets. The compiler accepts up to
@@ -798,9 +806,17 @@ operand_value =
 group = "(" , ws , expression , ws , ")" ;
 
 (* The information about a type, which the compiler works out while it compiles the program:
-   `type_info_of(Color)`. Only a field can follow it, such as `type_info_of(Color).members`, and
-   the type must be an enum. The compiler checks both after parsing. *)
-type_info_of = "type_info_of" , ws , "(" , ws , name , ws , ")" ;
+   `type_info_of(Color)`. Only a field can follow it, such as `type_info_of(Color).members`: the
+   type is an enum, which has `name` and `members`, or a struct, which has `name` and
+   `member_ids`, the IDs of its fields. The compiler checks this after parsing. *)
+type_info_of =
+    "type_info_of" , ws , "(" , ws , qualified_name , [ ws , type_arguments ] , ws , ")" ;
+
+(* The type of a member ID or of an expression, which the compiler works out while it compiles the
+   program, without running the expression: `type_of(id)`. It is the subject of a match statement
+   or an argument of a `type_id` parameter, which the compiler checks after parsing, so nothing
+   follows it. *)
+type_of = "type_of" , ws , "(" , ws , expression , ws , ")" ;
 
 (* The member of an enum that is written without the enum, such as `.RED`. *)
 enum_literal = "." , name ;
@@ -808,9 +824,13 @@ enum_literal = "." , name ;
 (* What can follow a name or a literal: a subscript, a field, such as `p.age`, or a caret, which
    follows a pointer to give what it points to, as in `p^`. They can follow each other, as in
    `lines[1].end.y` and `node.next.value`. *)
-postfix = subscript | field_access | dereference ;
+postfix = subscript | field_access | member_access | dereference ;
 
 field_access = "." , ws , name ;
+
+(* The field that a member ID stands for, `p.{id}`, which is the same as writing the name of the
+   field after the dot. The compiler checks that the name between the braces is a member ID. *)
+member_access = "." , ws , "{" , ws , name , ws , "}" ;
 
 dereference = "^" ;
 
@@ -929,7 +949,8 @@ reserved_word = keyword | literal_word ;
 
 keyword =
     "proc" | "return" | "if" | "else" | "for" | "in" | "break" | "const" | "continue" | "struct" |
-    "enum" | "not" | "and" | "or" | "foreign" | "import" | "type_info_of" | "union" | "match" |
+    "enum" | "not" | "and" | "or" | "foreign" | "import" | "type_info_of" | "type_of" |
+    "union" | "match" |
     "case" | "defer" | "cast" | "package" | "dynamic" | "type_id" | "mod" |
     "rem" | "attr" ;
 

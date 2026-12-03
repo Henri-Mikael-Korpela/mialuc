@@ -2984,6 +2984,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
         case TOKEN_KIND_KEYWORD_TYPE_INFO_OF:
             printf("KEYWORD_TYPE_INFO_OF\n");
             break;
+        case TOKEN_KIND_KEYWORD_TYPE_OF:
+            printf("KEYWORD_TYPE_OF\n");
+            break;
         case TOKEN_KIND_KEYWORD_UNION:
             printf("KEYWORD_UNION\n");
             break;

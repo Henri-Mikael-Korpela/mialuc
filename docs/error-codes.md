@@ -10,7 +10,7 @@ The text of the errors is all in [report.c](../src/report.c), where each code is
 | E0101 - E0199 | the tokens: comments, indentation, numbers, runes and strings |
 | E0201 - E0299 | the syntax |
 | E0301 - E0399 | the packages that a program imports |
-| E0401 - E0449 | names, attributes, labels, the statements that jump and type parameters |
+| E0401 - E0450 | names, attributes, labels, the statements that jump and type parameters |
 | E0451 - E0499 | what is known when the program is compiled: constants and array lengths |
 | E0501 - E0599 | what both targets reject: types, calls, structs, matches and unions |
 | E0601 - E0699 | what the x64 target rejects, and its limits |
@@ -94,7 +94,7 @@ These are found when the files of the packages are read and put together, see [I
 | E0311 | a file of the library cannot import the package 'path' | A file of a library imports files of libraries only. |
 | E0312 | the file does not import the package 'name' | Each file imports the packages that it uses itself, also when another file of its package imports them. |
 
-## E0401 - E0449: names, attributes, labels, the statements that jump and type parameters
+## E0401 - E0450: names, attributes, labels, the statements that jump and type parameters
 
 These are found when the names of the program are resolved, see [Scope resolution](mialu-programming-language.md#scope-resolution), [Attributes](mialu-programming-language.md#attributes), [Labels and scopes](mialu-programming-language.md#labels-and-scopes) and [Defer](mialu-programming-language.md#defer), and when the polymorphic definitions are specialized for the types that they are used with, see [Parametric polymorphism](mialu-programming-language.md#parametric-polymorphism).
 
@@ -142,6 +142,14 @@ These are found when the names of the program are resolved, see [Scope resolutio
 | E0440 | the parameter 'name' of an attribute has a type that it cannot have | The type of a parameter is a type that a constant can have, such as `Int`, `Bool` or `Str`. |
 | E0441 | an argument of the attribute 'name' is not known when the program is compiled | |
 | E0442 | an argument of the attribute 'name' is not of the type of its parameter | A number that does not fit in the type is [E0460](#e0451---e0499-what-is-known-when-the-program-is-compiled). |
+| E0443 | the member ID 'name' can only be used in 'x.{id}' and 'type_of(id)' | A member ID stands for a field while the program is compiled. |
+| E0444 | 'name' is not a member ID | Only the iterator of 'for id in type_info_of(Type).member_ids ->' is one. |
+| E0445 | 'member_ids' can only be gone through by a for statement or counted by 'length_of' | The member IDs are not a value. |
+| E0446 | a loop over member IDs cannot have a label, be deferred or be left, at 'name' | The loop is a copy of its block for each field, which is made when the program is compiled. |
+| E0447 | the information about this type has no 'name' | A struct has 'name' and 'member_ids', and an enum has 'name' and 'members'. A struct with a union has no 'member_ids'. |
+| E0448 | the type that 'type_of' is asked for is not known, or has no name | Give it a variable, a field or a member ID whose type is written. |
+| E0449 | 'type_of' gives a type, which cannot be used here | The type of 'type_of' is the subject of a match statement or the argument of a 'type_id' parameter. |
+| E0450 | 'name' is not a type, so a match of a type cannot have it as a case | Write a type, or 'case ->' for every other type. |
 
 ## E0451 - E0499: what is known when the program is compiled
 
@@ -241,7 +249,7 @@ These are about the `x64-win32` target, see [x64-win32](build-target-x64-win32.m
 | E0612 | 'name' is not a struct that is defined, or the literal without a name is not where a struct is wanted |  |
 | E0613 | the literal of 'name' gives some fields and not all of them | A literal gives either every field or none. |
 | E0614 | the information about 'name' is not a value | Read a field of it right away, such as '.members' or '.name'. |
-| E0615 | 'type_info_of' at 'name' is about a type that the x64 target gives no information about | The x64 target gives information about an enum only. |
+| E0615 | 'type_info_of' at 'name' is about a type that the x64 target gives no information about | There is information about an enum and, for 'name' and 'member_ids', a struct. |
 | E0616 | 'name' has something that the x64 target does not build yet |  |
 
 ## E0701 - E0799: what the wasm target rejects
@@ -262,7 +270,7 @@ These are about the `wasm` and `wat` targets, see [WebAssembly](build-target-was
 | E0710 | 'name' is not a struct or a pointer to one, so it has no fields | Not a struct. |
 | E0711 | the field 'name' is not given a value | Either every field is given a value, or the braces are empty and every field has its default value. |
 | E0712 | type_info_of('name') exists only when the program is compiled | A global variable can be given that and nothing more. Write a field after it right away, as in type_info_of(name).members. |
-| E0713 | the wasm target has information about enums only, and 'name' is not one |  |
+| E0713 | there is no information about 'name', which is neither an enum nor a struct |  |
 
 ## E0901 - E0999: the text of a program
 

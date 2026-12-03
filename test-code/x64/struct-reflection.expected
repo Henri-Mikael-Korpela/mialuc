@@ -1,0 +1,13 @@
+6  sum of the integers
+12345  kinds of the fields
+5  number of fields of an item
+2  number of fields of a point
+1  a copy is equal
+0  a changed copy is not equal
+15  sum after scaling the id
+0  sum after a reset
+0  length of the title after a reset
+42  sum of a pair
+Item
+Pair(Int)
+exit code: 0

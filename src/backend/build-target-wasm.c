@@ -5050,6 +5050,8 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_STRUCT_TYPE:
     case AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT:
     case AST_NODE_TYPE_TYPE_NAME:
+    case AST_NODE_TYPE_MEMBER_ACCESS:
+    case AST_NODE_TYPE_TYPE_OF:
     case AST_NODE_TYPE_UNION_CASE:
     case AST_NODE_TYPE_UNION_MATCH:
     case AST_NODE_TYPE_VARIABLE_DEFINITION:
@@ -6767,6 +6769,8 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_SCOPE_STATEMENT:
     case AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT:
     case AST_NODE_TYPE_TYPE_NAME:
+    case AST_NODE_TYPE_MEMBER_ACCESS:
+    case AST_NODE_TYPE_TYPE_OF:
     case AST_NODE_TYPE_UNION_CASE:
     case AST_NODE_TYPE_UNION_MATCH:
     case AST_NODE_TYPE_VARIABLE_DEFINITION:
@@ -8709,6 +8713,8 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_SUBTRACTION:
     case AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT:
     case AST_NODE_TYPE_TYPE_NAME:
+    case AST_NODE_TYPE_MEMBER_ACCESS:
+    case AST_NODE_TYPE_TYPE_OF:
     case AST_NODE_TYPE_UNION_CASE:
     case AST_NODE_TYPE_UNION_MATCH:
     case AST_NODE_TYPE_VARIABLE_DEFINITION:

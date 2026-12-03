@@ -1,0 +1,11 @@
+error[E0449]: 'type_of' gives a type, which cannot be used here
+  --> test-code/errors/front/E0449-type-of-misplaced.mu:9:10
+   |
+ 7 | main :: proc() Int ->
+ 8 |     x := 1
+ 9 |     y := type_of(x)
+   |          ^^^^^^^
+10 |     return 0
+   |
+   = note: the type of 'type_of' is the subject of a match statement or the argument of a 'type_id'
+           parameter

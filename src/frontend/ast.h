@@ -58,6 +58,7 @@ typedef enum {
     AST_NODE_TYPE_LOOP_STATEMENT,
     AST_NODE_TYPE_MATCH_CASE,
     AST_NODE_TYPE_MATCH_STATEMENT,
+    AST_NODE_TYPE_MEMBER_ACCESS,
     AST_NODE_TYPE_MODULE,
     AST_NODE_TYPE_MODULO,
     AST_NODE_TYPE_MULTIPLICATION,
@@ -85,6 +86,7 @@ typedef enum {
     AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT,
     AST_NODE_TYPE_TYPE_INFO_OF,
     AST_NODE_TYPE_TYPE_NAME,
+    AST_NODE_TYPE_TYPE_OF,
     AST_NODE_TYPE_UNION_CASE,
     AST_NODE_TYPE_UNION_MATCH,
     AST_NODE_TYPE_VARIABLE_DEFINITION,
@@ -402,6 +404,11 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   child, an expression that is tested before each pass, and the loop ends when it is false, so
  *   the block may not run at all. A `continue` goes back to the test. It is a statement of a
  *   procedure body.
+ * - `AST_NODE_TYPE_MEMBER_ACCESS`: two children, the expression whose field is read, such as `p` in
+ *   `p.{id}`, and the `AST_NODE_TYPE_IDENTIFIER` of the member ID between the braces. It is the
+ *   field of the member ID, and an expression and a target of an assignment like
+ *   `AST_NODE_TYPE_FIELD_ACCESS`, which the specialization makes it, see `specialize`, so a target
+ *   never meets one. Like a subscript it is made after its children.
  * - `AST_NODE_TYPE_MATCH_CASE`: one case of an `AST_NODE_TYPE_MATCH_STATEMENT`, written
  *   `case pattern ->`. Its first child is the pattern, which is an expression or an
  *   `AST_NODE_TYPE_RANGE`, and the default case, `case ->`, has none. Then comes the
@@ -521,6 +528,12 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   is the name and the arguments, from the name to the `)`, and whose children are the types of
  *   the arguments. The text of a type parameter that is declared there, as in `values: []$T`, has
  *   the `$` before the name.
+ * - `AST_NODE_TYPE_TYPE_OF`: one child, the expression whose type it is, as in `type_of(id)`. The
+ *   specialization replaces the expression by the nodes of a type once it knows it, and a
+ *   `AST_NODE_TYPE_TYPE_NAME` with an empty name stands for a type that has no name. It is the
+ *   subject of a match statement, whose patterns are then types, or a type that a call is given,
+ *   and the specialization leaves neither in the tree that a target builds. The node is made
+ *   before its child. The word `type_of` is in the payload.
  * - `AST_NODE_TYPE_UNION_CASE`: no children. The member of the enum that the field is for, such as
  *   `IDENTIFIER` in `case .IDENTIFIER ->`, in the payload without the dot. It is the only child of
  *   an `AST_NODE_TYPE_UNION_MATCH`.

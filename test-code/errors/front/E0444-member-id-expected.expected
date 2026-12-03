@@ -1,0 +1,9 @@
+error[E0444]: 'index' is not a member ID
+  --> test-code/errors/front/E0444-member-id-expected.mu:10:19
+   |
+ 8 |     point := Point { x = 1, y = 2 }
+ 9 |     index := 0
+10 |     return point.{index}
+   |                   ^^^^^ not a member ID
+   |
+   = help: only the iterator of 'for id in type_info_of(Type).member_ids ->' is one

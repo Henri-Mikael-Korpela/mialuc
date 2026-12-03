@@ -77,6 +77,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_LOOP_STATEMENT:
     case AST_NODE_TYPE_MATCH_CASE:
     case AST_NODE_TYPE_MATCH_STATEMENT:
+    case AST_NODE_TYPE_MEMBER_ACCESS:
     case AST_NODE_TYPE_MODULE:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_NIL_LITERAL:
@@ -97,6 +98,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_SUBTRACTION:
     case AST_NODE_TYPE_TYPE_INFO_OF:
     case AST_NODE_TYPE_TYPE_NAME:
+    case AST_NODE_TYPE_TYPE_OF:
     case AST_NODE_TYPE_UNION_CASE:
     case AST_NODE_TYPE_UNION_MATCH:
     case AST_NODE_TYPE_VARIABLE_DEFINITION:
@@ -687,6 +689,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
         case AST_NODE_TYPE_MATCH_STATEMENT:
             printf("MATCH_STATEMENT\n");
             break;
+        case AST_NODE_TYPE_MEMBER_ACCESS:
+            printf("MEMBER_ACCESS\n");
+            break;
         case AST_NODE_TYPE_MODULE:
             printf("MODULE package %.*s\n", (int)node.payload.module.package_name.length,
                    node.payload.module.package_name.bytes);
@@ -781,6 +786,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
             break;
         case AST_NODE_TYPE_TYPE_INFO_OF:
             printf("TYPE_INFO_OF\n");
+            break;
+        case AST_NODE_TYPE_TYPE_OF:
+            printf("TYPE_OF\n");
             break;
         case AST_NODE_TYPE_TYPE_NAME:
             printf("TYPE_NAME %.*s\n", (int)node.payload.type_name.name.length,

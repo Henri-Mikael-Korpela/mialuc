@@ -79,7 +79,7 @@ A language that only catches up with C, a better C, competes with Zig and Rust, 
 
 **Problem:** the front end and the back end are written in two languages, with types written twice and an API that drifts, and **cross-browser compatibility, state and frontend architecture** all come from that split. Mialu already has a WebAssembly target and a playground.
 
-**Idea:** the same procedure, struct and enum compile to the server (native) and to the browser (Wasm), and a request and its response are one type that both sides share, with the serialization generated from the type by reflection (`type_info_of` exists for enums and procedures, and would be extended to structs). Access to the DOM and `fetch` is a small, typed library over `foreign` procedures. The compiler checks that an API change breaks both sides at compile time.
+**Idea:** the same procedure, struct and enum compile to the server (native) and to the browser (Wasm), and a request and its response are one type that both sides share, with the serialization generated from the type by reflection (`type_info_of` exists for enums, and for the fields of structs through `member_ids`, whose names a program cannot read yet). Access to the DOM and `fetch` is a small, typed library over `foreign` procedures. The compiler checks that an API change breaks both sides at compile time.
 
 **Compared:** Kotlin Multiplatform, and Rust with `wasm-bindgen`, come the closest, with a heavy toolchain. C# has Blazor with a large runtime. C++ has Emscripten. Java has no good browser story. Python has Pyodide, large and slow. Zig builds Wasm but has no web library. A small Wasm module with no runtime and no garbage collector is something that Mialu can already do and that most of these cannot.
 
