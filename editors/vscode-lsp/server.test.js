@@ -644,6 +644,47 @@ test("an attribute is in the outline and shows its parameters where it is attach
     });
 });
 
+test("type_of says what it is", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///type-of.mu";
+        const text = [
+            "package type_of_hover",
+            "",
+            "Point :: struct ->",
+            "    x: Int",
+            "",
+            "main :: proc() Int ->",
+            "    point := Point { x = 1 }",
+            "    for id in type_info_of(Point).member_ids ->",
+            "        match type_of(id) ->",
+            "            case Int ->",
+            "                return point.{id}",
+            "    return 0",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = async (line, character) =>
+            (await request("textDocument/hover", {
+                textDocument: { uri }, position: { line, character },
+            })).result;
+
+        assert.match((await hover(8, 15)).contents.value, /type_of[^]*type of a member ID/);
+        // The struct and the variable have the types that they have anywhere else.
+        assert.match((await hover(10, 24)).contents.value, /point: Point/);
+        assert.strictEqual((await request("shutdown", null)).result, null);
+    });
+});
+
 test("publishes the error of a document that does not compile and clears it when it is fixed", async () => {
     await withServer(async (request, notify, notifications) => {
         await request("initialize", {

@@ -539,14 +539,18 @@ async function hover(uri, position) {
 
 /**
  * What the keywords that are not names of anything are, for the hover that is on them, which the
- * compiler has no line for. `attr` defines an attribute, and `type_id` is the type of a type parameter, which a reader meets in the
- * signature of a polymorphic procedure or struct.
+ * compiler has no line for. `attr` defines an attribute, `type_id` is the type of a type
+ * parameter, which a reader meets in the signature of a polymorphic procedure or struct, and
+ * `type_of` gives the type of something.
  */
 const KEYWORD_DESCRIPTIONS = new Map([
     ["attr", "The word that starts the definition of an attribute, as in `key :: attr(name: Str)`: "
         + "metadata that is attached to a field of a struct, as in `#(key(\"id\"))`."],
     ["type_id", "The type of a type parameter, as in `$T: type_id`: the parameter is a type, which "
         + "each call or use gives, and the procedure or the struct is polymorphic."],
+    ["type_of", "The type of a member ID or of an expression, which is not evaluated, as in "
+        + "`match type_of(id) ->`, whose cases are types, or `zero(type_of(id))`, which gives it "
+        + "to a `type_id` parameter."],
 ]);
 
 /**
