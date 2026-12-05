@@ -253,6 +253,12 @@ typedef enum {
      */
     X64_BUILD_STATUS_RANGE_TYPE_INVALID,
     /**
+     * A range of elements is assigned another number of elements, both known when the program is
+     * compiled. The subject is the range, `length_first` is its length, `length_second` is the
+     * length of the value, and `value_offset` is where the value is.
+     */
+    X64_BUILD_STATUS_RANGE_LENGTH_MISMATCH,
+    /**
      * A `return` in a procedure that returns nothing.
      * The subject is the name of the procedure.
      */

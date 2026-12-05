@@ -1,0 +1,14 @@
+error[E0550]: a range of 2 elements cannot be assigned 3 elements
+ --> test-code/errors/x64/E0550-range-length-mismatch.mu:7:5
+  |
+5 | main :: proc() Int ->
+6 |     a := [const]Int { 1, 2, 3 }
+7 |     a[:SIZE] = a[0:]
+  |     ^ this range has 2 elements
+7 |     a[:SIZE] = a[0:]
+  |                ^ this has 3 elements
+8 |     return 0
+  |
+  = note: the elements are copied one for one, so the two must have as many elements, and both
+          lengths are known when the program is compiled
+  = help: assign as many elements as the range has, as in 'a[0:2] = b[0:2]'

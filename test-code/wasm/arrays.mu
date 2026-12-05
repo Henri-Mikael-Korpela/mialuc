@@ -194,10 +194,10 @@ slice_out_of_bounds :: proc(low: Int, high: Int) Int ->
     a := [const]Int { 1, 2, 3 }
     return sum(a[low:high])
 
-/// Copying ranges of different lengths traps.
-copy_with_different_lengths :: proc() Int ->
+/// Copying ranges of different lengths traps when a length is only known when the program runs.
+copy_with_different_lengths :: proc(count: Int) Int ->
     a := [const]Int { 1, 2, 3 }
-    a[0:2] = a[0:3]
+    a[0:2] = a[0:count]
     return a[0]
 
 /// `length_of` gives the number of elements.

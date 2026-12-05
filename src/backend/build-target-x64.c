@@ -925,6 +925,8 @@ static bool         x64_procedure_uses_temporary (X64_Builder const *builder,
                                                   Ast_Node_Index procedure);
 static bool         x64_procedure_write          (X64_Builder *builder, size_t position);
 static bool         x64_range_assignment_write   (X64_Builder *builder, Ast_Node_Index statement);
+static int64_t      x64_range_length_known       (X64_Builder const *builder,
+                                                  Ast_Node_Index expression);
 static void         x64_rdata_write              (X64_Builder *builder);
 static bool         x64_result_is_hidden         (X64_Builder const *builder,
                                                   Ast_Node_Index procedure);
@@ -3919,9 +3921,11 @@ static bool x64_field_target_is_read_only(X64_Builder const *builder, Ast_Node_I
 
 /**
  * Writes the assignment `a[low:high] = value` of `statement`, which copies the elements of the
- * value, an array or an array slice, to the range of elements of the slice on the left. It traps
- * unless the two have as many elements, and the copy is right also when the two ranges overlap,
- * see `x64_copy_write`. Returns false after it recorded an error.
+ * value, an array or an array slice, to the range of elements of the slice on the left. The two
+ * must have as many elements: when both lengths are known when the program is compiled, see
+ * `x64_range_length_known`, it is an error that they differ, and otherwise it traps. The copy is
+ * right also when the two ranges overlap, see `x64_copy_write`. Returns false after it recorded an
+ * error.
  */
 static bool x64_range_assignment_write(X64_Builder *builder, Ast_Node_Index statement) {
     Ast_Node_Index target = builder->nodes[statement].first_child;
@@ -3939,6 +3943,25 @@ static bool x64_range_assignment_write(X64_Builder *builder, Ast_Node_Index stat
         return false;
     }
     if (not x64_expression_write(builder, value, type, X64_MODE_VALUE, true)) {
+        return false;
+    }
+    int64_t target_count = x64_range_length_known(builder, target);
+    int64_t value_count = x64_range_length_known(builder, value);
+    if (target_count >= 0 && value_count >= 0 && target_count != value_count) {
+        x64_fail(builder, X64_BUILD_STATUS_RANGE_LENGTH_MISMATCH,
+                 x64_expression_subject(builder, target));
+        builder->length_first = target_count;
+        builder->length_second = value_count;
+        // The node of a slice is where it ends, so the label is at what is sliced.
+        Ast_Node_Index sliced = value;
+        // Each step goes down one level, so there are fewer steps than nodes.
+        for (size_t i = 0; i < builder->node_count; i += 1) {
+            if (builder->nodes[sliced].node_type != AST_NODE_TYPE_SLICE) {
+                break;
+            }
+            sliced = builder->nodes[sliced].first_child;
+        }
+        builder->value_offset = builder->nodes[sliced].source_offset;
         return false;
     }
 
@@ -3961,6 +3984,68 @@ static bool x64_range_assignment_write(X64_Builder *builder, Ast_Node_Index stat
     x64_copy_write(builder);
     x64_stack_pop(builder, 4);
     return true;
+}
+
+/**
+ * Returns the number of elements of `expression`, an array or an array slice that was written
+ * already, when it is known when the program is compiled, and -1 when it is not. It is known for an
+ * array, for a slice whose bounds are constants, and for a slice without a high bound when the
+ * length of what is sliced is known and the low bound is a constant. The length of a slice that a
+ * variable holds is not followed. Bounds that are outside of what is sliced give -1 or a number
+ * that is never used, because slicing traps when the program runs.
+ */
+static int64_t x64_range_length_known(X64_Builder const *builder, Ast_Node_Index expression) {
+    assert(expression < builder->node_count);
+
+    // A bound is limited so that the sums of bounds cannot overflow, and no array is this long.
+    int64_t const bound_max = INT32_MAX;
+
+    Ast_Node_Index current = expression;
+    int64_t skipped_count = 0;
+    // Each step goes to what is sliced, so there are fewer steps than nodes.
+    for (size_t i = 0; i < builder->node_count; i += 1) {
+        Ast_Node const *node = &builder->nodes[current];
+        if (node->node_type != AST_NODE_TYPE_SLICE) {
+            X64_Type type = x64_expression_type(builder, current);
+            if (type.kind != X64_TYPE_KIND_ARRAY || type.length < 0) {
+                return -1;
+            }
+            int64_t count = type.length - skipped_count;
+            if (count < 0) {
+                return -1;
+            }
+            return count;
+        }
+
+        Ast_Node_Index base = node->first_child;
+        Ast_Node_Index low = builder->nodes[base].next_sibling;
+        Constant_Value low_value = builder->constant_values[low];
+        if (low_value.status != CONSTANT_STATUS_OK || low_value.integer < 0 ||
+            low_value.integer > bound_max) {
+            return -1;
+        }
+        if (not node->payload.slice.is_end_omitted) {
+            Constant_Value end_value = builder->constant_values[node->last_child];
+            if (end_value.status != CONSTANT_STATUS_OK || end_value.integer < 0 ||
+                end_value.integer > bound_max) {
+                return -1;
+            }
+            int64_t count = end_value.integer - low_value.integer - skipped_count;
+            if (count < 0) {
+                return -1;
+            }
+            return count;
+        }
+        skipped_count += low_value.integer;
+        if (skipped_count > bound_max) {
+            return -1;
+        }
+        current = base;
+    }
+
+    // Unreachable: a chain of slices is shorter than the number of nodes.
+    assert(false);
+    return -1;
 }
 
 /**

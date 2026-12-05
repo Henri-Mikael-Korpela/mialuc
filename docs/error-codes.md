@@ -228,6 +228,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0547 | 'make' makes an array slice, and the type at 'name' is not the type of one | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`. Write the type of an array slice, such as `[]Byte`. |
 | E0548 | an array and a string of different lengths cannot be compared: N elements and M bytes | The array of bytes and the string are labeled with their lengths. Compare a slice of the array that is as long as the string instead, as in 'a[0:2] == "if"'. |
 | E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. A shift takes an integer that is not a member of an enum, and its count is an integer. |
+| E0550 | a range of N elements cannot be assigned M elements | The range on the left of `=` and the value are labeled with their lengths, which are both known when the program is compiled: those of arrays and of slices with constant bounds. When one is only known when the program runs, the program traps instead. Assign as many elements as the range has. |
 
 ## E0601 - E0699: what the x64 target rejects
 

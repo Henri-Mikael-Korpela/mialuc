@@ -55,7 +55,7 @@ console.log("Element 2 and element 3 of three:", element_out_of_bounds(2), trapp
 console.log("Negative index:", trapped(() => element_out_of_bounds(-1)));
 console.log("Slice 1:3 and slice 1:4 of three:", slice_out_of_bounds(1, 3), trapped(() => slice_out_of_bounds(1, 4)));
 console.log("Low bound above the high one:", trapped(() => slice_out_of_bounds(2, 1)));
-console.log("Copy to a range of another length:", trapped(() => copy_with_different_lengths()));
+console.log("Copy to a range of another length:", trapped(() => copy_with_different_lengths(3)));
 
 // length_of gives the number of elements of an array or an array slice as an Int. For an array the
 // number is known when the program is compiled, and for a slice it is read when the program runs.

@@ -696,6 +696,8 @@ static void            wasm_write_unsigned                    (Wasm_Writer *writ
                                                                uint64_t number);
 static size_t          wasm_array_length                      (Wasm_Builder const *builder,
                                                                Ast_Node_Index expression);
+static int64_t         wasm_range_length_known                (Wasm_Builder const *builder,
+                                                               Ast_Node_Index expression);
 static void            wasm_array_decay                       (Wasm_Builder *builder,
                                                                Ast_Node_Index expression);
 static bool            wasm_build_code_section_body_address_of(Wasm_Builder *builder,
@@ -7868,6 +7870,67 @@ static size_t wasm_array_length(Wasm_Builder const *builder, Ast_Node_Index expr
 }
 
 /**
+ * Returns the number of elements of `expression`, an array or an array slice that was written
+ * already, when it is known when the program is compiled, and -1 when it is not. It is known for an
+ * array, for a slice whose bounds are constants, and for a slice without a high bound when the
+ * length of what is sliced is known and the low bound is a constant. The length of a slice that a
+ * variable holds is not followed. Bounds that are outside of what is sliced give -1 or a number
+ * that is never used, because slicing traps when the program runs.
+ */
+static int64_t wasm_range_length_known(Wasm_Builder const *builder, Ast_Node_Index expression) {
+    assert(expression < builder->node_count);
+
+    // A bound is limited so that the sums of bounds cannot overflow, and no array is this long.
+    int64_t const bound_max = INT32_MAX;
+
+    Ast_Node_Index current = expression;
+    int64_t skipped_count = 0;
+    // Each step goes to what is sliced, so there are fewer steps than nodes.
+    for (size_t i = 0; i < builder->node_count; i += 1) {
+        Ast_Node const *node = &builder->nodes[current];
+        if (node->node_type != AST_NODE_TYPE_SLICE) {
+            if (wasm_expression_type(builder, current).kind != WASM_VALUE_TYPE_ARRAY) {
+                return -1;
+            }
+            int64_t count = (int64_t)wasm_array_length(builder, current) - skipped_count;
+            if (count < 0) {
+                return -1;
+            }
+            return count;
+        }
+
+        Ast_Node_Index base = node->first_child;
+        Ast_Node_Index low = builder->nodes[base].next_sibling;
+        Constant_Value low_value = builder->constants[low];
+        if (low_value.status != CONSTANT_STATUS_OK || low_value.integer < 0 ||
+            low_value.integer > bound_max) {
+            return -1;
+        }
+        if (not node->payload.slice.is_end_omitted) {
+            Constant_Value end_value = builder->constants[node->last_child];
+            if (end_value.status != CONSTANT_STATUS_OK || end_value.integer < 0 ||
+                end_value.integer > bound_max) {
+                return -1;
+            }
+            int64_t count = end_value.integer - low_value.integer - skipped_count;
+            if (count < 0) {
+                return -1;
+            }
+            return count;
+        }
+        skipped_count += low_value.integer;
+        if (skipped_count > bound_max) {
+            return -1;
+        }
+        current = base;
+    }
+
+    // Unreachable: a chain of slices is shorter than the number of nodes.
+    assert(false);
+    return -1;
+}
+
+/**
  * Writes the length of `expression` if it is an array, after its address, so that the two are an
  * array slice of all of its elements. Everything that works on the elements takes an array slice,
  * so an array is made into one where it is given to something that does.
@@ -8842,9 +8905,10 @@ static bool wasm_build_code_section_body_slice(Wasm_Builder *builder, Ast_Node_I
  * `a[i] += 1`, or a range of elements, such as `a[1:3] = b`. The address of an element is computed
  * first and kept in a local while the value is evaluated, see
  * `wasm_build_code_section_body_place_store`. A range of elements is copied from the array or the
- * array slice on the right, which must have as many elements of the same type, or the program
- * traps. The copy is a `memory.copy`, which is right when the two overlap. Returns false after it
- * recorded an error.
+ * array slice on the right, which must have as many elements of the same type: when both lengths
+ * are known when the program is compiled, see `wasm_range_length_known`, it is an error that they
+ * differ, and otherwise the program traps. The copy is a `memory.copy`, which is right when the
+ * two overlap. Returns false after it recorded an error.
  */
 static bool wasm_build_code_section_body_element_assignment(Wasm_Builder *builder,
                                                             Ast_Node_Index definition,
@@ -8879,6 +8943,25 @@ static bool wasm_build_code_section_body_element_assignment(Wasm_Builder *builde
         if (not wasm_type_equals(wasm_type_element(target_type), wasm_type_element(value_type))) {
             return wasm_fail(builder, WASM_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH,
                              wasm_expression_subject(builder, definition, value));
+        }
+        int64_t target_count = wasm_range_length_known(builder, target);
+        int64_t value_count = wasm_range_length_known(builder, value);
+        if (target_count >= 0 && value_count >= 0 && target_count != value_count) {
+            wasm_fail(builder, WASM_BUILD_STATUS_RANGE_LENGTH_MISMATCH,
+                      wasm_expression_subject(builder, definition, target));
+            builder->length_first = target_count;
+            builder->length_second = value_count;
+            // The node of a slice is where it ends, so the label is at what is sliced.
+            Ast_Node_Index sliced = value;
+            // Each step goes down one level, so there are fewer steps than nodes.
+            for (size_t i = 0; i < builder->node_count; i += 1) {
+                if (builder->nodes[sliced].node_type != AST_NODE_TYPE_SLICE) {
+                    break;
+                }
+                sliced = builder->nodes[sliced].first_child;
+            }
+            builder->value_offset = builder->nodes[sliced].source_offset;
+            return false;
         }
         wasm_array_decay(builder, value);
 

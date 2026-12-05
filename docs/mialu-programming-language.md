@@ -2087,7 +2087,7 @@ sum :: proc(elements: []Int) Int ->
 
 `sum(a)` adds all the elements of `a`, and `sum(a[1:4])` those from index 1 up to index 4. A slice can be passed on to another procedure, and it can be sliced again. A slice is a value, the address of the elements and their number, so it can also be returned, as in `middle :: proc(values: []Int) []Int`, and kept in a field of a struct, see [Structs](#structs), but not in a global variable. It is good as long as the elements that it views are: a slice of an array is good until the procedure that defines the array returns, so a slice of it must not be returned from that procedure or kept anywhere that outlives it, and a slice of elements that [`make`](#make) made is good until they are destroyed. A `for` statement can go through the elements of a slice, see [For statements](#for-statements).
 
-A range of elements is assigned to with `=` and a slice on the left. The value on the right is an array or a slice, and it must have as many elements as the range, or else the program traps. The elements are copied, and the copy is right also when the two ranges overlap:
+A range of elements is assigned to with `=` and a slice on the left, which is how the elements of one array slice are assigned to another. The value on the right is an array or a slice, and it must have as many elements as the range. Either side can leave out bounds, as in `a[:3] = b[2:]`. The elements are copied, and the copy is right also when the two ranges overlap:
 
 ```mialu
 array_element_range_assignment :: proc() Int ->
@@ -2096,7 +2096,28 @@ array_element_range_assignment :: proc() Int ->
     return sum(a)
 ```
 
-`array_element_range_assignment` returns 69. The elements of the value must be of the type of the elements of the range. The assignment operators such as `+=` are for one element, so `a[0:3] += 1` is an error.
+`array_element_range_assignment` returns 69.
+
+When the lengths of both sides are known when the program is compiled and they differ, it is a compile error, so the program is not built. When either is only known when the program runs, the program traps if they differ. A length is known when the program is compiled for:
+
+- an array,
+- a slice whose bounds are [constants](#constants), such as `a[1:3]` and `a[:SIZE]`, where a low bound that is left out is the constant 0,
+- a slice without a high bound whose low bound is a constant and which slices something of a known length, such as `numbers[2:]` for an array `numbers`.
+
+It is not known for a slice that a variable, a parameter or a field holds, whatever it was given, or for the elements of a dynamic array without a high bound.
+
+```mialu
+range_lengths :: proc(count: Int) ->
+    a := [const]Int { 1, 2, 3 }
+    b := [const]Int { 4, 5, 6 }
+    a[:2] = b[1:]     // Both have 2 elements.
+    // a[:2] = b      // A compile error: 2 elements and 3.
+    a[:2] = b[:count] // Traps unless count is 2.
+```
+
+A slice on the left without bounds, `a[:] = b`, copies to all the elements of `a`. Without the brackets, `view = other` copies nothing: it makes the variable `view`, which holds a slice, view other elements.
+
+The elements of the value must be of the type of the elements of the range. The assignment operators such as `+=` are for one element, so `a[0:3] += 1` is an error.
 
 The number of elements of an array or an array slice is given by the built-in procedure [`length_of`](#length_of), as an `Int`: `length_of(a)` for the array `a`.
 

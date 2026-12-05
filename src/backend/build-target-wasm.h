@@ -435,6 +435,12 @@ typedef enum {
     WASM_BUILD_STATUS_POINTER_TARGET_TYPE_MISMATCH,
     WASM_BUILD_STATUS_RANGE_TYPE_INVALID,
     /**
+     * A range of elements is assigned another number of elements, both known when the program is
+     * compiled. The subject is the range, `length_first` is its length, `length_second` is the
+     * length of the value, and `value_offset` is where the value is.
+     */
+    WASM_BUILD_STATUS_RANGE_LENGTH_MISMATCH,
+    /**
      * A `return` that gives more values or fewer than the procedure has return types, or a
      * definition of several names whose call returns another number of values.
      * The subject is the name of the procedure, or of the first of the names.

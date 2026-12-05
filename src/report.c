@@ -931,6 +931,14 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "the length of an array is known when the program is compiled",
         .help = "compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'",
     },
+    [ERROR_CODE_RANGE_LENGTH_MISMATCH] = {
+        .title = "a range of {detail} cannot be assigned {other}",
+        .label = "this range has {detail}",
+        .second_label = "this has {other}",
+        .note = "the elements are copied one for one, so the two must have as many elements, and "
+                "both lengths are known when the program is compiled",
+        .help = "assign as many elements as the range has, as in 'a[0:2] = b[0:2]'",
+    },
     [ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH] = {
         .title = "an array and a string of different lengths cannot be compared: {detail} and "
                  "{other}",
@@ -1268,6 +1276,7 @@ static Error_Code const REPORT_X64_CODES[] = {
     [X64_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH,
     [X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_LENGTH_MISMATCH,
     [X64_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH,
+    [X64_BUILD_STATUS_RANGE_LENGTH_MISMATCH] = ERROR_CODE_RANGE_LENGTH_MISMATCH,
     [X64_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID] = ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID] = ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_ARRAY_ELEMENT_TYPE_MISMATCH] = ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH,
@@ -1336,6 +1345,7 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_COMPARISON_ARRAY_KIND_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH,
     [WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_ARRAY_LENGTH_MISMATCH,
     [WASM_BUILD_STATUS_COMPARISON_STRING_LENGTH_MISMATCH] = ERROR_CODE_COMPARISON_STRING_LENGTH_MISMATCH,
+    [WASM_BUILD_STATUS_RANGE_LENGTH_MISMATCH] = ERROR_CODE_RANGE_LENGTH_MISMATCH,
     [WASM_BUILD_STATUS_BITWISE_OPERAND_TYPE_INVALID] = ERROR_CODE_BITWISE_OPERAND_TYPE_INVALID,
     [WASM_BUILD_STATUS_ARITHMETIC_OPERAND_TYPE_INVALID] =
         ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID,
@@ -1836,7 +1846,8 @@ void report_x64_error(Reporter const *reporter, char const *path, Str source,
     }
     char first_length[32] = "";
     char second_length[32] = "";
-    if (result.status == X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH) {
+    if (result.status == X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH ||
+        result.status == X64_BUILD_STATUS_RANGE_LENGTH_MISMATCH) {
         // The text has the word too, which is "element" for one and "elements" for any other
         // number.
         int first_size = snprintf(first_length, sizeof(first_length), "%" PRId64 " element%s",
@@ -1896,7 +1907,8 @@ void report_wasm_error(Reporter const *reporter, char const *path, Str source,
     }
     char first_length[32] = "";
     char second_length[32] = "";
-    if (result.status == WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH) {
+    if (result.status == WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH ||
+        result.status == WASM_BUILD_STATUS_RANGE_LENGTH_MISMATCH) {
         // The text has the word too, which is "element" for one and "elements" for any other
         // number.
         int first_size = snprintf(first_length, sizeof(first_length), "%" PRId64 " element%s",
