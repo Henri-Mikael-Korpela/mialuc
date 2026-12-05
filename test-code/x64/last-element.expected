@@ -1,0 +1,10 @@
+of_array() is 9
+of_slice() is 345
+of_dynamic_array() is 46
+of_made_elements() is 42
+of_numbers_of_other_sizes() is 29932
+of_other_elements() is 811
+of_strings_and_structs() is 5539
+argument_evaluated_once() is 31
+as_argument() is 42
+exit code: 0

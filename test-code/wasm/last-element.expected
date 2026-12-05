@@ -1,0 +1,12 @@
+of_array, 9: 9n
+of_slice, 345: 345n
+of_dynamic_array, 46: 46n
+of_made_elements, 42: 42n
+of_numbers_of_other_sizes, 29932: 29932n
+of_other_elements, 811: 811n
+of_strings_and_structs, 5539: 5539n
+argument_evaluated_once, 31: 31n
+as_argument, 42: 42n
+of_nothing with two elements, 2: 2n
+No elements traps: unreachable
+exit code: 0

@@ -93,6 +93,8 @@
        separated by commas. A call that gives several values is accepted only there.
      - `length_of` is a built-in procedure, so it is a call of a name that nothing in the program
        defines. It takes one array, array slice or `Str`.
+     - `last_element_of` is a built-in procedure like `length_of`. It takes one array, dynamic
+       array or array slice, and gives its last element, which is a value and not a place.
      - A `Str` can be subscripted, `s[i]`, which is the `Rune` of the character at the index, and
        the grammar cannot tell it from the subscript of an array. It can be sliced as well,
        `s[low:high]`, which is a `Str` of the characters from `low` up to `high`, where either bound

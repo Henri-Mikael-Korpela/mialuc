@@ -711,6 +711,9 @@ static bool            wasm_build_code_section_body_dereference_assignment(
                                                                Wasm_Builder *builder,
                                                                Ast_Node_Index definition,
                                                                Ast_Node_Index assignment);
+static void            wasm_build_code_section_body_last_element_of(Wasm_Builder *builder,
+                                                                   Ast_Node_Index procedure,
+                                                                   Wasm_Type type);
 static bool            wasm_build_code_section_body_element_address(Wasm_Builder *builder,
                                                                Ast_Node_Index definition,
                                                                Ast_Node_Index subscript);
@@ -3854,6 +3857,10 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
                    str_equals(name, STR("try_str_to_int"))) {
             is_argument_valid = argument_type.kind == WASM_VALUE_TYPE_STR;
         }
+        // `last_element_of` takes a sequence, and a string is not one.
+        if (str_equals(name, STR("last_element_of"))) {
+            is_argument_valid = wasm_type_is_sequence(argument_type);
+        }
         // `utf8_decode` takes an array or an array slice of bytes.
         if (str_equals(name, STR("utf8_decode"))) {
             is_argument_valid = wasm_type_is_sequence(argument_type) &&
@@ -4906,6 +4913,17 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
         // A built-in procedure returns an `Int`, the length of an array, except `int_to_i32`,
         // which returns an `I32`, and `str_to_c_str`, which returns a `C_Str`.
         if (wasm_call_is_built_in(builder, expression)) {
+            if (str_equals(builder->nodes[expression].payload.call.name,
+                           STR("last_element_of"))) {
+                if (node->first_child == AST_NODE_INDEX_NONE) {
+                    return wasm_type_make(WASM_VALUE_TYPE_NONE);
+                }
+                Wasm_Type sequence = wasm_expression_type(builder, node->first_child);
+                if (not wasm_type_is_sequence(sequence)) {
+                    return wasm_type_make(WASM_VALUE_TYPE_NONE);
+                }
+                return wasm_type_element(sequence);
+            }
             if (str_equals(builder->nodes[expression].payload.call.name, STR("int_to_i32"))) {
                 return wasm_type_make(WASM_VALUE_TYPE_I32);
             }
@@ -6482,6 +6500,12 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE &&
             str_equals(node->payload.call.name, STR("try_int_to_byte"))) {
             wasm_build_code_section_body_try_int_to_byte(builder, procedure);
+            break;
+        }
+        if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE &&
+            str_equals(node->payload.call.name, STR("last_element_of"))) {
+            wasm_build_code_section_body_last_element_of(
+                builder, procedure, wasm_expression_type(builder, node->first_child));
             break;
         }
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE) {
@@ -8445,6 +8469,30 @@ static bool wasm_build_code_section_body_subscript(Wasm_Builder *builder,
     wasm_element_address_write(builder, procedure, wasm_type_stride_bytes(builder, element));
     wasm_slots_load_from_stack(builder, procedure, element, 0);
     return true;
+}
+
+/**
+ * Writes the instructions of the built-in procedure `last_element_of`, whose argument, a sequence of
+ * the type `type`, was written already as the address of its first element and its length: the
+ * address of the element at the length minus one, and the load of its slots. A sequence with no
+ * elements has the index -1, which traps as any index outside of a sequence does.
+ */
+static void wasm_build_code_section_body_last_element_of(Wasm_Builder *builder,
+                                                         Ast_Node_Index procedure,
+                                                         Wasm_Type type) {
+    assert(wasm_type_is_sequence(type));
+
+    Wasm_Type element = wasm_type_element(type);
+    size_t length = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
+
+    wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_TEE, length);
+    wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, length);
+    wasm_write_byte(&builder->writer, WASM_OPCODE_I64_EXTEND_I32_U);
+    wasm_write_byte(&builder->writer, WASM_OPCODE_I64_CONST);
+    wasm_write_signed(&builder->writer, 1);
+    wasm_write_byte(&builder->writer, WASM_OPCODE_I64_SUB);
+    wasm_element_address_write(builder, procedure, wasm_type_stride_bytes(builder, element));
+    wasm_slots_load_from_stack(builder, procedure, element, 0);
 }
 
 /**

@@ -2823,6 +2823,26 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         Semantic_Binding binding = specializer->bindings[expression];
         Str name = node->payload.call.name;
         if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+            // `last_element_of` gives an element, whose type is what follows the brackets.
+            if (str_equals(name, STR("last_element_of"))) {
+                Specialize_Type_Text sequence = {.length = 0, .is_overflowed = false};
+                if (node->first_child == AST_NODE_INDEX_NONE ||
+                    not specialize_expression_type(specializer, node->first_child, depth + 1,
+                                                   &sequence)) {
+                    return false;
+                }
+                Str whole = specialize_text_str(&sequence);
+                size_t close = 0;
+                while (close < whole.length && whole.bytes[close] != ']') {
+                    close += 1;
+                }
+                if (close == whole.length || whole.bytes[0] != '[') {
+                    return false;
+                }
+                specialize_text_append(text,
+                                       str_make(whole.bytes + close + 1, whole.length - close - 1));
+                return not text->is_overflowed;
+            }
             // The built-in procedures that give one value.
             char const *type = NULL;
             if (str_equals(name, STR("length_of"))) {

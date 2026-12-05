@@ -718,6 +718,11 @@ static void         x64_c_conversion_write       (X64_Builder *builder,
 static X64_Type     x64_number_type              (Constant_Type type);
 static void         x64_float_convert_write      (X64_Builder *builder, X64_Type_Kind source,
                                                   X64_Type_Kind target);
+static bool         x64_call_is_last_element_of  (X64_Builder const *builder,
+                                                  Ast_Node_Index expression);
+static void         x64_last_element_of_write    (X64_Builder *builder,
+                                                  X64_Expression_Frame const *frame,
+                                                  X64_Type type, int32_t place);
 static bool         x64_call_is_try_int_to_byte  (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static void         x64_try_int_to_byte_write    (X64_Builder *builder,
@@ -3571,6 +3576,10 @@ static bool x64_return_one_write(X64_Builder *builder, Ast_Node_Index value,
         // An expression that the target does not build has no type.
         return x64_fail_unsupported(builder);
     }
+    // `last_element_of` of what is not a sequence has no type, and writing the call says why.
+    if (value_type.kind == X64_TYPE_KIND_NONE && x64_call_is_last_element_of(builder, value)) {
+        return x64_expression_write(builder, value, return_type, X64_MODE_VALUE, true);
+    }
     if (not x64_type_accepts(builder, return_type, value)) {
         // The call of a procedure that returns nothing is in here too.
         x64_fail(builder, X64_BUILD_STATUS_RETURN_TYPE_MISMATCH, name);
@@ -5407,6 +5416,14 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
         x64_try_str_to_int_write(builder, frame, place);
         return true;
     }
+    if (str_equals(name, STR("last_element_of"))) {
+        if (type.kind != X64_TYPE_KIND_ARRAY && type.kind != X64_TYPE_KIND_DYNAMIC &&
+            type.kind != X64_TYPE_KIND_SLICE) {
+            return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+        }
+        x64_last_element_of_write(builder, frame, type, place);
+        return true;
+    }
     if (str_equals(name, STR("length_of"))) {
         if (type.kind == X64_TYPE_KIND_STR) {
             x64_string_length_write(builder, place);
@@ -5424,6 +5441,33 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
     int32_t target = x64_stack_push(builder, 1);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
     return true;
+}
+
+/**
+ * Writes the built-in procedure `last_element_of`, whose argument, an array, an array slice or a
+ * dynamic array of the type `type`, is on the stack of values at `place`, and gives the element at
+ * its length minus one in place of it. A sequence with no elements stops the program, as an index
+ * that is out of bounds does.
+ */
+static void x64_last_element_of_write(X64_Builder *builder, X64_Expression_Frame const *frame,
+                                      X64_Type type, int32_t place) {
+    X64_Type element = x64_type_element(type);
+
+    x64_sequence_length_load(builder, type, X64_REGISTER_RAX, place);
+    x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RAX, X64_REGISTER_RAX);
+    x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
+    x64_write_add_immediate(builder, X64_REGISTER_RAX, -1);
+    size_t stride = x64_type_stride_bytes(builder, element);
+    if (stride != 1) {
+        x64_write_load_integer(builder, X64_REGISTER_RCX, (int64_t)stride);
+        x64_write_multiply(builder, X64_REGISTER_RAX, X64_REGISTER_RCX);
+    }
+    // The first word of every sequence is the address of its first element.
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, place);
+    x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RCX, X64_REGISTER_RAX);
+    x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R10);
+    x64_stack_pop(builder, builder->stack_words - frame->stack_start);
+    x64_memory_load(builder, element, X64_REGISTER_R10);
 }
 
 /**
@@ -7427,6 +7471,17 @@ static Constant_C_Conversion const *x64_call_c_conversion(X64_Builder const *bui
 }
 
 /**
+ * Returns whether `expression` is a call of the built-in procedure `last_element_of` with an
+ * argument.
+ */
+static bool x64_call_is_last_element_of(X64_Builder const *builder, Ast_Node_Index expression) {
+    return builder->nodes[expression].node_type == AST_NODE_TYPE_CALL &&
+           x64_call_is_built_in(builder, expression) &&
+           builder->nodes[expression].first_child != AST_NODE_INDEX_NONE &&
+           str_equals(builder->nodes[expression].payload.call.name, STR("last_element_of"));
+}
+
+/**
  * Returns whether `expression` is a call of the built-in procedure `try_int_to_byte`.
  */
 static bool x64_call_is_try_int_to_byte(X64_Builder const *builder, Ast_Node_Index expression) {
@@ -7650,7 +7705,8 @@ static X64_Type x64_expression_type(X64_Builder const *builder, Ast_Node_Index e
         Ast_Node_Type node_type = builder->nodes[current].node_type;
         if (node_type != AST_NODE_TYPE_ADDRESS_OF && node_type != AST_NODE_TYPE_DEREFERENCE &&
             node_type != AST_NODE_TYPE_FIELD_ACCESS && node_type != AST_NODE_TYPE_SUBSCRIPT &&
-            node_type != AST_NODE_TYPE_SLICE) {
+            node_type != AST_NODE_TYPE_SLICE &&
+            not x64_call_is_last_element_of(builder, current)) {
             break;
         }
         // The member of an enum and a field of the information about an enum are no places.
@@ -7691,6 +7747,15 @@ static X64_Type x64_expression_type(X64_Builder const *builder, Ast_Node_Index e
             type = field_type;
             break;
         }
+        case AST_NODE_TYPE_CALL:
+            // `last_element_of`, which gives an element of what it is given, but not a character
+            // of a string.
+            if (type.kind != X64_TYPE_KIND_ARRAY && type.kind != X64_TYPE_KIND_DYNAMIC &&
+                type.kind != X64_TYPE_KIND_SLICE) {
+                return x64_type_make(X64_TYPE_KIND_NONE);
+            }
+            type = x64_type_element(type);
+            break;
         case AST_NODE_TYPE_SLICE:
         case AST_NODE_TYPE_SUBSCRIPT:
             // A string is subscripted by the code point, which is a `Rune`.

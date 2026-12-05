@@ -1543,6 +1543,11 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
         }
         if (value_node->node_type == AST_NODE_TYPE_CALL &&
             binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+            // `last_element_of` gives an element of its argument.
+            if (str_equals(value_node->payload.call.name, STR("last_element_of"))) {
+                return main_expression_type_write(nodes, bindings, constants, node_count, value,
+                                                  depth + 1, text, text_size_bytes);
+            }
             // `make` gives a value of the type that it is given as its first argument.
             if (str_equals(value_node->payload.call.name, STR("make")) &&
                 value_node->first_child != AST_NODE_INDEX_NONE) {
@@ -1686,6 +1691,19 @@ static bool main_expression_type_write(Ast_Node const *nodes, Semantic_Binding c
             break;
         }
         if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+            if (str_equals(node->payload.call.name, STR("last_element_of"))) {
+                char sequence[256] = "";
+                if (node->first_child == AST_NODE_INDEX_NONE ||
+                    not main_expression_type_write(nodes, bindings, constants, node_count,
+                                                   node->first_child, depth + 1, sequence,
+                                                   sizeof(sequence))) {
+                    return false;
+                }
+                char const *close = sequence[0] == '[' ? strchr(sequence, ']') : NULL;
+                return close != NULL &&
+                       main_text_write(text, text_size_bytes,
+                                       str_make(close + 1, strlen(close + 1)));
+            }
             return main_built_in_result_write(node->payload.call.name, 0, text, text_size_bytes);
         }
         if (binding.kind == SEMANTIC_BINDING_KIND_CONSTANT) {
@@ -2253,6 +2271,9 @@ static char const *main_built_in_signature(Str name) {
     }
     if (str_equals(name, STR("append"))) {
         return "proc(array: ^[dynamic]T, value: T, ...)";
+    }
+    if (str_equals(name, STR("last_element_of"))) {
+        return "proc(elements: [N]T | [dynamic]T | []T) T";
     }
     if (str_equals(name, STR("length_of"))) {
         return "proc(elements: [N]T | [dynamic]T | []T | Str) Int";
