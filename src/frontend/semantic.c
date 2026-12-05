@@ -1617,6 +1617,7 @@ bool semantic_is_built_in_procedure(Str name) {
     return str_equals(name, STR("append")) || str_equals(name, STR("destroy")) ||
            str_equals(name, STR("try_int_to_byte")) || str_equals(name, STR("length_of")) ||
            str_equals(name, STR("make")) || str_equals(name, STR("last_element_of")) ||
+           str_equals(name, STR("last_index_of")) ||
            str_equals(name, STR("str_to_c_str")) || str_equals(name, STR("try_str_to_int")) ||
            str_equals(name, STR("utf8_decode")) || str_equals(name, STR("int_to_i32")) ||
            str_equals(name, STR("int_to_str")) || constant_c_conversion_find(name) != NULL;

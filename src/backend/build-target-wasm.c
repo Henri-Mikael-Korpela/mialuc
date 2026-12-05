@@ -3857,8 +3857,9 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
                    str_equals(name, STR("try_str_to_int"))) {
             is_argument_valid = argument_type.kind == WASM_VALUE_TYPE_STR;
         }
-        // `last_element_of` takes a sequence, and a string is not one.
-        if (str_equals(name, STR("last_element_of"))) {
+        // `last_element_of` and `last_index_of` take a sequence, and a string is not one.
+        if (str_equals(name, STR("last_element_of")) ||
+            str_equals(name, STR("last_index_of"))) {
             is_argument_valid = wasm_type_is_sequence(argument_type);
         }
         // `utf8_decode` takes an array or an array slice of bytes.
@@ -6523,6 +6524,12 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
             wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_SET, length);
             wasm_write_byte(&builder->writer, WASM_OPCODE_DROP);
             wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, length);
+            // `last_index_of` is one less than the length.
+            if (str_equals(node->payload.call.name, STR("last_index_of"))) {
+                wasm_write_byte(&builder->writer, WASM_OPCODE_I64_CONST);
+                wasm_write_signed(&builder->writer, 1);
+                wasm_write_byte(&builder->writer, WASM_OPCODE_I64_SUB);
+            }
             break;
         }
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_CONSTANT) {

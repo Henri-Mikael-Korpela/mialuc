@@ -5424,7 +5424,15 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
         x64_last_element_of_write(builder, frame, type, place);
         return true;
     }
-    if (str_equals(name, STR("length_of"))) {
+    // `last_index_of` takes a sequence, and a string is not one. It is the length of it minus one.
+    if (str_equals(name, STR("last_index_of"))) {
+        if (type.kind != X64_TYPE_KIND_ARRAY && type.kind != X64_TYPE_KIND_DYNAMIC &&
+            type.kind != X64_TYPE_KIND_SLICE) {
+            return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+        }
+        x64_sequence_length_load(builder, type, X64_REGISTER_RAX, place);
+        x64_write_add_immediate(builder, X64_REGISTER_RAX, -1);
+    } else if (str_equals(name, STR("length_of"))) {
         if (type.kind == X64_TYPE_KIND_STR) {
             x64_string_length_write(builder, place);
         } else if (type.kind != X64_TYPE_KIND_ARRAY && type.kind != X64_TYPE_KIND_DYNAMIC &&

@@ -1,0 +1,10 @@
+of_array: 2
+of_slice: 220
+of_dynamic_array: 2
+of_made_elements: 41
+element_at_last_index: 32
+of_nothing 2: 1
+of_nothing 0: -1
+argument_evaluated_once: 31
+in_expressions: 618
+exit code: 0

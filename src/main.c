@@ -1130,7 +1130,7 @@ static bool main_built_in_result_write(Str name, size_t result_index, char *text
     } else if (str_equals(name, STR("utf8_decode")) && result_index < 2) {
         type = result_index == 0 ? "Str" : "Bool";
     } else if (result_index == 0) {
-        if (str_equals(name, STR("length_of"))) {
+        if (str_equals(name, STR("length_of")) || str_equals(name, STR("last_index_of"))) {
             type = "Int";
         } else if (str_equals(name, STR("int_to_i32"))) {
             type = "I32";
@@ -2274,6 +2274,9 @@ static char const *main_built_in_signature(Str name) {
     }
     if (str_equals(name, STR("last_element_of"))) {
         return "proc(elements: [N]T | [dynamic]T | []T) T";
+    }
+    if (str_equals(name, STR("last_index_of"))) {
+        return "proc(elements: [N]T | [dynamic]T | []T) Int";
     }
     if (str_equals(name, STR("length_of"))) {
         return "proc(elements: [N]T | [dynamic]T | []T | Str) Int";

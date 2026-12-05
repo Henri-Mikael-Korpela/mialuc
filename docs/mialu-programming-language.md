@@ -74,6 +74,7 @@
   - [append](#append)
   - [length_of](#length_of)
   - [last_element_of](#last_element_of)
+  - [last_index_of](#last_index_of)
   - [int_to_i32](#int_to_i32)
   - [int_to_str](#int_to_str)
   - [str_to_c_str](#str_to_c_str)
@@ -2834,6 +2835,7 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`append`](#append) | the address of a dynamic array, and one or more values | nothing: the values are at the end of the dynamic array |
 | [`length_of`](#length_of) | an array, a dynamic array, an array slice or a `Str` | the number of its elements or characters, an `Int` |
 | [`last_element_of`](#last_element_of) | an array, a dynamic array or an array slice | its last element |
+| [`last_index_of`](#last_index_of) | an array, a dynamic array or an array slice | the index of its last element, an `Int` |
 | [`int_to_i32`](#int_to_i32) | an `Int` or an `I64` | an `I32` of it, and stops the program when it is not from -2147483648 to 2147483647 |
 | [`int_to_str`](#int_to_str) | an integer that is known when the program is compiled | its decimal text, a string that is a constant |
 | [`str_to_c_str`](#str_to_c_str) | a `Str` | a `C_Str`, a copy of it that ends with a zero |
@@ -2903,6 +2905,22 @@ last_of_each :: proc() Int ->
 `last_of_each` returns 965. `last_element_of(numbers)` is what `numbers[length_of(numbers) - 1]` is, but the sequence is written once, and it is worked out once, so `last_element_of(read_lines())` calls `read_lines` one time. A sequence with no elements has no last one, and the program traps, as it does for an index that is outside of an array, so look at `length_of` first when the sequence can be empty.
 
 The value is a copy of the element. It is not a place, so it is not assigned to or pointed to, and no field is read of it right away: assign to `numbers[length_of(numbers) - 1]`, or take its address with `%`, and read a field of a struct from a variable that is given the element. A `Str` is not a sequence of this kind, so `last_element_of` of one is an error. An argument of another type is an error too.
+
+### last_index_of
+
+`last_index_of` gives the index of the last element of an array, a [dynamic array](#dynamic-arrays) or an array slice, which is the number of its elements minus one. It takes one argument, and gives an `Int`:
+
+```mialu
+last_indices :: proc() Int ->
+    numbers := [const]Int { 3, 6, 9 }
+    grown := [dynamic]Int
+    append(%grown, 4, 5)
+    return last_index_of(numbers) * 100 + last_index_of(numbers[:2]) * 10 + last_index_of(grown)
+```
+
+`last_indices` returns 211. `last_index_of(numbers)` is what `length_of(numbers) - 1` is, so a sequence with no elements gives -1, and nothing stops the program until the number is used as an index. That makes `last_index_of(numbers) - 1`, the index before the last, and a count down from the last index to 0 work without a case of their own for such a sequence. Use [`last_element_of`](#last_element_of) when it is the element that is wanted and not its index.
+
+A `Str` is not a sequence of this kind, so `last_index_of` of one is an error, and so is an argument of another type.
 
 ### int_to_i32
 

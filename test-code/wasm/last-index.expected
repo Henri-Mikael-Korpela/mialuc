@@ -1,0 +1,10 @@
+of_array, 2: 2n
+of_slice, 220: 220n
+of_dynamic_array, 2: 2n
+of_made_elements, 41: 41n
+element_at_last_index, 32: 32n
+of_nothing 2, 1: 1n
+of_nothing 0, -1: -1n
+argument_evaluated_once, 31: 31n
+in_expressions, 618: 618n
+exit code: 0

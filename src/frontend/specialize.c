@@ -2845,7 +2845,7 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
             }
             // The built-in procedures that give one value.
             char const *type = NULL;
-            if (str_equals(name, STR("length_of"))) {
+            if (str_equals(name, STR("length_of")) || str_equals(name, STR("last_index_of"))) {
                 type = "Int";
             } else if (str_equals(name, STR("int_to_i32"))) {
                 type = "I32";
