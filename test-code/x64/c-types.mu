@@ -39,7 +39,7 @@ ascending :: proc(first: ^C_Int, second: ^C_Int) C_Int ->
 
 /// A polymorphic procedure takes a type of C like any other.
 last_of :: proc(values: []$T) T ->
-    return values[length_of(values) - 1]
+    return last_element_of(values)
 
 main :: proc() Int ->
     wrong := 0

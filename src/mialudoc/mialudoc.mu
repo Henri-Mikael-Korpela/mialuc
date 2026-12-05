@@ -1851,7 +1851,7 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
         if bytes_start_with(text, "## ") ->
             break
         text = text[0:index_of_trim_space_end(text)]
-        if length_of(text) == 0 or text[0] not= PIPE or text[length_of(text) - 1] not= PIPE ->
+        if length_of(text) == 0 or text[0] not= PIPE or last_element_of(text) not= PIPE ->
             continue
 
         // The cells are between the five bars of the row. A row with other bars is not one.

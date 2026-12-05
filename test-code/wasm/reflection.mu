@@ -61,7 +61,8 @@ sum_of_weekday_numbers :: proc() Int ->
 /// The members are in the order of the enum, so the last one is the last that is written.
 name_of_last_member :: proc() Str ->
     members := type_info_of(Weekday).members
-    return members[length_of(members) - 1].name
+    last := last_element_of(members)
+    return last.name
 
 middle_slice_length :: proc() Int ->
     return length_of(Color_Members[1:3])

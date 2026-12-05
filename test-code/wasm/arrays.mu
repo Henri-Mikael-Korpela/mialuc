@@ -232,7 +232,7 @@ fill_with_length :: proc() Int ->
     return sum(a)
 
 last_element :: proc(elements: []Int) Int ->
-    return elements[length_of(elements) - 1]
+    return last_element_of(elements)
 
 length_of_literal :: proc() Int ->
     return length_of([const]Int { 4, 5, 6, 7 })
