@@ -1,5 +1,5 @@
 // The built-in procedure `last_element_of`, which gives the last element of a compile-time array, an
-// array slice or a dynamic array, as `a[length_of(a) - 1]` does, but is given the sequence once.
+// array slice or a dynamic array, as `a[last_index_of(a)]` does, but is given the sequence once.
 // A sequence with no elements has no last one, so the program traps.
 
 package last_element

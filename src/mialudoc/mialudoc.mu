@@ -274,7 +274,7 @@ is_digit_at :: proc(bytes: []Byte, index: Int) Bool ->
 
 /// Where the first `**` is in `bytes`, which ends a text that is bold, or -1.
 find_double_star :: proc(bytes: []Byte) Int ->
-    for index in 0..<length_of(bytes) - 1 ->
+    for index in 0..<last_index_of(bytes) ->
         if bytes[index:index + 2] == "**" ->
             return index
     return -1
@@ -1993,7 +1993,7 @@ first_visible :: proc(bytes: []Byte) Int ->
 
 /// Where the `*/` that ends a block comment starts, from `from` on, or -1.
 find_comment_end :: proc(bytes: []Byte, from: Int) Int ->
-    for index in from..<length_of(bytes) - 1 ->
+    for index in from..<last_index_of(bytes) ->
         if bytes[index:index + 2] == "*/" ->
             return index
     return -1

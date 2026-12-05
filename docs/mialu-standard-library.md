@@ -82,7 +82,7 @@ Numbers are `Int` values, and the procedures work on every target.
 ```
 import "mu:math"
 
-index := mu.clamp(position, 0, length_of(items) - 1)
+index := mu.clamp(position, 0, last_index_of(items))
 ```
 
 ## slices

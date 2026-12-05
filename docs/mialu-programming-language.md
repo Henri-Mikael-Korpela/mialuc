@@ -2902,9 +2902,9 @@ last_of_each :: proc() Int ->
     return last_element_of(numbers) * 100 + last_element_of(numbers[:2]) * 10 + last_element_of(grown)
 ```
 
-`last_of_each` returns 965. `last_element_of(numbers)` is what `numbers[length_of(numbers) - 1]` is, but the sequence is written once, and it is worked out once, so `last_element_of(read_lines())` calls `read_lines` one time. A sequence with no elements has no last one, and the program traps, as it does for an index that is outside of an array, so look at `length_of` first when the sequence can be empty.
+`last_of_each` returns 965. `last_element_of(numbers)` is what `numbers[last_index_of(numbers)]` is, but the sequence is written once, and it is worked out once, so `last_element_of(read_lines())` calls `read_lines` one time. A sequence with no elements has no last one, and the program traps, as it does for an index that is outside of an array, so look at `length_of` first when the sequence can be empty.
 
-The value is a copy of the element. It is not a place, so it is not assigned to or pointed to, and no field is read of it right away: assign to `numbers[length_of(numbers) - 1]`, or take its address with `%`, and read a field of a struct from a variable that is given the element. A `Str` is not a sequence of this kind, so `last_element_of` of one is an error. An argument of another type is an error too.
+The value is a copy of the element. It is not a place, so it is not assigned to or pointed to, and no field is read of it right away: assign to `numbers[last_index_of(numbers)]`, or take its address with `%`, and read a field of a struct from a variable that is given the element. A `Str` is not a sequence of this kind, so `last_element_of` of one is an error. An argument of another type is an error too.
 
 ### last_index_of
 
