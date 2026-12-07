@@ -41,4 +41,16 @@ main :: proc() Int ->
     mu.str_builder_append_int(@smallest, -9223372036854775807 - 1)
     wrong += check("the smallest number", @smallest, "-9223372036854775808")
 
+    bytes := [3]Byte { 'a', 'b', 'c' }
+    appended := mu.str_builder_make()
+    mu.str_builder_append_bytes(@appended, bytes)
+    mu.str_builder_append_bytes(@appended, bytes[1:1])
+    mu.str_builder_append_bytes(@appended, bytes[1:])
+    wrong += check("bytes", @appended, "abcbc")
+
+    not_text := [1]Byte { 255 }
+    invalid := mu.str_builder_make()
+    mu.str_builder_append_bytes(@invalid, not_text)
+    wrong += check("bytes that are not UTF-8 give an empty text", @invalid, "")
+
     return wrong

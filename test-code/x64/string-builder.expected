@@ -2,4 +2,6 @@ zero
 a positive and a negative number
 the largest number
 the smallest number
+bytes
+bytes that are not UTF-8 give an empty text
 exit code: 0

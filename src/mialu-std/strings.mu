@@ -6,6 +6,12 @@ import "mu:encoding"
 Str_Builder :: struct ->
     data: [dynamic]Byte
 
+/// Adds `bytes` to the end of the bytes of `builder`, as they are. They are not checked, see
+/// `str_builder_to_str`.
+str_builder_append_bytes :: proc(builder: ^Str_Builder, bytes: []Byte) ->
+    for value in bytes ->
+        append(@builder.data, value)
+
 /// Adds the decimal text of `number` to the end of the bytes of `builder`, with a minus sign before
 /// the digits of a negative number.
 str_builder_append_int :: proc(builder: ^Str_Builder, number: Int) ->
@@ -47,10 +53,10 @@ str_builder_make :: proc() Str_Builder ->
     return Str_Builder{}
 
 /// The `Str` of the bytes of `builder`, which views them without a copy, so it is only good until
-/// the next append, as that can move the bytes.
+/// the next append, as that can move the bytes. It is empty when the bytes are not valid UTF-8.
 str_builder_to_str :: proc(builder: ^Str_Builder) Str ->
     text, is_valid := mu.utf8_decode(builder.data[:])
-    // Only whole UTF-8 characters are ever appended, so the bytes are always valid.
+    // Bytes that were appended as they are may not be valid UTF-8, and then the `Str` is empty.
     if not is_valid ->
         return ""
     return text

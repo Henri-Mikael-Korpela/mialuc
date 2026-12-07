@@ -17,3 +17,10 @@ appends_ints :: proc() Bool ->
     mu.str_builder_append_int(@builder, 9223372036854775807)
     mu.str_builder_append_int(@builder, -9223372036854775807 - 1)
     return has_text(@builder, "0-429223372036854775807-9223372036854775808")
+
+appends_bytes :: proc() Bool ->
+    bytes := [3]Byte { 'a', 'b', 'c' }
+    builder := mu.str_builder_make()
+    mu.str_builder_append_bytes(@builder, bytes)
+    mu.str_builder_append_bytes(@builder, bytes[1:])
+    return has_text(@builder, "abcbc")
