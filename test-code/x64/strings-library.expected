@@ -11,4 +11,6 @@ uppercase ASCII
 lowercase Unicode
 uppercase Unicode
 to lowercase ASCII
+to lowercase Unicode
+no memory
 exit code: 0

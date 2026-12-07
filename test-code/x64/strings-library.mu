@@ -51,4 +51,17 @@ main :: proc() Int ->
     wrong += check("to lowercase ASCII", is_lower and lower == "content-type @[ Ä")
     mu.deallocate(context.allocator, transmute([]Byte)lower)
 
+    unicode, is_unicode := mu.str_to_lowercase_unicode("ABC ÄÖ ΩЯ Ⱥ K İ 𐐀 Ā ā 1€")
+    wrong += check("to lowercase Unicode", is_unicode and unicode == "abc äö ωя ⱥ k i 𐐨 ā ā 1€")
+    mu.deallocate(context.allocator, transmute([]Byte)unicode)
+
+    memory := [4]Byte { .. = 0 }
+    arena := Arena_Allocator { memory = memory, used = 0 }
+    allocator := Allocator { arena = @arena, general_purpose = nil }
+    previous := context.allocator
+    context.allocator = @allocator
+    too_large, is_given := mu.str_to_lowercase_unicode("ABCDE")
+    context.allocator = previous
+    wrong += check("no memory", not is_given and too_large == "")
+
     return wrong

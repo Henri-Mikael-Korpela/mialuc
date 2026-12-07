@@ -160,6 +160,22 @@ str_to_lowercase_ascii :: proc(text: Str) (Str, Bool) ->
         copy[index] = value
     return bytes_to_str(copy), true
 
+/// Gives a copy of `text` with each character as its lowercase letter, see `unicode_lowercase`, and
+/// whether there was memory for it. The copy can have another number of bytes than `text`. The
+/// memory is of `context.allocator`: give it back with
+/// `mu.deallocate(context.allocator, transmute([]Byte)lowercase)`.
+str_to_lowercase_unicode :: proc(text: Str) (Str, Bool) ->
+    size := 0
+    for character in text ->
+        size += mu.utf8_code_length(mu.unicode_lowercase(cast(Int)character))
+    copy, is_given := mu.allocate(context.allocator, size)
+    if not is_given ->
+        return "", false
+    at := 0
+    for character in text ->
+        at += mu.utf8_encode_code(mu.unicode_lowercase(cast(Int)character), copy[at:])
+    return bytes_to_str(copy), true
+
 /// Makes a `Str` of `bytes`, which is a text of the ASCII range only, and says whether it could: the
 /// second value is `false`, and the `Str` is empty, when a byte is 128 or more, which is not a
 /// character of the ASCII range.

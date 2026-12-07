@@ -32,3 +32,9 @@ test_to_ascii :: proc() Bool ->
     result := is_lower and lower == "abz Ä"
     mu.deallocate(context.allocator, transmute([]Byte)lower)
     return result
+
+test_to_unicode :: proc() Bool ->
+    lower, is_lower := mu.str_to_lowercase_unicode("ÄΩ Ⱥ K 𐐀")
+    result := is_lower and lower == "äω ⱥ k 𐐨"
+    mu.deallocate(context.allocator, transmute([]Byte)lower)
+    return result

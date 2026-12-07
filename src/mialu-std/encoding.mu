@@ -43,6 +43,42 @@ utf8_decode :: proc(bytes: []Byte) (Str, Bool) ->
         at += following + 1
     return bytes_to_str(bytes), true
 
+/// The number of bytes that the UTF-8 of the code point `code` takes.
+utf8_code_length :: proc(code: Int) Int ->
+    match code ->
+        case 0..<0x80 ->
+            return 1
+        case 0x80..<0x800 ->
+            return 2
+        case 0x800..<0x10000 ->
+            return 3
+        case ->
+            return 4
+
+/// Puts the UTF-8 of the code point `code` at the start of `buffer`, and gives how many bytes it is.
+/// `code` is a character of Unicode, and the buffer has room for `utf8_code_length(code)` bytes.
+utf8_encode_code :: proc(code: Int, buffer: []Byte) Int ->
+    count := utf8_code_length(code)
+    rest := code
+    // The bytes that continue the first one have 6 bits each, from the last one.
+    for back in 1..<count ->
+        continuation, _ := try_int_to_byte(0x80 + rest mod 64)
+        buffer[count - back] = continuation
+        rest /= 64
+    // The first byte says how many there are.
+    match count ->
+        case 2 ->
+            rest += 0xC0
+        case 3 ->
+            rest += 0xE0
+        case 4 ->
+            rest += 0xF0
+        case ->
+            rest += 0
+    leading, _ := try_int_to_byte(rest)
+    buffer[0] = leading
+    return count
+
 /// The number of bytes that the UTF-8 of a character takes.
 utf8_length :: proc(character: Rune) Int ->
     match character ->
