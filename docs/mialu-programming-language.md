@@ -32,6 +32,7 @@
   - [Shift operators](#shift-operators)
   - [Address of and dereference operators### Address of and dereference operators](#address-of-and-dereference-operators-address-of-and-dereference-operators)
   - [Casts](#casts)
+  - [Transmutes](#transmutes)
 - [Constants](#constants)
 - [Variables](#variables)
   - [Global variables](#global-variables)
@@ -196,7 +197,7 @@ or
 package proc
 rem return
 struct
-type_id type_info_of type_of
+transmute type_id type_info_of type_of
 union
 ```
 
@@ -225,7 +226,7 @@ of operator override
 private public
 ref
 safe self switch super
-this throw throws trait transmute try type_id_of
+this throw throws trait try type_id_of
 unsafe use
 virtual
 where while
@@ -786,6 +787,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `rem`    | Remainder. What is left of the division that rounds down, see [Arithmetic operators](#arithmetic-operators). | 6 | `x := -7 rem 3` makes `x` 2 |
 | `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
 | `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `%`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
+| `transmute` | Transmute. `transmute(Type)` is written before its operand, and gives the memory of its value another type, without a copy. It binds like `%`. See [Transmutes](#transmutes). | 7 | `transmute([]Byte)s` is the bytes of the `Str` `s` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
 | `.`      | Field access. The name of a field after a struct object, which is a name, an element of an array, what a pointer points to, or another field. See [Fields](#fields). | 8 | `p.age` is the field `age` of `p` |
 | `[ : ]`  | Slice. The two bounds of an array slice between brackets, separated by a colon. It includes the low bound and excludes the high bound. See [Array slices](#array-slices). | 8 | `a[1:4]` has the elements 1 through 3 |
@@ -1200,6 +1202,19 @@ degree_sign :: proc() Byte ->
 ```
 
 > **Lessons learnt from C** In C, a cast is written `(int)x` whatever it does, so one spelling converts a number, throws away the high bits of another, and reinterprets a pointer as an integer, and it is easy to confuse with a parenthesized expression. In Mialu a cast is a keyword that is found by searching for it, and it is allowed only where nothing is lost.
+
+### Transmutes
+
+A cast makes a new value of another type, and a transmute does not: `transmute(Type)` is written before an operand, as `cast` is, and reinterprets the memory of its value as the type, so the result is not a copy, and it views the same memory as the operand. It is how a [`Str`](#strings) is read as bytes, which a program that sends text, counts its bytes or looks at them one by one needs. Only a `Str` can be transmuted for now, and only to `[]Byte`, an [array slice](#array-slices) of [`Byte`](#bytes):
+
+```mialu
+s: Str = "Hello, world!"
+bytes: []Byte = transmute([]Byte)s
+```
+
+`bytes` has the 13 bytes of the UTF-8 of `s`, and `length_of(bytes)` is the number of bytes, where `length_of(s)` is the number of characters, so they are different for a text that has a character above the ASCII range: `"é"` is 1 character and 2 bytes. The slice has the memory of the string, which a program cannot change, so it must not be written to, and it is valid as long as the string is, which for a string that is known when the program is compiled is always. Nothing is checked or moved when it runs: a `Str` and an array slice are both an address and a number of bytes, so the transmute writes no instruction.
+
+A transmute has the same place in the syntax and the same precedence as a cast, so `transmute([]Byte)text` is an operand, which can be given to a call, to a definition or to an assignment, and `transmute` cannot follow another `transmute` or `cast`. A transmute is not a constant, so `BYTES :: transmute([]Byte)"abc"` is an error, as it is for a cast, and the type is written with `[]` and the name of the type of the elements. The other direction is not a transmute, because a `Str` is always valid UTF-8, which bytes may not be: [`utf8_decode`](#utf8_decode) makes a `Str` of bytes and says whether they were valid. A transmute of anything else, or to another type, is the error [E0551](error-codes.md).
 
 ## Constants
 

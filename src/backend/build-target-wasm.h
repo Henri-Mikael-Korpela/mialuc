@@ -327,6 +327,12 @@ typedef enum {
      * The subject is the name of the type.
      */
     WASM_BUILD_STATUS_CAST_INVALID,
+    /**
+     * `transmute(Type)` of a value that is not reinterpreted as that type: the type must be `[]Byte`
+     * and the value a `Str`.
+     * The subject is the name of the type.
+     */
+    WASM_BUILD_STATUS_TRANSMUTE_INVALID,
     WASM_BUILD_STATUS_COMPARISON_OPERAND_TYPE_INVALID,
     WASM_BUILD_STATUS_CONDITION_TYPE_INVALID,
     WASM_BUILD_STATUS_DEFINITION_NAME_RESERVED,

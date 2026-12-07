@@ -4903,8 +4903,9 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_IDENTIFIER:
         return wasm_binding_value_type(builder, builder->bindings[expression]);
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
         // The type that is cast to. A type that is not allowed is an error when the cast is
-        // written, see `wasm_cast_is_valid`.
+        // written, see `wasm_cast_is_valid`, and when the operands of a transmute are checked.
         return wasm_cast_target(builder, expression);
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -5322,6 +5323,19 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
     Ast_Node_Index right = node->last_child;
     assert(left != AST_NODE_INDEX_NONE);
 
+    if (node->node_type == AST_NODE_TYPE_TRANSMUTE) {
+        assert(right == left);
+        // Only a `Str` is transmuted, to an array slice of `Byte`. Both are the address and the
+        // number of bytes, so the two values that are on the stack are the value already, and
+        // nothing is written for it: the slice views the memory of the string, which is not copied.
+        Wasm_Type target = wasm_cast_target(builder, operation);
+        if (wasm_expression_type(builder, left).kind != WASM_VALUE_TYPE_STR ||
+            target.kind != WASM_VALUE_TYPE_SLICE || target.element_kind != WASM_VALUE_TYPE_BYTE) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_TRANSMUTE_INVALID,
+                             node->payload.cast.type_name);
+        }
+        return true;
+    }
     if (node->node_type == AST_NODE_TYPE_CAST) {
         assert(right == left);
         if (not wasm_cast_is_valid(wasm_cast_target(builder, operation),
@@ -6108,7 +6122,8 @@ static byte wasm_float_operation_opcode(Ast_Node_Type node_type, Wasm_Type type)
  * bytes for `[4]Byte`, which has no name of a type.
  */
 static Wasm_Type wasm_cast_target(Wasm_Builder const *builder, Ast_Node_Index cast) {
-    assert(builder->nodes[cast].node_type == AST_NODE_TYPE_CAST);
+    assert(builder->nodes[cast].node_type == AST_NODE_TYPE_CAST ||
+           builder->nodes[cast].node_type == AST_NODE_TYPE_TRANSMUTE);
 
     Str type_name = builder->nodes[cast].payload.cast.type_name;
     if (ast_cast_type_is_byte_array(type_name)) {
@@ -6391,6 +6406,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_OR:
         if (not wasm_build_code_section_body_operands(builder, definition, current)) {
@@ -6443,6 +6459,9 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         } else {
             wasm_cast_write(builder, current);
         }
+        break;
+    case AST_NODE_TYPE_TRANSMUTE:
+        // Nothing is written, see `wasm_build_code_section_body_operands`.
         break;
     case AST_NODE_TYPE_NOT:
         // 1 for a 0 and 0 for a 1.
@@ -8764,6 +8783,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     case AST_NODE_TYPE_ENUM_TYPE:
     case AST_NODE_TYPE_TYPE_INFO_OF:
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_ADDITION_ASSIGNMENT:
     case AST_NODE_TYPE_ADDRESS_OF:

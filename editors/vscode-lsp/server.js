@@ -546,6 +546,9 @@ async function hover(uri, position) {
 const KEYWORD_DESCRIPTIONS = new Map([
     ["attr", "The word that starts the definition of an attribute, as in `key :: attr(name: Str)`: "
         + "metadata that is attached to a field of a struct, as in `#(key(\"id\"))`."],
+    ["transmute", "The operator that reinterprets the memory of a value as another type, without a copy, "
+        + "as in `transmute([]Byte)text`, which gives the bytes of a `Str`. It is written before its "
+        + "operand like `cast`, and the slice views the memory of the string."],
     ["type_id", "The type of a type parameter, as in `$T: type_id`: the parameter is a type, which "
         + "each call or use gives, and the procedure or the struct is polymorphic."],
     ["type_of", "The type of a member ID or of an expression, which is not evaluated, as in "

@@ -598,6 +598,10 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         }
         return constant_step_done(constant_arithmetic(nodes, node, operands[0], operands[1]));
     }
+    case AST_NODE_TYPE_TRANSMUTE:
+        // A transmute needs the program to run, as it views the memory of a string.
+        return constant_step_done(constant_fail(CONSTANT_STATUS_NOT_CONSTANT,
+                                                AST_NODE_INDEX_NONE));
     case AST_NODE_TYPE_CAST: {
         // Only the cast of a `Rune` that is known when the program is compiled, such as `' '`, to
         // an integer type is a constant. Any other cast needs the program to run.

@@ -783,7 +783,7 @@ term =
    binds tighter than every operator, but looser than the postfixes after a name, so `%p.x` is the
    address of the field `p.x`, and `%a[2]` the address of the element `a[2]`. The compiler requires
    the operand of `%` to have an address, which the grammar cannot tell. *)
-operand = [ cast_prefix ] , { "%" , ws } , operand_value ;
+operand = [ cast_prefix | transmute_prefix ] , { "%" , ws } , operand_value ;
 
 (* `cast(Int)` before an operand, which converts its value to the type, or `cast([4]Byte)`, whose
    type is an array of a length and the name of the type of its elements. It binds like `%`, and
@@ -792,6 +792,14 @@ operand = [ cast_prefix ] , { "%" , ws } , operand_value ;
 cast_prefix = "cast" , ws , "(" , ws , ( qualified_name | cast_array_type ) , ws , ")" , ws ;
 
 cast_array_type = "[" , ws , decimal_literal , ws , "]" , ws , qualified_name ;
+
+(* `transmute([]Byte)` before an operand, which gives the memory of its value another type, without
+   a copy. The type is a name or an array slice, which has no length. It binds like a cast, and
+   only one of a cast and a transmute can be written. The compiler checks after parsing which types
+   a value can be transmuted to: for now a `Str` to `[]Byte`. *)
+transmute_prefix = "transmute" , ws , "(" , ws , ( qualified_name | transmute_slice_type ) , ws , ")" , ws ;
+
+transmute_slice_type = "[" , ws , "]" , ws , qualified_name ;
 
 (* An integer literal, a signed integer literal, a float literal, a signed float literal, a string literal, `true` or `false`, a call of a procedure, or the use of a
    name, such as a parameter or a constant, or an array literal or a struct literal. A call starts
@@ -955,7 +963,7 @@ keyword =
     "proc" | "return" | "if" | "else" | "for" | "in" | "break" | "const" | "continue" | "struct" |
     "enum" | "not" | "and" | "or" | "foreign" | "import" | "type_info_of" | "type_of" |
     "union" | "match" |
-    "case" | "defer" | "cast" | "package" | "dynamic" | "type_id" | "mod" |
+    "case" | "defer" | "cast" | "transmute" | "package" | "dynamic" | "type_id" | "mod" |
     "rem" | "attr" ;
 
 (* The words that are literals: the two values of a `Bool` and the null pointer. *)

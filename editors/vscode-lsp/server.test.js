@@ -899,3 +899,37 @@ test("a document is checked with the files of its package and the packages that 
         fs.rmSync(folder, { recursive: true, force: true });
     }
 });
+
+test("transmute says what it is, and the name that it is given has the type that it names", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///transmute.mu";
+        const text = [
+            "package transmute_hover",
+            "",
+            "main :: proc() Int ->",
+            "    text: Str = \"Hello\"",
+            "    bytes := transmute([]Byte)text",
+            "    return length_of(bytes)",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = async (line, character) =>
+            (await request("textDocument/hover", {
+                textDocument: { uri }, position: { line, character },
+            })).result.contents.value;
+
+        assert.match(await hover(4, 15), /transmute[^]*reinterprets the memory of a value/);
+        assert.match(await hover(4, 4), /bytes: \[\]Byte/);
+        assert.strictEqual((await request("shutdown", null)).result, null);
+    });
+});

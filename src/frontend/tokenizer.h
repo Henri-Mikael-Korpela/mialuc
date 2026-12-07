@@ -151,6 +151,10 @@ typedef enum {
     TOKEN_KIND_KEYWORD_REM,
     TOKEN_KIND_KEYWORD_RETURN,
     TOKEN_KIND_KEYWORD_STRUCT,
+    /**
+     * Starts a transmute, `transmute([]Byte)text`, see `AST_NODE_TYPE_CAST`.
+     */
+    TOKEN_KIND_KEYWORD_TRANSMUTE,
     TOKEN_KIND_KEYWORD_TRUE,
     /**
      * The type of a type parameter, as in `$T: type_id`:

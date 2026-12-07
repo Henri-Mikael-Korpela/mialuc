@@ -625,6 +625,7 @@ static bool specialize_round_scan(Specializer *specializer) {
                 text = current->payload.struct_literal.name;
                 break;
             case AST_NODE_TYPE_CAST:
+            case AST_NODE_TYPE_TRANSMUTE:
                 text = current->payload.cast.type_name;
                 break;
             case AST_NODE_TYPE_PROCEDURE:
@@ -2335,6 +2336,7 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             }
             break;
         case AST_NODE_TYPE_CAST:
+        case AST_NODE_TYPE_TRANSMUTE:
             if (substitution != NULL) {
                 rewrite = specialize_substitute(specializer, source->payload.cast.type_name,
                                                 substitution, &is_failed);
@@ -2701,6 +2703,7 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         specialize_text_append(text, STR("Bool"));
         return not text->is_overflowed;
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
         specialize_text_append(text, node->payload.cast.type_name);
         return not text->is_overflowed;
     case AST_NODE_TYPE_STRUCT_LITERAL:

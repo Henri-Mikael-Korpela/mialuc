@@ -1508,7 +1508,8 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
             }
         }
 
-        if (nodes[value].node_type == AST_NODE_TYPE_CAST) {
+        if (nodes[value].node_type == AST_NODE_TYPE_CAST ||
+            nodes[value].node_type == AST_NODE_TYPE_TRANSMUTE) {
             // A cast has the type that it names, also when its operand is a constant.
             return main_text_write(text, text_size_bytes, nodes[value].payload.cast.type_name);
         }
@@ -1679,6 +1680,7 @@ static bool main_expression_type_write(Ast_Node const *nodes, Semantic_Binding c
         return main_definition_type_write(nodes, bindings, constants, node_count, binding.target,
                                           depth + 1, text, text_size_bytes);
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
         return main_text_write(text, text_size_bytes, node->payload.cast.type_name);
     case AST_NODE_TYPE_STRUCT_LITERAL:
         return node->payload.struct_literal.name.bytes != NULL &&
@@ -2998,6 +3000,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_KEYWORD_STRUCT:
             printf("KEYWORD_STRUCT\n");
+            break;
+        case TOKEN_KIND_KEYWORD_TRANSMUTE:
+            printf("KEYWORD_TRANSMUTE\n");
             break;
         case TOKEN_KIND_KEYWORD_TRUE:
             printf("KEYWORD_TRUE\n");

@@ -894,6 +894,8 @@ static void         x64_memory_store             (X64_Builder *builder, X64_Type
 static bool         x64_node_enter               (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame);
 static bool         x64_node_type_is_jump        (Ast_Node_Type node_type);
+static bool         x64_transmute_write          (X64_Builder *builder,
+                                                  X64_Expression_Frame const *frame);
 static bool         x64_cast_write               (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame);
 static void         x64_modulo_write             (X64_Builder *builder, X64_Type type);
@@ -4482,6 +4484,7 @@ static Ast_Node_Index x64_child_first(X64_Builder const *builder, Ast_Node_Index
     case AST_NODE_TYPE_BITWISE_OR:
     case AST_NODE_TYPE_CALL:
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
     case AST_NODE_TYPE_COMPARISON:
     case AST_NODE_TYPE_DEREFERENCE:
     case AST_NODE_TYPE_DIVISION:
@@ -4692,6 +4695,8 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
         return x64_call_write(builder, frame, is_result_used);
     case AST_NODE_TYPE_CAST:
         return x64_cast_write(builder, frame);
+    case AST_NODE_TYPE_TRANSMUTE:
+        return x64_transmute_write(builder, frame);
     case AST_NODE_TYPE_COMPARISON:
         return x64_comparison_write(builder, frame);
     case AST_NODE_TYPE_FIELD_INITIALIZER:
@@ -5355,6 +5360,26 @@ static void x64_sequence_length_load(X64_Builder *builder, X64_Type type, byte r
         x64_write_memory(builder, X64_OPCODE_LOAD, register_number, X64_REGISTER_RBP,
                          place + X64_WORD_SIZE_BYTES);
     }
+}
+
+/**
+ * Writes the transmute of `frame`, whose operand is on the stack of values. Only a `Str` is
+ * transmuted, to `[]Byte`. Both are an address and a number of bytes, in the same two words, so the
+ * words that are on the stack are the value already, and no instruction is needed: the slice views
+ * the memory of the string, which is not copied. Returns false after it recorded an error.
+ */
+static bool x64_transmute_write(X64_Builder *builder, X64_Expression_Frame const *frame) {
+    assert(builder->nodes[frame->node].node_type == AST_NODE_TYPE_TRANSMUTE);
+
+    Ast_Node const *transmute = &builder->nodes[frame->node];
+    X64_Type target = x64_cast_target(builder, frame->node);
+    X64_Type source = x64_expression_type(builder, transmute->first_child);
+    if (source.kind != X64_TYPE_KIND_STR || target.kind != X64_TYPE_KIND_SLICE ||
+        target.element_kind != X64_TYPE_KIND_BYTE) {
+        return x64_fail(builder, X64_BUILD_STATUS_TRANSMUTE_INVALID,
+                        transmute->payload.cast.type_name);
+    }
+    return true;
 }
 
 /**
@@ -7953,8 +7978,9 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
     case AST_NODE_TYPE_OR:
         return x64_type_make(X64_TYPE_KIND_BOOL);
     case AST_NODE_TYPE_CAST:
+    case AST_NODE_TYPE_TRANSMUTE:
         // The type that is cast to. A type that is not allowed is an error when the cast is
-        // written, see `x64_cast_write`.
+        // written, see `x64_cast_write` and `x64_transmute_write`.
         return x64_cast_target(builder, expression);
     case AST_NODE_TYPE_ARRAY_LITERAL: {
         X64_Type type = x64_type_of_node(builder, node->first_child);
@@ -10060,11 +10086,12 @@ static uint32_t x64_float_bits(double number) {
 }
 
 /**
- * Returns the type that the cast `cast` converts to: the type that the name says, or an array of 4
- * bytes for `[4]Byte`, which has no name of a type.
+ * Returns the type that the cast or the transmute `cast` converts to: the type that the name says,
+ * or an array of 4 bytes for `[4]Byte`, which has no name of a type.
  */
 static X64_Type x64_cast_target(X64_Builder const *builder, Ast_Node_Index cast) {
-    assert(builder->nodes[cast].node_type == AST_NODE_TYPE_CAST);
+    assert(builder->nodes[cast].node_type == AST_NODE_TYPE_CAST ||
+           builder->nodes[cast].node_type == AST_NODE_TYPE_TRANSMUTE);
 
     Str type_name = builder->nodes[cast].payload.cast.type_name;
     if (ast_cast_type_is_byte_array(type_name)) {

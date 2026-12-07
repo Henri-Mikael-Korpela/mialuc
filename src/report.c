@@ -770,6 +770,12 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "I64, a U32, an Int or a float to a float, a Byte or a Rune to Rune, and a Rune "
                 "to [4]Byte. A type of C is cast like I32, U32, F32 or F64, which it works like",
     },
+    [ERROR_CODE_TRANSMUTE_INVALID] = {
+        .title = "the value cannot be transmuted to '{subject}'",
+        .note = "only a Str can be transmuted, to []Byte, which views the same bytes without a copy. "
+                "Bytes are not transmuted to a Str, as a Str is always valid UTF-8, so use "
+                "utf8_decode, and any other value is converted with cast",
+    },
     [ERROR_CODE_COMPARISON_OPERAND_TYPE_INVALID] = {
         .title = "{detail} cannot be compared with {other}",
         .label = "this operand cannot be compared here",
@@ -1288,6 +1294,7 @@ static Error_Code const REPORT_X64_CODES[] = {
     [X64_BUILD_STATUS_CALL_RESULT_MISSING] = ERROR_CODE_CALL_RESULT_MISSING,
     [X64_BUILD_STATUS_CALL_TARGET_NOT_PROCEDURE] = ERROR_CODE_CALL_TARGET_NOT_POINTER,
     [X64_BUILD_STATUS_CAST_INVALID] = ERROR_CODE_CAST_INVALID,
+    [X64_BUILD_STATUS_TRANSMUTE_INVALID] = ERROR_CODE_TRANSMUTE_INVALID,
     [X64_BUILD_STATUS_COMPARISON_OPERAND_TYPE_INVALID] = ERROR_CODE_COMPARISON_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_CONDITION_TYPE_INVALID] = ERROR_CODE_CONDITION_TYPE_INVALID,
     [X64_BUILD_STATUS_ENUM_MEMBER_UNKNOWN] = ERROR_CODE_ENUM_MEMBER_UNKNOWN,
@@ -1358,6 +1365,7 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_CALL_RESULT_MISSING] = ERROR_CODE_CALL_RESULT_MISSING,
     [WASM_BUILD_STATUS_CALL_TARGET_NOT_PROCEDURE] = ERROR_CODE_CALL_TARGET_NOT_POINTER,
     [WASM_BUILD_STATUS_CAST_INVALID] = ERROR_CODE_CAST_INVALID,
+    [WASM_BUILD_STATUS_TRANSMUTE_INVALID] = ERROR_CODE_TRANSMUTE_INVALID,
     [WASM_BUILD_STATUS_COMPARISON_OPERAND_TYPE_INVALID] =
         ERROR_CODE_COMPARISON_OPERAND_TYPE_INVALID,
     [WASM_BUILD_STATUS_CONDITION_TYPE_INVALID] = ERROR_CODE_CONDITION_TYPE_INVALID,

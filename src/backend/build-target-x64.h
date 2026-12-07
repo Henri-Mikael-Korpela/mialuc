@@ -184,6 +184,12 @@ typedef enum {
      */
     X64_BUILD_STATUS_CAST_INVALID,
     /**
+     * `transmute(Type)` of a value that is not reinterpreted as that type: the type must be `[]Byte`
+     * and the value a `Str`.
+     * The subject is the name of the type.
+     */
+    X64_BUILD_STATUS_TRANSMUTE_INVALID,
+    /**
      * There is no procedure called `main`, or it is not `main :: proc() Int ->`.
      * The subject is `main` in the source in the second case, and has `bytes` NULL in the first,
      * which is about no place in the source.

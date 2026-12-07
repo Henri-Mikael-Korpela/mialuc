@@ -1710,12 +1710,12 @@ keyword_category :: proc(word: []Byte, is_unused: Bool) Str ->
             return "Definitions"
         if list_has("private public safe unsafe", word) ->
             return "Visibility and safety"
-        if list_has("as delete is new of operator override ref self super this transmute type_id_of type_of use", word) ->
+        if list_has("as delete is new of operator override ref self super this type_id_of type_of use", word) ->
             return "Operators and conversions"
         return "Other"
     if list_has("break case continue defer else for if in match return", word) ->
         return "Control flow"
-    if list_has("cast", word) ->
+    if list_has("cast transmute", word) ->
         return "Conversions"
     if list_has("mod rem", word) ->
         return "Arithmetic"

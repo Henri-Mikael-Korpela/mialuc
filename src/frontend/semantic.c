@@ -656,7 +656,9 @@ static Str semantic_constant_subject(Semantic_Analyzer const *analyzer, Ast_Node
         Ast_Node const *current_node = &analyzer->nodes[current];
         // A cast of a rune in a procedure has no name but the one of its type, which is where the
         // error is, as the name of the procedure is not.
-        if (current_node->node_type == AST_NODE_TYPE_CAST && is_in_procedure) {
+        if ((current_node->node_type == AST_NODE_TYPE_CAST ||
+             current_node->node_type == AST_NODE_TYPE_TRANSMUTE) &&
+            is_in_procedure) {
             return current_node->payload.cast.type_name;
         }
         if (current_node->node_type == AST_NODE_TYPE_IDENTIFIER) {

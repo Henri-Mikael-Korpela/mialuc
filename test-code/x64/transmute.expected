@@ -1,0 +1,10 @@
+an ASCII text has a byte for each character
+the first byte is H
+the last byte is !
+the bytes are the text
+a text of 3 characters
+has 4 bytes, as an e with an accent has 2
+which are the UTF-8 of it
+a slice of the bytes
+the bytes of an empty text
+exit code: 0

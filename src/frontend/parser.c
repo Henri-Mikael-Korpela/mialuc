@@ -2755,10 +2755,12 @@ static Ast_Node_Index parse_operand(Parser *parser) {
     assert(parser->status == PARSE_STATUS_OK);
     assert(parser->token_index < parser->token_count);
 
-    // `cast(Type)` comes first, and has the whole operand after it, also the `%` of it. The type is
-    // kept until the operand is parsed, so that the node is made after the operand like the node
-    // of `not`, and a cast cannot follow a cast, so the parser does not call itself.
-    bool is_cast = parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_CAST;
+    // `cast(Type)` and `transmute(Type)` come first, and have the whole operand after it, also the
+    // `%` of it. The type is kept until the operand is parsed, so that the node is made after the
+    // operand like the node of `not`, and a cast cannot follow a cast, so the parser does not call
+    // itself.
+    bool is_transmute = parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_TRANSMUTE;
+    bool is_cast = parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_CAST || is_transmute;
     Str cast_type_name = {0};
     uint32_t cast_offset = parse_token_current(parser)->source_offset;
     if (is_cast) {
@@ -2769,21 +2771,25 @@ static Ast_Node_Index parse_operand(Parser *parser) {
         Token const *type_name = parse_token_current(parser);
         Token const *array_start = NULL;
         // The type of an array, as in `cast([4]Byte)r`: a length between brackets, which is part
-        // of the text of the type, and the name of the type of the elements.
+        // of the text of the type, and the name of the type of the elements. A transmute has no
+        // length there, as in `transmute([]Byte)s`, because it gives an array slice.
         if (type_name->kind == TOKEN_KIND_BRACKET_LEFT) {
             array_start = type_name;
             parse_token_advance(parser);
-            if (parse_token_current(parser)->kind != TOKEN_KIND_INTEGER_LITERAL) {
-                return parse_fail(parser, STR("the length of the array to cast to"));
+            if (not is_transmute) {
+                if (parse_token_current(parser)->kind != TOKEN_KIND_INTEGER_LITERAL) {
+                    return parse_fail(parser, STR("the length of the array to cast to"));
+                }
+                parse_token_advance(parser);
             }
-            parse_token_advance(parser);
             if (not parse_token_expect(parser, TOKEN_KIND_BRACKET_RIGHT, STR("']'"))) {
                 return AST_NODE_INDEX_NONE;
             }
             type_name = parse_token_current(parser);
         }
         if (type_name->kind != TOKEN_KIND_IDENTIFIER) {
-            return parse_fail(parser, STR("the name of the type to cast to"));
+            return parse_fail(parser, is_transmute ? STR("the name of the type to transmute to")
+                                                   : STR("the name of the type to cast to"));
         }
         cast_type_name = type_name->payload.identifier.text;
         if (array_start != NULL) {
@@ -2824,7 +2830,8 @@ static Ast_Node_Index parse_operand(Parser *parser) {
     }
 
     if (is_cast) {
-        Ast_Node_Index cast = parse_node_make(parser, AST_NODE_TYPE_CAST);
+        Ast_Node_Index cast =
+            parse_node_make(parser, is_transmute ? AST_NODE_TYPE_TRANSMUTE : AST_NODE_TYPE_CAST);
         if (cast == AST_NODE_INDEX_NONE) {
             return AST_NODE_INDEX_NONE;
         }
@@ -2938,7 +2945,7 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
 
     return parse_fail(parser, STR("an integer literal, a float literal, a rune literal, a string "
                                   "literal, 'true', 'false', 'nil', a name, a call, an array "
-                                  "literal, a struct literal, 'cast', 'type_info_of', "
+                                  "literal, a struct literal, 'cast', 'transmute', 'type_info_of', "
                                   "'type_of', '(' or a member of an enum such as '.RED'"));
 }
 
@@ -4130,8 +4137,8 @@ static Ast_Node_Index parse_negative_number_literal(Parser *parser) {
     if (not is_number || literal->source_offset != minus->source_offset + 1) {
         return parse_fail(parser, STR("an integer literal, a float literal, a string literal, "
                                       "'true', 'false', 'nil', a name, a call, an array literal, "
-                                      "a struct literal, 'cast', 'type_info_of', a member of an "
-                                      "enum such as '.RED' or a signed number literal such as "
+                                      "a struct literal, 'cast', 'transmute', 'type_info_of', a member "
+                                      "of an enum such as '.RED' or a signed number literal such as "
                                       "'-5' or '-0.5', which has no space after the '-'"));
     }
 

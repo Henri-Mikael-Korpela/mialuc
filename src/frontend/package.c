@@ -1337,6 +1337,7 @@ static Package_Status package_mangle(Package_Mangling *mangling, Ast_Node *nodes
                 package_mangle_text(mangling, node->payload.type_name.name);
             break;
         case AST_NODE_TYPE_CAST:
+        case AST_NODE_TYPE_TRANSMUTE:
             node->payload.cast.type_name =
                 package_mangle_text(mangling, node->payload.cast.type_name);
             break;

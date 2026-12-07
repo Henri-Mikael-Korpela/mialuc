@@ -1,0 +1,12 @@
+error[E0551]: the value cannot be transmuted to 'Str'
+ --> test-code/errors/wasm/E0551-transmute-invalid.mu:5:23
+  |
+3 | main :: proc() Int ->
+4 |     bytes := [const]Byte { 72, 105 }
+5 |     text := transmute(Str)bytes
+  |                       ^^^
+6 |     return 0
+  |
+  = note: only a Str can be transmuted, to []Byte, which views the same bytes without a copy. Bytes
+          are not transmuted to a Str, as a Str is always valid UTF-8, so use utf8_decode, and any
+          other value is converted with cast

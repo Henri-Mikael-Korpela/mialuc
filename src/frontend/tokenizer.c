@@ -701,6 +701,8 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_RETURN;
     } else if (str_equals(text, STR("struct"))) {
         return TOKEN_KIND_KEYWORD_STRUCT;
+    } else if (str_equals(text, STR("transmute"))) {
+        return TOKEN_KIND_KEYWORD_TRANSMUTE;
     } else if (str_equals(text, STR("true"))) {
         return TOKEN_KIND_KEYWORD_TRUE;
     } else if (str_equals(text, STR("type_id"))) {

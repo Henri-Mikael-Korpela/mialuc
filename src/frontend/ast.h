@@ -84,6 +84,7 @@ typedef enum {
     AST_NODE_TYPE_SUBSCRIPT,
     AST_NODE_TYPE_SUBTRACTION,
     AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT,
+    AST_NODE_TYPE_TRANSMUTE,
     AST_NODE_TYPE_TYPE_INFO_OF,
     AST_NODE_TYPE_TYPE_NAME,
     AST_NODE_TYPE_TYPE_OF,
@@ -273,6 +274,10 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   array of bytes, as in `cast([4]Byte)r`, see `ast_cast_type_is_byte_array`, and which types a value can be
  *   converted between is for the target to tell. It is an expression. It binds like `%`, tighter
  *   than every operator, so `cast(Int)a + b` is `(cast(Int)a) + b`.
+ * - `AST_NODE_TYPE_TRANSMUTE`: one child, the operand, as `s` in `transmute([]Byte)s`. It keeps the
+ *   memory of the operand and gives it another type, so it is not a copy: the type is the text of
+ *   a name or of an array slice, `[]Byte`, in the payload of a cast, and which types a value can
+ *   be reinterpreted as is for the target to tell. It is an expression, and it binds like a cast.
  * - `AST_NODE_TYPE_COMPARISON`: two children, the left and the right operand, in that order. It is
  *   an expression of type `Bool` with the lowest precedence of the operators, so its operands are
  *   not comparisons. The operator is in the payload.
