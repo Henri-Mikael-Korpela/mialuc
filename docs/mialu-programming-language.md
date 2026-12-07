@@ -2283,7 +2283,7 @@ Person :: struct ->
     name: Str
 ```
 
-The type of a field can be `Int`, `Bool`, `Byte`, `Str`, another struct, a [pointer](#pointers) or an [array slice](#array-slices), such as `bytes: []Byte`, but it cannot be an [array](#arrays) or a [dynamic array](#dynamic-arrays), whose elements are in the frame of a procedure.
+The type of a field can be `Int`, `Bool`, `Byte`, `Str`, another struct, a [pointer](#pointers), an [array slice](#array-slices), such as `bytes: []Byte`, or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It cannot be an [array](#arrays), whose elements are in the frame of a procedure.
 
 The fields of a struct must have names unique to the fieldset. A struct cannot contain itself, since it would never end, as in a field `next: Person` of `Person`, and not through other structs. A pointer to the struct is not the struct, so a field `next: ^Person` is fine because it's a pointer whose size can be determined without the knowing the full struct definition.
 
