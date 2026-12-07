@@ -24,36 +24,36 @@ check :: proc(name: C_Str, builder: ^mu.Str_Builder, expected: Str) Int ->
 main :: proc() Int ->
     wrong := 0
 
-    zero := mu.str_builder_make()
+    zero := mu.str_builder_make(context.allocator)
     mu.str_builder_append_int(@zero, 0)
     wrong += check("zero", @zero, "0")
 
-    numbers := mu.str_builder_make()
+    numbers := mu.str_builder_make(context.allocator)
     mu.str_builder_append_int(@numbers, 1234567890)
     mu.str_builder_append_int(@numbers, -42)
     wrong += check("a positive and a negative number", @numbers, "1234567890-42")
 
-    largest := mu.str_builder_make()
+    largest := mu.str_builder_make(context.allocator)
     mu.str_builder_append_int(@largest, 9223372036854775807)
     wrong += check("the largest number", @largest, "9223372036854775807")
 
-    smallest := mu.str_builder_make()
+    smallest := mu.str_builder_make(context.allocator)
     mu.str_builder_append_int(@smallest, -9223372036854775807 - 1)
     wrong += check("the smallest number", @smallest, "-9223372036854775808")
 
     bytes := [3]Byte { 'a', 'b', 'c' }
-    appended := mu.str_builder_make()
+    appended := mu.str_builder_make(context.allocator)
     mu.str_builder_append_bytes(@appended, bytes)
     mu.str_builder_append_bytes(@appended, bytes[1:1])
     mu.str_builder_append_bytes(@appended, bytes[1:])
     wrong += check("bytes", @appended, "abcbc")
 
     not_text := [1]Byte { 255 }
-    invalid := mu.str_builder_make()
+    invalid := mu.str_builder_make(context.allocator)
     mu.str_builder_append_bytes(@invalid, not_text)
     wrong += check("bytes that are not UTF-8 give an empty text", @invalid, "")
 
-    single := mu.str_builder_make()
+    single := mu.str_builder_make(context.allocator)
     mu.str_builder_append_byte(@single, '\r')
     mu.str_builder_append_byte(@single, '\n')
     wrong += check("single bytes", @single, "\r\n")

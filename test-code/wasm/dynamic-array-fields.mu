@@ -38,7 +38,7 @@ appended_while_appending :: proc() Int ->
 
 /// The number of bytes of a built text, or -1 when it is not the text that was appended.
 built_text_length :: proc() Int ->
-    builder := mu.str_builder_make()
+    builder := mu.str_builder_make(context.allocator)
     mu.str_builder_append_str(@builder, "héllo ")
     mu.str_builder_append_rune(@builder, '€')
     count := length_of(builder.data)

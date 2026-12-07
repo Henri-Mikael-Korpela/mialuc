@@ -11,7 +11,7 @@ has_text :: proc(builder: ^mu.Str_Builder, expected: Str) Bool ->
     return is_expected
 
 appends_ints :: proc() Bool ->
-    builder := mu.str_builder_make()
+    builder := mu.str_builder_make(context.allocator)
     mu.str_builder_append_int(@builder, 0)
     mu.str_builder_append_int(@builder, -42)
     mu.str_builder_append_int(@builder, 9223372036854775807)
@@ -20,13 +20,13 @@ appends_ints :: proc() Bool ->
 
 appends_bytes :: proc() Bool ->
     bytes := [3]Byte { 'a', 'b', 'c' }
-    builder := mu.str_builder_make()
+    builder := mu.str_builder_make(context.allocator)
     mu.str_builder_append_bytes(@builder, bytes)
     mu.str_builder_append_bytes(@builder, bytes[1:])
     return has_text(@builder, "abcbc")
 
 appends_single_bytes :: proc() Bool ->
-    builder := mu.str_builder_make()
+    builder := mu.str_builder_make(context.allocator)
     mu.str_builder_append_byte(@builder, '\r')
     mu.str_builder_append_byte(@builder, '\n')
     return has_text(@builder, "\r\n")

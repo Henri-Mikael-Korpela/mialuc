@@ -622,6 +622,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .note = "a type parameter is one type in a call, so the arguments whose parameters have it "
                 "must agree about it",
     },
+    [ERROR_CODE_DYNAMIC_ARRAY_UNINITIALIZED] = {
+        .title = "the dynamic array '{subject}' is not given a value",
+        .label = "not constructed",
+        .help = "construct it with 'make', as in 'name := make([dynamic]Int, 0)'",
+    },
     [ERROR_CODE_PROCEDURE_NOT_CALLED] = {
         .title = "'{subject}' is a polymorphic procedure, so it can only be called",
         .label = "not called",
@@ -978,10 +983,12 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "'a[0:2] == \"if\"'",
     },
     [ERROR_CODE_MAKE_TYPE_INVALID] = {
-        .title = "'make' makes an array slice, and the type at '{subject}' is not the type of one",
-        .label = "not the type of an array slice",
-        .note = "'make' allocates the elements of an array slice, which 'destroy' gives back",
-        .help = "write the type of an array slice, such as '[]Byte'",
+        .title = "'make' cannot make the type at '{subject}' here",
+        .label = "not a type that is made here",
+        .note = "'make' allocates the elements of an array slice or of a dynamic array, and a "
+                "dynamic array is made only as the value of a variable or of a field",
+        .help = "write the type of an array slice, such as '[]Byte', or of a dynamic array, such "
+                "as '[dynamic]Byte'",
     },
     [ERROR_CODE_COMPARISON_ARRAY_KIND_MISMATCH] = {
         .title = "{detail} cannot be compared with {other}",
@@ -1194,6 +1201,7 @@ static Error_Code const REPORT_SEMANTIC_CODES[] = {
     [SEMANTIC_STATUS_PARAMETER_NAME_SHADOWS] = ERROR_CODE_PARAMETER_NAME_SHADOWS,
     [SEMANTIC_STATUS_VARIABLE_NAME_DUPLICATE] = ERROR_CODE_VARIABLE_NAME_DUPLICATE,
     [SEMANTIC_STATUS_VARIABLE_NAME_SHADOWS] = ERROR_CODE_VARIABLE_NAME_SHADOWS,
+    [SEMANTIC_STATUS_DYNAMIC_ARRAY_UNINITIALIZED] = ERROR_CODE_DYNAMIC_ARRAY_UNINITIALIZED,
     [SEMANTIC_STATUS_FIELD_NAME_DUPLICATE] = ERROR_CODE_FIELD_NAME_DUPLICATE,
     [SEMANTIC_STATUS_ENUM_MEMBER_DUPLICATE] = ERROR_CODE_ENUM_MEMBER_DUPLICATE,
     [SEMANTIC_STATUS_ASSIGNMENT_TARGET_NOT_VARIABLE] = ERROR_CODE_ASSIGNMENT_TARGET_NOT_VARIABLE,

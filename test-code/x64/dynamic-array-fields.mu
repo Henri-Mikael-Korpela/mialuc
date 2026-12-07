@@ -63,7 +63,7 @@ main :: proc() Int ->
     wrong += check("and the next field is %lld", other.tag, 7)
     destroy(other.items[:])
 
-    builder := mu.str_builder_make()
+    builder := mu.str_builder_make(context.allocator)
     mu.str_builder_append_str(@builder, "héllo ")
     mu.str_builder_append_rune(@builder, '€')
     wrong += check("the builder has %lld bytes", length_of(builder.data), 10)

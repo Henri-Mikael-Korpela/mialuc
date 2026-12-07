@@ -149,7 +149,7 @@ if comma >= 0 ->
 
 A `Str` is always valid UTF-8, so a `Str` that is made of bytes has to be checked, with `mu.utf8_decode` of `mu:encoding`. The procedures work on every target.
 
-A `Str_Builder` makes a text a part at a time. `str_builder_make` gives an empty one, `str_builder_append_str` and `str_builder_append_rune` add to it, and `str_builder_to_str` gives the `Str` of its bytes, which is good until the next append. The bytes are on the heap, so give them back with `destroy(builder.data[:])`.
+A `Str_Builder` makes a text a part at a time. `str_builder_make(allocator)` gives an empty one whose bytes are of `allocator`, such as `context.allocator`, `str_builder_destroy` gives them back, `str_builder_append_str` and `str_builder_append_rune` add to it, and `str_builder_to_str` gives the `Str` of its bytes, which is good until the next append. `str_builder_append_bool` adds `true` or `false`.
 
 | Procedure | What it does |
 |---|---|

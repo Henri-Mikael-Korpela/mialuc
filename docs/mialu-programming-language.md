@@ -2187,11 +2187,12 @@ A slicing expression is written where the value is not the whole of a compile-ti
 
 ### Dynamic arrays
 
-A dynamic array is an array that grows: it has no length that is known when the program is compiled, and it starts with no elements, and elements are added to its end with the built-in procedure [`append`](#append). Its type is `[dynamic]` followed by the type of the elements, so `[dynamic]Int` is a dynamic array of `Int` values, and `[dynamic]Int` as a value is an empty one, which has no elements and no braces:
+A dynamic array is an array that grows: it has no length that is known when the program is compiled, and elements are added to its end with the built-in procedure [`append`](#append). Its type is `[dynamic]` followed by the type of the elements, so `[dynamic]Int` is a dynamic array of `Int` values. The recommended way to construct one is [`make`](#make), with the type and the number of elements that it starts with, which are zero, and optionally an allocator:
 
 ```mialu
 sum_of_squares :: proc(count: Int) Int ->
-    squares := [dynamic]Int
+    squares := make([dynamic]Int, 0)
+    defer destroy(squares)
     for i in 0..<count ->
         append(@squares, i * i)
     total := 0
@@ -2200,11 +2201,11 @@ sum_of_squares :: proc(count: Int) Int ->
     return total
 ```
 
-`dynamic` is a [keyword](#reserved-words). The elements can be the values that the elements of an array can be. The variable can be given its type, as in `numbers : [dynamic]Int`, which is the same as `numbers := [dynamic]Int`, and a dynamic array has no other value than the empty one: it cannot be given the elements of an array literal, and it cannot be assigned to as a whole, or copied.
+`dynamic` is a [keyword](#reserved-words). The elements can be the values that the elements of an array can be. A variable that is a dynamic array must be given a value: `numbers : [dynamic]Int` alone is an error. The value is a `make`, or `[dynamic]Int`, an empty array that has no braces, whose elements are in the temporary storage. A dynamic array cannot be given the elements of an array literal, and it cannot be assigned to as a whole, or copied.
 
-A dynamic array is its elements, how many there are, and how many there is room for. The elements are in the [temporary storage](#str_to_c_str) of the program, which a procedure gives back when it returns. When `append` finds that there is no room for the values that are given to it, it makes room for twice as many elements as there will be, in the temporary storage, and copies the elements that there are to it, and the place that the elements had stays used until the procedure returns. So the elements of a dynamic array are good until the procedure that defines it returns, and a dynamic array of a variable must not leave it: it cannot be a parameter or the type of a returned value or of a global variable, which are an error as the type of an array is. It can be a field of a struct, see below. Temporary storage has a fixed size, and a program that makes more room than fits in it is stopped. Elements that outlive the procedure are made with [`make`](#make), which gives an array slice of them.
+A dynamic array is its elements, how many there are, how many there is room for, and where `make` got them. The elements of a variable that is given `[dynamic]Int` are in the [temporary storage](#str_to_c_str) of the program, which a procedure gives back when it returns. When `append` finds that there is no room for the values that are given to it, it makes room for twice as many elements as there will be, in the temporary storage, and copies the elements that there are to it, and the place that the elements had stays used until the procedure returns. So such elements are good until the procedure that defines the variable returns. The elements that `make` made are not in the temporary storage: they are on the heap or in the arena of the allocator, they stay there also when `append` makes room, and [`destroy`](#destroy) gives them back. In both cases a dynamic array of a variable must not leave it: it cannot be a parameter or the type of a returned value or of a global variable, which are an error as the type of an array is. It can be a field of a struct, see below. Temporary storage has a fixed size, and a program that makes more room than fits in it is stopped.
 
-An element is read and assigned with an index, as for an array, `squares[2]`, which traps when the index is not below the number of elements, and a `for` statement goes through the elements, see [For statements](#for-statements). A slice of a dynamic array, `squares[1:3]` and `squares[:]`, is a view of its elements as it is of an array, see [Array slices](#array-slices), and it is what a procedure that is given some of the elements takes, because a dynamic array is not itself a parameter. The slice has the elements that there are when it is made, so elements that `append` adds after that are not in it, and when `append` has moved the elements to another place the slice views the place that they were at, which is still there until the procedure returns, so a slice should be made again after an `append`. An index is checked against the number of elements, and not against the room, so the elements that `append` has not added are not there. The number of elements is `length_of(squares)`, see [length_of](#length_of).
+An element is read and assigned with an index, as for an array, `squares[2]`, which traps when the index is not below the number of elements, and a `for` statement goes through the elements, see [For statements](#for-statements). A slice of a dynamic array, `squares[1:3]` and `squares[:]`, is a view of its elements as it is of an array, see [Array slices](#array-slices), and it is what a procedure that is given some of the elements takes, because a dynamic array is not itself a parameter. The slice has the elements that there are when it is made, so elements that `append` adds after that are not in it, and when `append` has moved the elements to another place the slice views the place that they were at, which is no longer good, so a slice should be made again after an `append`. An index is checked against the number of elements, and not against the room, so the elements that `append` has not added are not there. The number of elements is `length_of(squares)`, see [length_of](#length_of).
 
 A field of a struct can be a dynamic array:
 
@@ -2216,14 +2217,13 @@ push :: proc(list: ^List, value: Int) ->
     append(@list.items, value)
 
 use_list :: proc() Int ->
-    list := List {}
+    list := List { items = make([dynamic]Int, 0, context.allocator) }
+    defer destroy(list.items)
     push(@list, 7)
-    result := list.items[0]
-    destroy(list.items[:])
-    return result
+    return list.items[0]
 ```
 
-The elements of a field are on the heap, as those that [`make`](#make) makes are, and not in the temporary storage, because the struct can be appended to by a procedure that returns before the elements are used. So they are there until the program gives them back with [`destroy`](#destroy) of a slice of all of them, `destroy(list.items[:])`. When `append` makes room, the old place is given back, so a slice that was made before is no longer good. The allocator of the [context](#the-context) is not used. The only value that a field can be given is the empty one, `[dynamic]Int`, and it cannot be assigned to as a whole. A copy of the struct views the same elements, so only one of the copies should be appended to or destroyed.
+The elements of a field are on the heap, as those that [`make`](#make) makes are, and not in the temporary storage, because the struct can be appended to by a procedure that returns before the elements are used. So they are there until the program gives them back with [`destroy`](#destroy), `destroy(list.items)`. When `append` makes room, the old place is given back, so a slice that was made before is no longer good. The allocator of the [context](#the-context) is only used when it is given to `make`. A field of a struct literal can be given a `make` or the empty `[dynamic]Int`, a field that is left out of `List {}` is empty, and a field cannot be assigned to as a whole. A copy of the struct views the same elements, so only one of the copies should be appended to or destroyed.
 
 ## Custom data types
 
@@ -2973,20 +2973,20 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`try_str_to_int`](#try_str_to_int) | a `Str` | two values: the `Int` that it is, and whether it is one |
 | [`bytes_to_str`](#bytes_to_str) | an array or an array slice of `Byte` | the `Str` of the same bytes, which are not checked |
 | [`type_member_get_attr`](#type_member_get_attr) | a member ID and an attribute | the values of the attribute of the field, when the program is compiled |
-| [`make`](#make) | the type of an array slice, an `Int`, and optionally a `^Allocator` | an array slice of that many elements that are zero, in memory that outlives the procedure |
-| [`destroy`](#destroy) | an array slice that `make` made | nothing: the memory of its elements is given back |
+| [`make`](#make) | the type of an array slice or of a dynamic array, an `Int`, and optionally a `^Allocator` | an array slice or a dynamic array of that many elements that are zero, in memory that outlives the procedure |
+| [`destroy`](#destroy) | an array slice that `make` made, or a dynamic array | nothing: the memory of its elements is given back |
 
 ### append
 
 `append` puts values at the end of a [dynamic array](#dynamic-arrays). It takes the address of the variable that is the dynamic array, `@numbers`, and then one or more values, which are of the type of the elements, and it gives nothing, so it is a statement. The values are added in the order that they are written, so `append(@numbers, 2, 4, 8)` is the same as `append(@numbers, 2)`, `append(@numbers, 4)` and `append(@numbers, 8)`, except that it makes room once:
 
 ```mialu
-numbers := [dynamic]Int
+numbers := make([dynamic]Int, 0)
 append(@numbers, 2)
 append(@numbers, 4, 8)
 ```
 
-The address is needed because the dynamic array is changed, which is `@` as for any variable that a procedure changes, see [Taking an address](#taking-an-address), and the operand of `@` here is the name of a variable of the procedure that is a dynamic array, and no other place. A value that is not of the type of the elements, or an address of something else, is an error, and so is `append` without a value. When there is no room for the values, `append` makes room, see [Dynamic arrays](#dynamic-arrays), and a program that needs more than the temporary storage has is stopped.
+The address is needed because the dynamic array is changed, which is `@` as for any variable that a procedure changes, see [Taking an address](#taking-an-address), and the operand of `@` here is the name of a variable of the procedure that is a dynamic array, or a field of a struct that is one, and no other place. A value that is not of the type of the elements, or an address of something else, is an error, and so is `append` without a value. When there is no room for the values, `append` makes room, see [Dynamic arrays](#dynamic-arrays), and a program that needs more than the temporary storage or the arena has is stopped.
 
 ### length_of
 
@@ -3225,7 +3225,7 @@ text_of :: proc(bytes: []Byte) Str ->
 
 ### make
 
-`make` allocates memory while the program runs: it makes the elements of an [array slice](#array-slices), and gives the slice of them. Its first argument is the type of the slice, which is a type and not a value, and its second is the number of elements, an `Int`:
+`make` allocates memory while the program runs: it makes the elements of an [array slice](#array-slices) or of a [dynamic array](#dynamic-arrays), and gives it. Its first argument is the type of what it makes, which is a type and not a value, and its second is the number of elements, an `Int`:
 
 ```mialu
 bytes := make([]Byte, 16)
@@ -3235,9 +3235,27 @@ bytes[0] = 255
 
 `bytes` is a `[]Byte` of 16 elements. Every element is zero, which is the default value of every type, see [Variables](#variables), so the elements of a `[]Int` are 0, of a `[]Bool` are `false`, of a `[]Str` are the empty string, and the fields of a struct are their default values too. The elements are used like those of any slice: an element is read and assigned with an index that is checked, a for statement goes through them, `length_of` gives their number, and a slice of them views some of them.
 
-The difference from an array, and from a [dynamic array](#dynamic-arrays), is how long the elements live. The elements of an array are in the frame of the procedure that defines it, and the elements of a dynamic array in the temporary storage, and both are gone when the procedure returns. The elements that `make` makes are not: they are in memory of their own, and they live until [`destroy`](#destroy) gives them back, whichever procedure that is, so a slice of them can be passed on and kept. The memory is managed by hand, as in C: memory that is never destroyed is lost until the program ends, and the elements must not be used after they are destroyed.
+The difference from an array, and from a dynamic array that is given `[dynamic]Int`, is how long the elements live. The elements of an array are in the frame of the procedure that defines it, and those of such a dynamic array in the temporary storage, and both are gone when the procedure returns. The elements that `make` makes are not: they are in memory of their own, and they live until [`destroy`](#destroy) gives them back, whichever procedure that is, so a slice of them can be passed on and kept. The memory is managed by hand, as in C: memory that is never destroyed is lost until the program ends, and the elements must not be used after they are destroyed.
 
-The type must be the type of an array slice, `[]T`, whose elements can be the types that the elements of an array can be: `make([4]Byte, 4)`, `make([dynamic]Byte, 4)` and `make(Byte, 4)` are errors. A count that is below zero, or so large that the size of the elements does not fit in the memory, stops the program, as an index that is out of bounds does, and so does memory that the system does not give. A count of zero makes an empty slice. The memory comes from `malloc` of the C library for the `x64-win32` target, and from a heap that the module keeps at the end of its memory for the `wasm` target, see [Compilation targets](#compilation-targets).
+With the type of a dynamic array, `make` constructs one that has that many elements, which are zero, and room for no more, so the first `append` makes room:
+
+```mialu
+Names :: struct ->
+    items: [dynamic]Str
+
+names_make :: proc(allocator: ^Allocator) Names ->
+    return Names { items = make([dynamic]Str, 0, allocator) }
+
+three_and_one :: proc() Int ->
+    numbers := make([dynamic]Int, 3)
+    defer destroy(numbers)
+    append(@numbers, 7)
+    return length_of(numbers)
+```
+
+`three_and_one` returns 4. A dynamic array is made only as the value of a variable or of a field of a struct literal, because it is not passed on or assigned as a whole.
+
+The type must be that of an array slice, `[]T`, or of a dynamic array, `[dynamic]T`, whose elements can be the types that the elements of an array can be: `make([4]Byte, 4)` and `make(Byte, 4)` are errors. A count that is below zero, or so large that the size of the elements does not fit in the memory, stops the program, as an index that is out of bounds does, and so does memory that the system does not give. A count of zero makes an empty slice or dynamic array. The memory comes from `malloc` of the C library for the `x64-win32` target, and from a heap that the module keeps at the end of its memory for the `wasm` target, see [Compilation targets](#compilation-targets).
 
 `make` can be given an allocator as a third argument, a `^Allocator`, such as the one of the [context](#the-context):
 
@@ -3251,11 +3269,11 @@ allocator := Allocator { arena = @arena, general_purpose = nil }
 words := make([]Str, 16, @allocator)
 ```
 
-The elements are given out by the allocator, and are zero as without one. An arena gives them out of its memory, from the next multiple of 8, and they are given back with the rest of the arena, so `destroy` must not be given them. A general purpose allocator gets them from the system and counts them, and `destroy` gives them back. The program stops for an allocator that is `nil` or of neither kind, and for an arena that does not have room. Without the third argument the memory is of the system, whatever the allocator of the context is.
+The elements are given out by the allocator, and are zero as without one. An arena gives them out of its memory, from the next multiple of 8, and they are given back with the rest of the arena, so `destroy` must not be given such a slice. A dynamic array remembers its allocator, which must live as long as the array: `append` takes more room from the same arena, where the old place stays in use, and `destroy` of the array leaves the memory of an arena alone. A general purpose allocator gets them from the system and counts them, and `destroy` gives them back. The program stops for an allocator that is `nil` or of neither kind, and for an arena that does not have room. Without the third argument the memory is of the system, whatever the allocator of the context is.
 
 ### destroy
 
-`destroy` gives back the memory of the elements of an array slice that [`make`](#make) made, so that it can be used again. It takes the slice and gives nothing, so it is a statement, and it is the natural statement of a [`defer`](#defer) right after the `make`:
+`destroy` gives back the memory of the elements of an array slice or a dynamic array that [`make`](#make) made, so that it can be used again. It takes the slice or the dynamic array and gives nothing, so it is a statement, and it is the natural statement of a [`defer`](#defer) right after the `make`:
 
 ```mialu
 sum_of_squares :: proc(count: Int) Int ->
@@ -3269,7 +3287,7 @@ sum_of_squares :: proc(count: Int) Int ->
     return total
 ```
 
-The slice is a value, so `destroy` does not change it: it keeps the address of the elements that are gone, and it must not be used again, nor any other slice of the same elements, which is a mistake that the program does not find, as it is not in C. Destroying the same elements twice, or a slice that `make` did not make, such as a slice of an array, is a mistake of the same kind. A slice of the elements that starts after the first is not what `make` gave, so it is the slice that `make` gave that is destroyed. An argument that is not an array slice is an error, and so is a call of `destroy` whose value is used.
+The slice is a value, so `destroy` does not change it: it keeps the address of the elements that are gone, and it must not be used again, nor any other slice of the same elements, which is a mistake that the program does not find, as it is not in C. Destroying the same elements twice, or a slice that `make` did not make, such as a slice of an array, is a mistake of the same kind. A slice of the elements that starts after the first is not what `make` gave, so it is the slice that `make` gave that is destroyed. A dynamic array that is destroyed is a variable that was given a `make`, or a field of a struct, whose elements `make` or `append` got. It is empty after it, unlike a slice, so destroying it again does nothing. An argument of another kind, such as a variable that was given `[dynamic]Int`, is an error, and so is a call of `destroy` whose value is used.
 
 ## Scope resolution
 

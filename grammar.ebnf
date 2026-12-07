@@ -499,8 +499,9 @@ array_type = "[" , ws , [ array_length , ws ] , "]" , ws , element_type ;
 array_length = integer_literal | "const" | expression ;
 
 (* A dynamic array has `dynamic` for its length, `[dynamic]Int`, and as a value, which is an empty
-   one, it is the type alone, without braces. It is only the type of a variable of a procedure, which
-   the compiler checks, as the grammar does not tell where a type is used. *)
+   one, it is the type alone, without braces. It is only the type of a variable of a procedure or of a
+   field of a struct, which the compiler checks, as the grammar does not tell where a type is used.
+   A variable of the type must be given a value, such as `make([dynamic]Int, 0)`. *)
 dynamic_array_type = "[" , ws , "dynamic" , ws , "]" , ws , element_type ;
 
 (* One type, or two or more between parentheses and separated by commas, as in `(Int, Str)`: a

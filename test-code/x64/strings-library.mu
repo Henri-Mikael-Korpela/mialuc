@@ -20,7 +20,7 @@ check :: proc(name: C_Str, holds: Bool) Int ->
 
 main :: proc() Int ->
     wrong := 0
-    json := mu.str_builder_make()
+    json := mu.str_builder_make(context.allocator)
     mu.str_builder_append_json_string(@json, "a\"b\\c\n\r\t\x01\x1F é€")
     wrong += check("a string of JSON", mu.str_builder_to_str(@json) == "\"a\\\"b\\\\c\\n\\r\\t\\u0001\\u001f é€\"")
     destroy(json.data[:])

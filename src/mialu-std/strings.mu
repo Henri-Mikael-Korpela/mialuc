@@ -8,6 +8,12 @@ import "mu:unicode"
 Str_Builder :: struct ->
     data: [dynamic]Byte
 
+str_builder_append_bool :: proc(builder: ^Str_Builder, value: Bool) ->
+    if value ->
+        str_builder_append_str(builder, "true")
+    else ->
+        str_builder_append_str(builder, "false")
+
 /// Adds the byte `value` to the end of the bytes of `builder`, as it is. It is not checked, see
 /// `str_builder_to_str`.
 str_builder_append_byte :: proc(builder: ^Str_Builder, value: Byte) ->
@@ -88,8 +94,11 @@ str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
 str_builder_append_str :: proc(builder: ^Str_Builder, text: Str) ->
     str_builder_append_bytes(builder, transmute([]Byte)text)
 
-str_builder_make :: proc() Str_Builder ->
-    return Str_Builder{}
+str_builder_destroy :: proc(builder: ^Str_Builder) ->
+    destroy(builder.data)
+
+str_builder_make :: proc(allocator: ^Allocator) Str_Builder ->
+    return Str_Builder{ data = make([dynamic]Byte, 0, allocator) }
 
 /// The `Str` of the bytes of `builder`, which views them without a copy, so it is only good until
 /// the next append, as that can move the bytes. It is empty when the bytes are not valid UTF-8.

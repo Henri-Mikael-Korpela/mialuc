@@ -173,6 +173,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0463 | the length of an array at 'name' must be an integer that is not below zero | |
 | E0464 | the argument of 'int_to_str' at 'name' is not known when the program is compiled | |
 | E0465 | the shift count at 'name' is below zero | A count that is a constant below zero, also of a number that is not a constant. |
+| E0466 | the dynamic array 'name' is not given a value | A variable that is a dynamic array is constructed by its definition. Write `name := make([dynamic]Int, 0)`. |
 
 ## E0501 - E0599: what both targets reject
 
@@ -226,7 +227,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0544 | 'name' can only add to a dynamic array, and its first argument is not the address of one | Not the address of a dynamic array. Write the address of a variable of the type '[dynamic]T', as in 'append(@numbers, 1)': an array, an array slice and any other type cannot be appended to. |
 | E0545 | a type cannot be compared with the other type | An array, a dynamic array and an array slice are only compared with their own kind, even when their elements are the same. Compare slices of both instead, as in 'a[:] == b[:]'. |
 | E0546 | two arrays of different lengths cannot be compared: N elements and M elements | Each array is labeled with its length, which is known when the program is compiled and is worked out from a constant expression. Compare slices of the parts that have the same length, as in 'a[0:2] == b[0:2]'. |
-| E0547 | 'make' makes an array slice, and the type at 'name' is not the type of one | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`. Write the type of an array slice, such as `[]Byte`. |
+| E0547 | 'make' cannot make the type at 'name' here | The first argument of `make` is the type of what it makes, which is an array slice, `[]T`, or a dynamic array, `[dynamic]T`. A dynamic array is made only as the value of a variable or of a field of a struct literal. |
 | E0548 | an array and a string of different lengths cannot be compared: N elements and M bytes | The array of bytes and the string are labeled with their lengths. Compare a slice of the array that is as long as the string instead, as in 'a[0:2] == "if"'. |
 | E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. A shift takes an integer that is not a member of an enum, and its count is an integer. |
 | E0550 | a range of N elements cannot be assigned M elements | The range on the left of `=` and the value are labeled with their lengths, which are both known when the program is compiled: those of arrays and of slices with constant bounds. When one is only known when the program runs, the program traps instead. Assign as many elements as the range has. |

@@ -1209,6 +1209,16 @@ static bool semantic_variable_check(Semantic_Analyzer *analyzer, Ast_Node_Index 
         name = analyzer->nodes[variable].payload.for_statement.name;
     }
 
+    // A dynamic array is constructed by its definition, so `a: [dynamic]Int` alone is not one. The
+    // type is then the only child, while a value comes after it, or is a literal that has it.
+    Ast_Node_Index type = analyzer->nodes[variable].first_child;
+    if (analyzer->nodes[variable].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+        type != AST_NODE_INDEX_NONE && type == analyzer->nodes[variable].last_child &&
+        analyzer->nodes[type].node_type == AST_NODE_TYPE_ARRAY_TYPE &&
+        analyzer->nodes[type].payload.array_type.length_kind == AST_ARRAY_LENGTH_DYNAMIC) {
+        return semantic_fail(analyzer, SEMANTIC_STATUS_DYNAMIC_ARRAY_UNINITIALIZED, name);
+    }
+
     // `_` is where a value that is not wanted goes, so any number of them can be in one procedure.
     if (str_equals(name, STR("_"))) {
         return true;

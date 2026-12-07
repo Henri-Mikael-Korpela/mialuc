@@ -2312,10 +2312,10 @@ static char const *main_built_in_signature(Str name) {
         return "proc(member: member_id, attribute: attr) (values of the attribute)";
     }
     if (str_equals(name, STR("make"))) {
-        return "proc(type: []T, count: Int) []T";
+        return "proc(type: []T | [dynamic]T, count: Int, allocator: ^Allocator) []T | [dynamic]T";
     }
     if (str_equals(name, STR("destroy"))) {
-        return "proc(elements: []T)";
+        return "proc(elements: []T | [dynamic]T)";
     }
     return NULL;
 }

@@ -1,0 +1,10 @@
+error[E0466]: the dynamic array 'numbers' is not given a value
+ --> test-code/errors/front/E0466-dynamic-array-uninitialized.mu:4:5
+  |
+2 |
+3 | main :: proc() Int ->
+4 |     numbers: [dynamic]Int
+  |     ^^^^^^^ not constructed
+5 |     return 0
+  |
+  = help: construct it with 'make', as in 'name := make([dynamic]Int, 0)'

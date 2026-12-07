@@ -1047,6 +1047,14 @@ static bool            wasm_comparison_fail                   (Wasm_Builder *bui
                                                                Wasm_Type left_type,
                                                                Wasm_Type right_type,
                                                                Str subject);
+static void wasm_arena_test_write(Wasm_Builder *builder, size_t base, size_t place, size_t arena);
+static bool wasm_build_code_section_body_dynamic_destroy(Wasm_Builder *builder,
+                                                         Ast_Node_Index definition,
+                                                         Ast_Node_Index call);
+static bool wasm_call_is_dynamic_destroy(Wasm_Builder const *builder, Ast_Node_Index call);
+static bool wasm_make_is_dynamic(Wasm_Builder const *builder, Ast_Node_Index call);
+static bool wasm_make_is_kept(Wasm_Builder const *builder, Ast_Node_Index call);
+static bool wasm_variable_is_made(Wasm_Builder const *builder, Ast_Node_Index variable);
 static bool            wasm_call_is_append                    (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static bool            wasm_call_is_built_in                  (Wasm_Builder const *builder,
@@ -4096,6 +4104,9 @@ static bool wasm_build_code_section_body_call_statement(Wasm_Builder *builder,
     if (wasm_call_is_append(builder, call)) {
         return wasm_build_code_section_body_append(builder, definition, call);
     }
+    if (wasm_call_is_dynamic_destroy(builder, call)) {
+        return wasm_build_code_section_body_dynamic_destroy(builder, definition, call);
+    }
     if (not wasm_build_code_section_body_expression(builder, definition, call, true)) {
         return false;
     }
@@ -4149,7 +4160,9 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
                 return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
             }
         }
-        if (wasm_type_of_node(builder, type_node).kind != WASM_VALUE_TYPE_SLICE) {
+        Wasm_Value_Type made = wasm_type_of_node(builder, type_node).kind;
+        if (made != WASM_VALUE_TYPE_SLICE &&
+            not(made == WASM_VALUE_TYPE_DYNAMIC && wasm_make_is_kept(builder, call))) {
             return wasm_fail(builder, WASM_BUILD_STATUS_MAKE_TYPE_INVALID,
                              wasm_type_subject(builder, type_node));
         }
@@ -4686,6 +4699,30 @@ static bool wasm_build_code_section_body_variable(Wasm_Builder *builder,
     Ast_Node_Index value = builder->nodes[variable].last_child;
     Wasm_Type variable_type = wasm_variable_type(builder, variable);
 
+    if (variable_type.kind == WASM_VALUE_TYPE_DYNAMIC && wasm_variable_is_made(builder, variable)) {
+        if (not wasm_build_code_section_body_expression(builder, definition, value, false)) {
+            return false;
+        }
+        if (not wasm_value_is_accepted(builder, variable_type, value)) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_VARIABLE_TYPE_MISMATCH,
+                             builder->nodes[variable].payload.variable_definition.name);
+        }
+        // The fourth and the third value are on top of the two of the array.
+        size_t held = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
+        for (size_t i = 3; i >= 2; i -= 1) {
+            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_SET, held);
+            wasm_write_local_instruction(
+                &builder->writer, WASM_OPCODE_LOCAL_GET,
+                wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FRAME));
+            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, held);
+            wasm_write_memory_instruction(
+                &builder->writer, WASM_OPCODE_I32_STORE,
+                wasm_variable_frame_offset(builder, procedure, variable) +
+                    i * WASM_ELEMENT_SIZE_BYTES);
+        }
+        wasm_variable_store(builder, procedure, variable);
+        return true;
+    }
     if (variable_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
         // A dynamic array has no elements where it is made, which is `[dynamic]Int` as the value or
         // nothing at all, and no room: its address, its number of elements and its room are 0.
@@ -4699,7 +4736,7 @@ static bool wasm_build_code_section_body_variable(Wasm_Builder *builder,
         }
         wasm_default_write(builder, variable_type);
         wasm_variable_store(builder, procedure, variable);
-        if (wasm_variable_is_in_memory(builder, variable)) {
+        for (size_t i = 2; i < 4 && wasm_variable_is_in_memory(builder, variable); i += 1) {
             wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET,
                                          wasm_scratch_local_index(builder, procedure,
                                                                   WASM_SCRATCH_FRAME));
@@ -4707,7 +4744,7 @@ static bool wasm_build_code_section_body_variable(Wasm_Builder *builder,
             wasm_write_memory_instruction(
                 &builder->writer, WASM_OPCODE_I32_STORE,
                 wasm_variable_frame_offset(builder, procedure, variable) +
-                    2 * WASM_ELEMENT_SIZE_BYTES);
+                    i * WASM_ELEMENT_SIZE_BYTES);
         }
         return true;
     }
@@ -5291,7 +5328,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
                     return wasm_type_make(WASM_VALUE_TYPE_NONE);
                 }
                 Wasm_Type made = wasm_type_of_node(builder, node->first_child);
-                if (made.kind != WASM_VALUE_TYPE_SLICE) {
+                if (made.kind != WASM_VALUE_TYPE_SLICE && made.kind != WASM_VALUE_TYPE_DYNAMIC) {
                     return wasm_type_make(WASM_VALUE_TYPE_NONE);
                 }
                 return made;
@@ -7999,8 +8036,11 @@ static size_t wasm_frame_size_bytes(Wasm_Builder const *builder, Ast_Node_Index 
 static bool wasm_variable_is_in_memory(Wasm_Builder const *builder, Ast_Node_Index variable) {
     assert(variable < builder->node_count);
 
+    // A dynamic array that `make` made is kept whole, with the values that `destroy` needs.
     return builder->nodes[variable].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
-           builder->bindings[variable].is_address_taken;
+           (builder->bindings[variable].is_address_taken ||
+            (wasm_variable_is_made(builder, variable) &&
+             wasm_make_is_dynamic(builder, builder->nodes[variable].last_child)));
 }
 
 /**
@@ -10253,7 +10293,7 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
 
         size_t leaf_slot_count = 1;
         if (leaf == WASM_VALUE_TYPE_STR) {
-            leaf_slot_count = is_dynamic ? 3 : 2;
+            leaf_slot_count = is_dynamic ? 4 : 2;
         }
         byte leaf_kind = WASM_TYPE_I32;
         if (leaf == WASM_VALUE_TYPE_INT) {
@@ -10384,9 +10424,10 @@ static size_t wasm_type_stride_bytes(Wasm_Builder const *builder, Wasm_Type elem
         element.kind != WASM_VALUE_TYPE_F64) {
         return WASM_C_WORD_SIZE_BYTES;
     }
-    // A dynamic array in memory has a third value, how many elements there is room for.
+    // A dynamic array in memory has two more values, how many elements there is room for and where
+    // `make` got them.
     if (element.kind == WASM_VALUE_TYPE_DYNAMIC) {
-        return (wasm_type_slot_count(builder, element) + 1) * WASM_ELEMENT_SIZE_BYTES;
+        return (wasm_type_slot_count(builder, element) + 2) * WASM_ELEMENT_SIZE_BYTES;
     }
     return wasm_type_slot_count(builder, element) * WASM_ELEMENT_SIZE_BYTES;
 }
@@ -11037,9 +11078,10 @@ static bool wasm_struct_field_find(Wasm_Builder const *builder, Ast_Node_Index s
             *type = field_type;
             return true;
         }
-        // A value of a dynamic array is two slots, but a field has the room too.
+        // A value of a dynamic array is two slots, but a field has two more, see
+        // `wasm_arena_test_write`.
         offset += field_type.kind == WASM_VALUE_TYPE_DYNAMIC
-                      ? 3
+                      ? 4
                       : wasm_type_slot_count(builder, field_type);
         field = builder->nodes[field].next_sibling;
     }
@@ -12231,6 +12273,8 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     } else {
         place = wasm_variable_frame_offset(builder, procedure, variable);
     }
+    // The elements of a field, and of a variable that `make` made, are on the heap or in an arena.
+    bool is_kept = is_field || wasm_variable_is_made(builder, variable);
     size_t count_place = place + WASM_ELEMENT_SIZE_BYTES;
     size_t room_place = place + 2 * WASM_ELEMENT_SIZE_BYTES;
     Wasm_Writer *writer = &builder->writer;
@@ -12280,12 +12324,26 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, bytes);
     // The elements of a field are on the heap, so that they outlive the procedure. The ones of a
     // variable are in the temporary storage.
-    if (is_field) {
+    if (is_kept) {
+        // `needed` is not needed again, and holds the arena from here on.
+        wasm_arena_test_write(builder, frame, place, needed);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, needed);
+        wasm_structured_begin(builder, WASM_OPCODE_IF);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
+        wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD,
+                                      place + 3 * WASM_ELEMENT_SIZE_BYTES);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, bytes);
+        wasm_write_byte(writer, WASM_OPCODE_CALL);
+        wasm_write_unsigned(
+            writer, wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_ALLOCATE_FROM));
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, address);
+        wasm_write_byte(writer, WASM_OPCODE_ELSE);
         wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, bytes);
         wasm_write_byte(writer, WASM_OPCODE_CALL);
         wasm_write_unsigned(writer,
                             wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_ALLOCATE));
         wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, address);
+        wasm_write_byte(writer, WASM_OPCODE_END);
     } else {
         // The stack pointer moves down by that, unless it would pass the end of the stack, as it is
         // checked for a frame, see `wasm_frame_enter`.
@@ -12313,8 +12371,11 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     wasm_write_unsigned(writer, WASM_OPCODE_MISC_MEMORY_COPY);
     wasm_write_byte(writer, 0x00);
     wasm_write_byte(writer, 0x00);
-    // The old place of the elements of a field is given back, if there is one.
-    if (is_field) {
+    // The old place of the elements on the heap is given back, if there is one.
+    if (is_kept) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, needed);
+        wasm_write_byte(writer, WASM_OPCODE_I32_EQZ);
+        wasm_structured_begin(builder, WASM_OPCODE_IF);
         wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
         wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
         wasm_structured_begin(builder, WASM_OPCODE_IF);
@@ -12322,6 +12383,7 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
         wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
         wasm_write_byte(writer, WASM_OPCODE_CALL);
         wasm_write_unsigned(writer, wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_FREE));
+        wasm_write_byte(writer, WASM_OPCODE_END);
         wasm_write_byte(writer, WASM_OPCODE_END);
     }
     // The variable has the new place and the new room.
@@ -12383,6 +12445,137 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     wasm_write_i32_const(writer, (int64_t)value_count);
     wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
     wasm_write_memory_instruction(writer, WASM_OPCODE_I32_STORE, count_place);
+    return true;
+}
+
+/**
+ * Returns whether the variable `variable` is a dynamic array that `make` made, whose elements are
+ * not in the temporary storage.
+ */
+static bool wasm_variable_is_made(Wasm_Builder const *builder, Ast_Node_Index variable) {
+    assert(variable < builder->node_count);
+
+    if (builder->nodes[variable].node_type != AST_NODE_TYPE_VARIABLE_DEFINITION) {
+        return false;
+    }
+    Ast_Node_Index value = builder->nodes[variable].last_child;
+    // A name after the first of several results has no value of its own.
+    return value != AST_NODE_INDEX_NONE && wasm_call_is_make(builder, value);
+}
+
+/**
+ * Returns whether the call of `make` `call` makes a dynamic array.
+ */
+static bool wasm_make_is_dynamic(Wasm_Builder const *builder, Ast_Node_Index call) {
+    Ast_Node_Index type = builder->nodes[call].first_child;
+    return type != AST_NODE_INDEX_NONE &&
+           wasm_type_of_node(builder, type).kind == WASM_VALUE_TYPE_DYNAMIC;
+}
+
+/**
+ * Returns whether the call of `make` `call` is the value of a variable or of a field of a struct
+ * literal, which are the places that keep the four values of a dynamic array.
+ */
+static bool wasm_make_is_kept(Wasm_Builder const *builder, Ast_Node_Index call) {
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        if ((builder->nodes[node].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+             builder->nodes[node].last_child == call) ||
+            (builder->nodes[node].node_type == AST_NODE_TYPE_FIELD_INITIALIZER &&
+             builder->nodes[node].first_child == call)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Writes the test of where the elements are of the dynamic array whose four values are at `place`
+ * from the address in the local `base`: the local `arena` becomes the address of the arena that
+ * they are of, and 0 when they are not of an arena. The fourth value is 0 for elements that `make`
+ * did not make, 1 for the ones that `make` made without an allocator, and the address of the
+ * allocator that was given otherwise.
+ */
+static void wasm_arena_test_write(Wasm_Builder *builder, size_t base, size_t place, size_t arena) {
+    Wasm_Writer *writer = &builder->writer;
+    size_t from_place = place + 3 * WASM_ELEMENT_SIZE_BYTES;
+
+    wasm_write_i32_const(writer, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, arena);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, base);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, from_place);
+    wasm_write_i32_const(writer, 1);
+    wasm_write_byte(writer, WASM_OPCODE_I32_GT_U);
+    wasm_structured_begin(builder, WASM_OPCODE_IF);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, base);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, from_place);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, arena);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+}
+
+/**
+ * Returns whether `call` is `destroy` of a dynamic array, and not of an array slice.
+ */
+static bool wasm_call_is_dynamic_destroy(Wasm_Builder const *builder, Ast_Node_Index call) {
+    if (not wasm_call_is_destroy(builder, call) || wasm_children_count(builder, call) != 1) {
+        return false;
+    }
+    Ast_Node_Index argument = builder->nodes[call].first_child;
+    return wasm_expression_type(builder, argument).kind == WASM_VALUE_TYPE_DYNAMIC;
+}
+
+/**
+ * Writes the statement `destroy(a)` of a dynamic array, which is a field of a struct or a variable
+ * that `make` made: the elements are given back to the heap, unless they are of an arena, and the
+ * four values are made zero, which is an empty dynamic array. Returns false after it recorded an
+ * error.
+ */
+static bool wasm_build_code_section_body_dynamic_destroy(Wasm_Builder *builder,
+                                                         Ast_Node_Index definition,
+                                                         Ast_Node_Index call) {
+    Str name = builder->nodes[call].payload.call.name;
+    Ast_Node_Index procedure = wasm_procedure_of(builder, definition);
+    Ast_Node_Index target = builder->nodes[call].first_child;
+    bool is_field = builder->nodes[target].node_type == AST_NODE_TYPE_FIELD_ACCESS;
+    bool is_made = builder->nodes[target].node_type == AST_NODE_TYPE_IDENTIFIER &&
+                   builder->bindings[target].kind == SEMANTIC_BINDING_KIND_VARIABLE &&
+                   wasm_variable_is_made(builder, builder->bindings[target].target);
+    if (not is_field && not is_made) {
+        return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+    }
+    size_t base = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FRAME);
+    size_t arena = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FIRST);
+    size_t place = 0;
+    Wasm_Writer *writer = &builder->writer;
+    if (is_field) {
+        base = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_APPEND);
+        if (not wasm_place_address_write(builder, definition, target)) {
+            return false;
+        }
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, base);
+    } else {
+        place = wasm_variable_frame_offset(builder, procedure, builder->bindings[target].target);
+    }
+
+    wasm_arena_test_write(builder, base, place, arena);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, arena);
+    wasm_write_byte(writer, WASM_OPCODE_I32_EQZ);
+    wasm_structured_begin(builder, WASM_OPCODE_IF);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, base);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
+    wasm_structured_begin(builder, WASM_OPCODE_IF);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, base);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
+    wasm_write_byte(writer, WASM_OPCODE_CALL);
+    wasm_write_unsigned(writer, wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_FREE));
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    for (size_t i = 0; i < 4; i += 1) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, base);
+        wasm_write_i32_const(writer, 0);
+        wasm_write_memory_instruction(writer, WASM_OPCODE_I32_STORE,
+                                      place + i * WASM_ELEMENT_SIZE_BYTES);
+    }
     return true;
 }
 
@@ -12468,7 +12661,7 @@ static void wasm_build_code_section_body_make(Wasm_Builder *builder, Ast_Node_In
     assert(wasm_call_is_make(builder, call));
 
     Wasm_Type type = wasm_type_of_node(builder, builder->nodes[call].first_child);
-    assert(type.kind == WASM_VALUE_TYPE_SLICE);
+    assert(type.kind == WASM_VALUE_TYPE_SLICE || type.kind == WASM_VALUE_TYPE_DYNAMIC);
     size_t stride = wasm_type_stride_bytes(builder, wasm_type_element(type));
     assert(stride > 0);
     size_t count = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_64);
@@ -12501,6 +12694,16 @@ static void wasm_build_code_section_body_make(Wasm_Builder *builder, Ast_Node_In
     wasm_write_unsigned(writer, wasm_heap_function_index(builder, function));
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
     wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+    if (type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+        // The room is the count, and the fourth value says where the elements are from.
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
+        wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
+        if (has_allocator) {
+            wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, allocator);
+        } else {
+            wasm_write_i32_const(writer, 1);
+        }
+    }
 }
 
 /**
@@ -12882,18 +13085,31 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
             wasm_default_write(builder, field_type);
             if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
                 wasm_write_i32_const(&builder->writer, 0);
+                wasm_write_i32_const(&builder->writer, 0);
             }
         } else {
             Ast_Node_Index value = builder->nodes[given].first_child;
             Str given_name = builder->nodes[given].payload.field_initializer.name;
-            if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
-                // The only value of a dynamic array is the empty one: no elements and no room.
+            if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC &&
+                builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
+                wasm_call_is_make(builder, value)) {
+                // `make` leaves all four values of the array.
+                if (not wasm_build_code_section_body_expression(builder, definition, value, false)) {
+                    return false;
+                }
+                if (not wasm_type_equals(wasm_expression_type(builder, value), field_type)) {
+                    return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_FIELD_TYPE_MISMATCH,
+                                     given_name);
+                }
+            } else if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+                // The other value of a dynamic array is the empty one: no elements and no room.
                 if (builder->nodes[value].node_type != AST_NODE_TYPE_ARRAY_LITERAL ||
                     not wasm_type_equals(wasm_expression_type(builder, value), field_type)) {
                     return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_FIELD_TYPE_MISMATCH,
                                      given_name);
                 }
                 wasm_default_write(builder, field_type);
+                wasm_write_i32_const(&builder->writer, 0);
                 wasm_write_i32_const(&builder->writer, 0);
             } else if (builder->nodes[value].node_type == AST_NODE_TYPE_STRUCT_LITERAL &&
                 builder->nodes[value].payload.struct_literal.name.bytes == NULL) {
