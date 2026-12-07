@@ -1644,6 +1644,7 @@ bool semantic_is_built_in_procedure(Str name) {
            str_equals(name, STR("last_index_of")) ||
            str_equals(name, STR("str_to_c_str")) || str_equals(name, STR("try_str_to_int")) ||
            str_equals(name, STR("bytes_to_str")) || str_equals(name, STR("int_to_i32")) ||
-           str_equals(name, STR("int_to_str")) || constant_c_conversion_find(name) != NULL;
+           str_equals(name, STR("int_to_str")) || str_equals(name, STR("type_member_get_attr")) ||
+           constant_c_conversion_find(name) != NULL;
 }
 

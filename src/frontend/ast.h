@@ -102,6 +102,16 @@ enum {
     AST_CONTEXT_ARGUMENT_MARK = 1,
 };
 
+/**
+ * The `result_count` of the `AST_NODE_TYPE_STRING_LITERAL` that the specialization gives a call of
+ * `type_member_get_attr` as its first argument, the name of a field that does not have the
+ * attribute that the call asks for. The second argument is then the name of the attribute. It is an
+ * error when the call is still code once the blocks that are left out are gone.
+ */
+enum {
+    AST_ATTRIBUTE_MISSING_MARK = 1,
+};
+
 // Alphabetical, because nothing depends on the order.
 typedef enum {
     AST_COMPARISON_OPERATOR_EQUAL,

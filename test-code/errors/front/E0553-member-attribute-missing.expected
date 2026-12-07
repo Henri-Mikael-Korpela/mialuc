@@ -1,0 +1,11 @@
+error[E0553]: the member 'age' does not have the attribute 'label'
+  --> test-code/errors/front/E0553-member-attribute-missing.mu:12:42
+   |
+10 |     total := 0
+11 |     for id in type_info_of(Person).member_ids ->
+12 |         name := type_member_get_attr(id, label)
+   |                                          ^^^^^ 'age' does not have it
+13 |         total += length_of(name)
+14 |     return total
+   |
+   = help: add the attribute to the field, as in 'name #(attribute(value)): Type'

@@ -232,6 +232,8 @@ These are found when a target builds the program, and are the same mistake in th
 | E0550 | a range of N elements cannot be assigned M elements | The range on the left of `=` and the value are labeled with their lengths, which are both known when the program is compiled: those of arrays and of slices with constant bounds. When one is only known when the program runs, the program traps instead. Assign as many elements as the range has. |
 | E0551 | the value cannot be transmuted to 'name' | Only a Str can be transmuted, to []Byte, which views the same bytes without a copy. Bytes are not transmuted to a Str, as a Str is always valid UTF-8, so use `mu.utf8_decode`, and any other value is converted with `cast`. |
 | E0552 | 'name' needs a context, and a contextless procedure has none | A procedure that is marked `#(contextless)` uses `context`, or calls a procedure that takes it, directly or through a pointer. Mark what is called `#(contextless)` too, or take the mark off the procedure. |
+| E0553 | the member 'name' does not have the attribute 'attribute' | A `type_member_get_attr` asks for an attribute that a field of the struct of its loop does not have. Add the attribute to the field, or leave the field out with a match of the type of the member. |
+| E0554 | 'type_member_get_attr' is not used as it can be | Give it the member ID of the loop that it is in and an attribute with parameters, and take one value for each parameter. It cannot be a statement on its own. |
 
 ## E0601 - E0699: what the x64 target rejects
 

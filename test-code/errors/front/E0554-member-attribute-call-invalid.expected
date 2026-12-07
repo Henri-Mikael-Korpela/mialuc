@@ -1,0 +1,11 @@
+error[E0554]: 'type_member_get_attr' is not used as it can be
+  --> test-code/errors/front/E0554-member-attribute-call-invalid.mu:10:28
+   |
+ 8 | main :: proc() Int ->
+ 9 |     for id in type_info_of(Person).member_ids ->
+10 |         name, has_label := type_member_get_attr(id, label)
+   |                            ^^^^^^^^^^^^^^^^^^^^ not a use of an attribute
+11 |     return 0
+   |
+   = help: give it the member ID of a loop and an attribute with parameters, and take one value for
+           each parameter, as in 'name := type_member_get_attr(id, attribute)'

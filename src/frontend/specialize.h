@@ -67,6 +67,17 @@ typedef enum {
      */
     SPECIALIZE_STATUS_MATCH_ATTRIBUTE_INVALID,
     /**
+     * A member of a struct does not have the attribute that `type_member_get_attr` asks for.
+     * The subject is the attribute and `detail` the name of the member.
+     */
+    SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_MISSING,
+    /**
+     * A call of `type_member_get_attr` is not given the member ID of a loop and an attribute with
+     * values, or its values are not all taken.
+     * The subject is the name of the call.
+     */
+    SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_CALL_INVALID,
+    /**
      * The name between the braces of `x.{id}` is not a member ID.
      * The subject is the name.
      */

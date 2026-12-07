@@ -2308,6 +2308,9 @@ static char const *main_built_in_signature(Str name) {
     if (str_equals(name, STR("bytes_to_str"))) {
         return "proc(bytes: [N]Byte | []Byte) Str";
     }
+    if (str_equals(name, STR("type_member_get_attr"))) {
+        return "proc(member: member_id, attribute: attr) (values of the attribute)";
+    }
     if (str_equals(name, STR("make"))) {
         return "proc(type: []T, count: Int) []T";
     }

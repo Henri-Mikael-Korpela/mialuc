@@ -565,6 +565,17 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                 "and the type of that argument must be known",
         .help = "give every parameter, the type parameters too, as in 'zero(Int)'",
     },
+    [ERROR_CODE_MEMBER_ATTRIBUTE_MISSING] = {
+        .title = "the member '{detail}' does not have the attribute '{subject}'",
+        .label = "'{detail}' does not have it",
+        .help = "add the attribute to the field, as in 'name #(attribute(value)): Type'",
+    },
+    [ERROR_CODE_MEMBER_ATTRIBUTE_CALL_INVALID] = {
+        .title = "'{subject}' is not used as it can be",
+        .label = "not a use of an attribute",
+        .help = "give it the member ID of a loop and an attribute with parameters, and take one "
+                "value for each parameter, as in 'name := type_member_get_attr(id, attribute)'",
+    },
     [ERROR_CODE_MEMBER_ID_MISPLACED] = {
         .title = "the member ID '{subject}' can only be used in 'x.{{id}' and 'type_of(id)'",
         .label = "not a value",
@@ -1769,6 +1780,12 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_MATCH_ATTRIBUTE_INVALID:
         code = ERROR_CODE_MATCH_PARTIAL_INVALID;
+        break;
+    case SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_MISSING:
+        code = ERROR_CODE_MEMBER_ATTRIBUTE_MISSING;
+        break;
+    case SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_CALL_INVALID:
+        code = ERROR_CODE_MEMBER_ATTRIBUTE_CALL_INVALID;
         break;
     case SPECIALIZE_STATUS_MEMBER_ID_EXPECTED:
         code = ERROR_CODE_MEMBER_ID_EXPECTED;

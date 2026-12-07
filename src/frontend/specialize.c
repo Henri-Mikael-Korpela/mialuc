@@ -157,6 +157,7 @@ typedef struct {
     Str name;
     Str type;
     Ast_Node_Index loop;
+    Ast_Node_Index field;
 } Specialize_Member;
 
 // What came of looking for what a reflection construct is about. Alphabetical, because nothing
@@ -266,6 +267,19 @@ static bool             specialize_expression_type     (Specializer const *speci
                                                         Specialize_Type_Text *text);
 static bool             specialize_fail                (Specializer *specializer,
                                                         Specialize_Status status, Str subject);
+static bool             specialize_attribute_call_check(Specializer *specializer,
+                                                        Ast_Node_Index block,
+                                                        Ast_Node_Index call);
+static bool             specialize_attribute_value_emit(Specializer *specializer,
+                                                        Ast_Node_Index call,
+                                                        Specialize_Member const *member,
+                                                        size_t index, bool is_typed,
+                                                        Ast_Node_Index *root);
+static Ast_Node_Index   specialize_attribute_use_find  (Specializer const *specializer,
+                                                        Ast_Node_Index call,
+                                                        Ast_Node_Index field);
+static bool             specialize_is_attribute_call   (Specializer const *specializer,
+                                                        Ast_Node_Index node);
 static bool             specialize_call_reflect        (Specializer *specializer,
                                                         Ast_Node_Index call, bool *is_handled);
 static Ast_Node_Index   specialize_chain_end           (Specializer const *specializer,
@@ -1317,6 +1331,19 @@ static bool specialize_call_reflect(Specializer *specializer, Ast_Node_Index cal
     Semantic_Binding binding = specializer->bindings[call];
     Ast_Node_Index first = nodes[call].first_child;
 
+    // The blocks of the loops over member IDs are skipped, so a call that is seen here is in none,
+    // or is one that the copy of a block left for a member without the attribute.
+    if (specialize_is_attribute_call(specializer, call)) {
+        if (first != AST_NODE_INDEX_NONE && nodes[first].node_type == AST_NODE_TYPE_STRING_LITERAL &&
+            nodes[first].result_count == AST_ATTRIBUTE_MISSING_MARK) {
+            specializer->detail = nodes[first].payload.string_literal.text;
+            return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_MISSING,
+                                   nodes[nodes[first].next_sibling].payload.string_literal.text);
+        }
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_CALL_INVALID,
+                               nodes[call].payload.call.name);
+    }
+
     if (binding.kind == SEMANTIC_BINDING_KIND_NONE &&
         str_equals(nodes[call].payload.call.name, STR("length_of")) &&
         first != AST_NODE_INDEX_NONE && nodes[first].next_sibling == AST_NODE_INDEX_NONE &&
@@ -1495,6 +1522,21 @@ static bool specialize_for_reflect(Specializer *specializer, Ast_Node_Index loop
         } else if (nodes[node].node_type == AST_NODE_TYPE_TYPE_OF) {
             specializer->marks[nodes[node].first_child] = allowed;
         }
+    }
+    // The first argument of `type_member_get_attr` is a member ID too.
+    for (Ast_Node_Index node = block; node < block_end; node += 1) {
+        if (not specialize_is_attribute_call(specializer, node)) {
+            continue;
+        }
+        Ast_Node_Index id = nodes[node].first_child;
+        if (id == AST_NODE_INDEX_NONE || nodes[id].node_type != AST_NODE_TYPE_IDENTIFIER ||
+            specializer->bindings[id].target != loop) {
+            continue;
+        }
+        if (not specialize_attribute_call_check(specializer, block, node)) {
+            return false;
+        }
+        specializer->marks[id] = allowed;
     }
     for (Ast_Node_Index node = block; node < block_end; node += 1) {
         Semantic_Binding binding = specializer->bindings[node];
@@ -1681,6 +1723,154 @@ static bool specialize_type_is_known(Specializer const *specializer,
     Ast_Node_Type value =
         specializer->nodes[specializer->nodes[definition].first_child].node_type;
     return value == AST_NODE_TYPE_STRUCT_TYPE || value == AST_NODE_TYPE_ENUM_TYPE;
+}
+
+/**
+ * Returns whether `node` is a call of the built-in `type_member_get_attr`.
+ */
+static bool specialize_is_attribute_call(Specializer const *specializer, Ast_Node_Index node) {
+    Ast_Node const *nodes = specializer->nodes;
+    return nodes[node].node_type == AST_NODE_TYPE_CALL &&
+           specializer->bindings[node].kind == SEMANTIC_BINDING_KIND_NONE &&
+           str_equals(nodes[node].payload.call.name, STR("type_member_get_attr"));
+}
+
+/**
+ * Checks `call`, a `type_member_get_attr` in the block `block` whose first argument is the member
+ * ID of its loop: the second is an attribute that has values, and every value is taken, by an
+ * expression for one value and by as many names for several. Returns false after it recorded an
+ * error.
+ */
+static bool specialize_attribute_call_check(Specializer *specializer, Ast_Node_Index block,
+                                            Ast_Node_Index call) {
+    Ast_Node const *nodes = specializer->nodes;
+    Str name = nodes[call].payload.call.name;
+    Ast_Node_Index attribute = nodes[nodes[call].first_child].next_sibling;
+    size_t value_count = 0;
+    if (attribute != AST_NODE_INDEX_NONE && nodes[attribute].next_sibling == AST_NODE_INDEX_NONE &&
+        nodes[attribute].node_type == AST_NODE_TYPE_IDENTIFIER &&
+        specializer->bindings[attribute].kind == SEMANTIC_BINDING_KIND_CONSTANT) {
+        Ast_Node_Index type = nodes[specializer->bindings[attribute].target].first_child;
+        if (nodes[type].node_type == AST_NODE_TYPE_ATTRIBUTE_TYPE) {
+            for (Ast_Node_Index parameter = nodes[type].first_child;
+                 parameter != AST_NODE_INDEX_NONE; parameter = nodes[parameter].next_sibling) {
+                value_count += 1;
+            }
+        }
+    }
+
+    size_t name_count = 1;
+    bool is_statement = false;
+    for (Ast_Node_Index node = block; node < nodes[block].payload.block.end; node += 1) {
+        if (nodes[node].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+            nodes[node].result_count > 1 && nodes[node].last_child == call) {
+            name_count = nodes[node].result_count;
+        }
+        if (nodes[node].node_type != AST_NODE_TYPE_BLOCK) {
+            continue;
+        }
+        for (Ast_Node_Index child = nodes[node].first_child; child != AST_NODE_INDEX_NONE;
+             child = nodes[child].next_sibling) {
+            is_statement = is_statement || child == call;
+        }
+    }
+    if (value_count == 0 || value_count > SPECIALIZE_TYPE_PARAMETER_MAX ||
+        value_count != name_count || is_statement) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MEMBER_ATTRIBUTE_CALL_INVALID,
+                               name);
+    }
+    return true;
+}
+
+/**
+ * Returns the attribute of `field` that `call`, a `type_member_get_attr`, asks for, or
+ * `AST_NODE_INDEX_NONE` when the field does not have it.
+ */
+static Ast_Node_Index specialize_attribute_use_find(Specializer const *specializer,
+                                                    Ast_Node_Index call, Ast_Node_Index field) {
+    Ast_Node const *nodes = specializer->nodes;
+    Str name = nodes[nodes[nodes[call].first_child].next_sibling].payload.identifier.name;
+    for (Ast_Node_Index use = nodes[field].first_child; use != AST_NODE_INDEX_NONE;
+         use = nodes[use].next_sibling) {
+        if (nodes[use].node_type == AST_NODE_TYPE_ATTRIBUTE_USE &&
+            str_equals(nodes[use].payload.attribute.name, name)) {
+            return use;
+        }
+    }
+    return AST_NODE_INDEX_NONE;
+}
+
+/**
+ * Makes the value at `index` of the attribute that `call` asks for, which the field of `member`
+ * has: a literal. With `is_typed`, which is for the value of a variable, the type of the parameter
+ * comes before it when a literal on its own would not have it. Sets `*root` to the first node.
+ * Returns false after it recorded an error.
+ */
+static bool specialize_attribute_value_emit(Specializer *specializer, Ast_Node_Index call,
+                                            Specialize_Member const *member, size_t index,
+                                            bool is_typed, Ast_Node_Index *root) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index use = specialize_attribute_use_find(specializer, call, member->field);
+    Ast_Node_Index name = nodes[nodes[call].first_child].next_sibling;
+    Ast_Node_Index attribute = nodes[specializer->bindings[name].target].first_child;
+    Ast_Node_Index parameter = nodes[attribute].first_child;
+    Ast_Node_Index argument = nodes[use].first_child;
+    for (size_t i = 0; i < index; i += 1) {
+        parameter = nodes[parameter].next_sibling;
+        argument = nodes[argument].next_sibling;
+    }
+    assert(parameter != AST_NODE_INDEX_NONE && argument != AST_NODE_INDEX_NONE);
+    Str type = nodes[nodes[parameter].first_child].payload.type_name.name;
+    Constant_Value value = constant_convert_to(nodes, nodes[parameter].first_child, argument,
+                                               specializer->constants[argument]);
+    assert(value.status == CONSTANT_STATUS_OK);
+
+    if (specializer->target_count + 2 > specializer->target_max) {
+        specializer->number = (int64_t)specializer->target_max;
+        return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, type);
+    }
+    Ast_Node made = nodes[call];
+    made.first_child = AST_NODE_INDEX_NONE;
+    made.last_child = AST_NODE_INDEX_NONE;
+    made.next_sibling = AST_NODE_INDEX_NONE;
+    made.result_count = 0;
+    made.result_index = 0;
+
+    bool needs_type = is_typed && not str_equals(type, STR("Str")) &&
+                      not str_equals(type, STR("Bool")) && not str_equals(type, STR("Int")) &&
+                      not str_equals(type, STR("Rune")) && not str_equals(type, STR("F64"));
+    *root = (Ast_Node_Index)specializer->target_count;
+    if (needs_type) {
+        Ast_Node_Index type_node = *root;
+        specializer->target[type_node] = made;
+        specializer->target[type_node].node_type = AST_NODE_TYPE_TYPE_NAME;
+        specializer->target[type_node].payload.type_name.name = type;
+        specializer->target[type_node].next_sibling = type_node + 1;
+        specializer->target_origins[type_node] = AST_NODE_INDEX_NONE;
+        specializer->target_count += 1;
+    }
+    Ast_Node_Index literal = (Ast_Node_Index)specializer->target_count;
+    if (value.string != AST_NODE_INDEX_NONE) {
+        made.node_type = AST_NODE_TYPE_STRING_LITERAL;
+        made.payload.string_literal.text = nodes[value.string].payload.string_literal.text;
+    } else if (str_equals(type, STR("Bool"))) {
+        made.node_type = AST_NODE_TYPE_BOOL_LITERAL;
+        made.payload.bool_literal.value = value.integer != 0;
+    } else if (str_equals(type, STR("Rune"))) {
+        made.node_type = AST_NODE_TYPE_RUNE_LITERAL;
+        made.payload.rune_literal.value = (uint32_t)value.integer;
+    } else if (str_equals(type, STR("F32")) || str_equals(type, STR("F64")) ||
+               str_equals(type, STR("C_Float")) || str_equals(type, STR("C_Double"))) {
+        made.node_type = AST_NODE_TYPE_FLOAT_LITERAL;
+        made.payload.float_literal.value = value.floating;
+    } else {
+        made.node_type = AST_NODE_TYPE_INTEGER_LITERAL;
+        made.payload.integer_literal.value = value.integer;
+    }
+    specializer->target[literal] = made;
+    specializer->target_origins[literal] = AST_NODE_INDEX_NONE;
+    specializer->target_count += 1;
+    return true;
 }
 
 /**
@@ -1917,6 +2107,7 @@ static bool specialize_plan_emit(Specializer *specializer, Ast_Node_Index node,
             .name = nodes[field].payload.field.name,
             .type = stored,
             .loop = node,
+            .field = field,
         };
         Ast_Node_Index statement = AST_NODE_INDEX_NONE;
         if (not specialize_wrapper_emit(specializer, place, block, &member, &statement)) {
@@ -2182,6 +2373,27 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             }
         }
     }
+    // The arguments of a `type_member_get_attr` whose member has the attribute are left out,
+    // because the value takes the place of the call.
+    if (member != NULL) {
+        for (Ast_Node_Index node = start; node < end; node += 1) {
+            if (not specialize_is_attribute_call(specializer, node)) {
+                continue;
+            }
+            Ast_Node_Index id = nodes[node].first_child;
+            if (specializer->bindings[id].target == member->loop &&
+                specialize_attribute_use_find(specializer, node, member->field) !=
+                    AST_NODE_INDEX_NONE) {
+                specializer->marks[id] = generation;
+                specializer->marks[nodes[id].next_sibling] = generation;
+            }
+        }
+    }
+    // The names after the first of several values of an attribute, whose values are made after
+    // them, and the nodes of those values.
+    Ast_Node_Index followers[SPECIALIZE_TYPE_PARAMETER_MAX];
+    Ast_Node_Index follower_values[SPECIALIZE_TYPE_PARAMETER_MAX];
+    size_t follower_count = 0;
     if (substitution == NULL) {
         for (Ast_Node_Index node = start; node < end; node += 1) {
             if (not specialize_is_planned(specializer, node)) {
@@ -2254,9 +2466,31 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             specializer->marks[node] = generation | SPECIALIZE_MARK_REPLACED;
             continue;
         }
+        if (member != NULL && specialize_is_attribute_call(specializer, node) &&
+            specializer->bindings[source->first_child].target == member->loop &&
+            specialize_attribute_use_find(specializer, node, member->field) !=
+                AST_NODE_INDEX_NONE) {
+            Ast_Node_Index root = AST_NODE_INDEX_NONE;
+            // A variable that is given the value has the type of the parameter.
+            bool is_typed = false;
+            for (Ast_Node_Index other = start; other < end; other += 1) {
+                is_typed = is_typed || (nodes[other].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+                                        nodes[other].first_child == node);
+            }
+            if (not specialize_attribute_value_emit(specializer, node, member, 0, is_typed,
+                                                    &root)) {
+                return false;
+            }
+            specializer->rewrites[node] = STR_EMPTY;
+            specializer->positions[node] = root;
+            specializer->ends[node] = (Ast_Node_Index)specializer->target_count;
+            specializer->marks[node] = generation | SPECIALIZE_MARK_REPLACED;
+            continue;
+        }
         // The only identifier of a member ID that is left is the operand of `type_of`, which is
         // the type of the field.
         if (member != NULL && source->node_type == AST_NODE_TYPE_IDENTIFIER &&
+            specializer->rewrites[node].bytes == NULL &&
             specializer->bindings[node].kind == SEMANTIC_BINDING_KIND_VARIABLE &&
             specializer->bindings[node].target == member->loop) {
             Ast_Node_Index root = AST_NODE_INDEX_NONE;
@@ -2327,6 +2561,58 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             }
             copied->node_type = AST_NODE_TYPE_FIELD_ACCESS;
             copied->payload.field_access.name = name;
+        }
+        // A member without the attribute leaves a call that says so, with texts for its
+        // arguments.
+        if (member != NULL && source->node_type == AST_NODE_TYPE_CALL &&
+            specialize_is_attribute_call(specializer, node) &&
+            specializer->bindings[source->first_child].target == member->loop) {
+            Ast_Node_Index id = source->first_child;
+            Ast_Node_Index attribute = nodes[id].next_sibling;
+            // The error points at the attribute that the source names.
+            Str name = nodes[attribute].payload.identifier.name;
+            Str stored = specialize_store(specializer, name, name);
+            if (stored.bytes == NULL) {
+                return false;
+            }
+            // The arguments are copied after this node, from the tree of the round, so they are
+            // noted here and changed after the copy, see below.
+            specializer->rewrites[id] = member->name;
+            specializer->rewrites[attribute] = stored;
+        }
+        if (member != NULL && source->node_type == AST_NODE_TYPE_IDENTIFIER &&
+            rewrite.bytes != NULL) {
+            copied->node_type = AST_NODE_TYPE_STRING_LITERAL;
+            copied->payload.string_literal.text = rewrite;
+            copied->result_count = AST_ATTRIBUTE_MISSING_MARK;
+        }
+        if (member != NULL && source->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION) {
+            Ast_Node_Index leader = node;
+            if (source->result_index > 0) {
+                leader = ast_variable_leader(nodes, node);
+            }
+            Ast_Node_Index value = nodes[leader].last_child;
+            if (nodes[leader].result_count > 1 &&
+                specialize_is_attribute_call(specializer, value) &&
+                specializer->bindings[nodes[value].first_child].target == member->loop &&
+                specialize_attribute_use_find(specializer, value, member->field) !=
+                    AST_NODE_INDEX_NONE) {
+                // Each name is a definition of its own, with a value of its own.
+                copied->result_count = 0;
+                copied->result_index = 0;
+                if (source->result_index > 0) {
+                    assert(follower_count < SPECIALIZE_TYPE_PARAMETER_MAX);
+                    Ast_Node_Index made = AST_NODE_INDEX_NONE;
+                    if (not specialize_attribute_value_emit(specializer, value, member,
+                                                            source->result_index, true, &made)) {
+                        return false;
+                    }
+                    followers[follower_count] = target;
+                    follower_values[follower_count] = made;
+                    follower_count += 1;
+                    specializer->ends[node] = (Ast_Node_Index)specializer->target_count;
+                }
+            }
         }
         bool is_failed = false;
         switch (source->node_type) {
@@ -2434,6 +2720,12 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             assert(block_end <= end);
             specializer->target[target].payload.block.end = specializer->ends[block_end - 1];
         }
+    }
+
+    for (size_t i = 0; i < follower_count; i += 1) {
+        specializer->target[followers[i]].first_child = follower_values[i];
+        specializer->target[followers[i]].last_child =
+            specialize_chain_end(specializer, follower_values[i]);
     }
 
     *copy = specializer->positions[start];

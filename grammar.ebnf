@@ -122,6 +122,8 @@
      - `try_str_to_int` is a built-in procedure like `length_of`. It takes a `Str` and gives two
        values, an `Int` and a `Bool`, so it is a call that is only accepted as the value of the
        definition of two names, `number, is_ok := try_str_to_int(text)`.
+     - `type_member_get_attr` is a built-in procedure like `length_of`. It takes a member ID and the
+       name of an attribute.
      - `bytes_to_str` is a built-in procedure like `length_of`. It takes an array or an array slice
        of `Byte` and gives the `Str` of the same bytes.
      - `try_f32_to_c_float`, `try_f32_to_c_double`, `try_f64_to_c_float`, `try_f64_to_c_double`,

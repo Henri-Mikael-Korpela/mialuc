@@ -85,6 +85,7 @@
   - [try_int_to_byte](#try_int_to_byte)
   - [try_str_to_int](#try_str_to_int)
   - [bytes_to_str](#bytes_to_str)
+  - [type_member_get_attr](#type_member_get_attr)
   - [make](#make)
   - [destroy](#destroy)
 - [Scope resolution](#scope-resolution)
@@ -2547,7 +2548,7 @@ equal :: proc(a: ^$T, b: ^T) Bool ->
 
 A struct that has a [union](#unions) has `name` but no `member_ids`, because which of its fields exist is only known when the program runs.
 
-The program cannot yet get the name of the field of a member ID, or read its [attributes](#attributes-of-struct-fields).
+The program cannot yet get the name of the field of a member ID. It reads the values of its [attributes](#attributes-of-struct-fields) with [`type_member_get_attr`](#type_member_get_attr).
 
 ### Type of
 
@@ -2971,6 +2972,7 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`try_int_to_byte`](#try_int_to_byte) | an `Int` | two values: the `Byte` that has its number, and whether there is one |
 | [`try_str_to_int`](#try_str_to_int) | a `Str` | two values: the `Int` that it is, and whether it is one |
 | [`bytes_to_str`](#bytes_to_str) | an array or an array slice of `Byte` | the `Str` of the same bytes, which are not checked |
+| [`type_member_get_attr`](#type_member_get_attr) | a member ID and an attribute | the values of the attribute of the field, when the program is compiled |
 | [`make`](#make) | the type of an array slice, an `Int`, and optionally a `^Allocator` | an array slice of that many elements that are zero, in memory that outlives the procedure |
 | [`destroy`](#destroy) | an array slice that `make` made | nothing: the memory of its elements is given back |
 
@@ -3180,6 +3182,31 @@ When the string is not a number, the first value is 0 and the second is `false`,
 
 The string is converted when the program runs, also when it is a literal, so the result is not a constant, and cannot be the length of an array or the pattern of a [match statement](#match-statements). A `C_Str` is not converted, because it has no length that the language knows, see [C strings](#c-strings).
 
+### type_member_get_attr
+
+`type_member_get_attr` gives the values of an [attribute](#attributes-of-struct-fields) of the field that a [member ID](#struct-type-info) stands for. It takes the member ID of the loop that it is in and the name of an attribute, and it is worked out when the program is compiled. Only the fields of structs have attributes so far.
+
+It gives one value for each parameter of the attribute, of the type of that parameter. One value is used like any expression, and several are all taken by names, as the values of a procedure that [returns several](#multiple-return-values) are:
+
+```mialu
+label :: attr(name: Str)
+limit :: attr(low: Int, high: Int)
+
+Account :: struct ->
+    id #(label("userId"))(limit(1, 9)): Int
+    age #(label("age"))(limit(0, 150)): Int
+
+check :: proc() Int ->
+    total := 0
+    for id in type_info_of(Account).member_ids ->
+        name := type_member_get_attr(id, label)
+        low, high := type_member_get_attr(id, limit)
+        total += length_of(name) + low + high
+    return total
+```
+
+A field that does not have the attribute is an error of the compiler, which names the field. Only code that is compiled asks for it, so a call in a case of a [match of the type](#type-of) of the member needs the attribute on the fields of that type only. An attribute without parameters has no values, so it cannot be asked for, and a call cannot be a statement on its own.
+
 ### bytes_to_str
 
 `bytes_to_str` gives the `Str` of an array or an array slice of `Byte`. It checks nothing and copies nothing: the string is a view of the bytes, like a [slice of a string](#strings), so it is good as long as the bytes are, and a change to them is seen by the string. A `Str` has to be valid UTF-8, so only give it bytes that are known to be that, such as bytes that the program wrote as UTF-8 itself.
@@ -3332,7 +3359,7 @@ A field can have several attributes, written one after the other in one list, wi
 
 The name of an attribute is a name like that of any other constant. It can be used above its definition, and the attribute of another [package](#packages) is written with the name of the package before it, such as `#(mu.json_name("id"))`, in a file that imports the package. An attribute is not a value and not a type, so its name is only written in an attribute list.
 
-The compiler checks that each name in the list of a field is an attribute and that the arguments match its parameters, also in a struct that nothing uses. Otherwise an attribute of a field changes nothing: the struct has the same fields, values and size, and nothing of the attribute is in the program that is built, on any target. A program cannot read the attributes of a field yet, also not through a [member ID](#struct-type-info), which is a part of [reflection](#reflection) that is still to come.
+The compiler checks that each name in the list of a field is an attribute and that the arguments match its parameters, also in a struct that nothing uses. Otherwise an attribute of a field changes nothing: the struct has the same fields, values and size, and nothing of the attribute is in the program that is built, on any target. A program reads the values of an attribute through a [member ID](#struct-type-info), with [`type_member_get_attr`](#type_member_get_attr), which makes them constants of the program.
 
 > **Rationale** An attribute is defined before it is used, with the types of its parameters, so that a misspelled name or a wrong argument is an error of the compiler. Attributes that are free text, such as the struct tags of Go, are only checked when something reads them.
 
