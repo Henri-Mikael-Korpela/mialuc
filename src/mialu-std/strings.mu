@@ -41,6 +41,40 @@ str_builder_append_int :: proc(builder: ^Str_Builder, number: Int) ->
     for index in 0..<count ->
         append(@builder.data, digits[count - 1 - index])
 
+/// Adds `text` to the builder as a string of JSON: between double quotes, with a backslash before a
+/// double quote and a backslash, and the control characters below U+0020 as escapes. Other
+/// characters are added as their UTF-8, which JSON allows.
+str_builder_append_json_string :: proc(builder: ^Str_Builder, text: Str) ->
+    hex_digits := transmute([]Byte)"0123456789abcdef"
+    str_builder_append_byte(builder, '"')
+    // Every byte of a character outside ASCII is 128 or more, so none of them is taken for one that
+    // is escaped.
+    for value in transmute([]Byte)text ->
+        number := cast(Int)value
+        if number >= 32 and number not= 34 and number not= 92 ->
+            str_builder_append_byte(builder, value)
+            continue
+        match number ->
+            case 8 ->
+                str_builder_append_str(builder, "\\b")
+            case 9 ->
+                str_builder_append_str(builder, "\\t")
+            case 10 ->
+                str_builder_append_str(builder, "\\n")
+            case 12 ->
+                str_builder_append_str(builder, "\\f")
+            case 13 ->
+                str_builder_append_str(builder, "\\r")
+            case 34 ->
+                str_builder_append_str(builder, "\\\"")
+            case 92 ->
+                str_builder_append_str(builder, "\\\\")
+            case ->
+                str_builder_append_str(builder, "\\u00")
+                str_builder_append_byte(builder, hex_digits[number / 16])
+                str_builder_append_byte(builder, hex_digits[number mod 16])
+    str_builder_append_byte(builder, '"')
+
 /// Adds the UTF-8 of `value` to the end of the bytes of `builder`.
 str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
     // Casting to 4 bytes gives the UTF-8 of the character, of which only the first `count` are used.
