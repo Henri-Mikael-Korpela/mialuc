@@ -80,6 +80,6 @@ The navigation bar also goes to the source statistics, `/tools/stats` of the ser
 | `/api/stats` | The files, lines, source lines, comment lines, blank lines, functions, structs and enums of each part of the project, as JSON. |
 | `/compile` | Posting the source of a program to it compiles it, and gives the answer as JSON. |
 | `/test-code/wasm/<file>` | The examples of the playground, which are kept in `test-code/wasm`. |
-| `/tests/wasm/<file>` | The files of `tests/wasm`, such as `sum.wasm`. |
+| `/tests/wasm/<file>` | The files of `tests/wasm`, such as `sum.wasm`, and `theme.css`, the look that every page shares. |
 
 The server answers `GET` and `HEAD`, and `POST` for `/compile` only, one request at a time. See the comments at the start of [mialudoc.mu](../src/mialudoc/mialudoc.mu) for what Mialu was missing for it, which are the features that it has workarounds for.

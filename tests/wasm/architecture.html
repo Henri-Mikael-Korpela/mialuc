@@ -4,15 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Mialu Compiler Architecture</title>
+    <link rel="stylesheet" href="/tests/wasm/theme.css">
     <style>
         :root {
-            --background: #1e1e1e;
-            --background-panel: #252526;
-            --border: #3c3c3c;
-            --text: #d4d4d4;
-            --text-muted: #858585;
-            --accent: #0e639c;
-            --font-code: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
             /* One color for each kind of part, for a dark surface. */
             --front: #3987e5;
             --middle: #199e70;
@@ -20,43 +14,10 @@
             --support: #c98500;
         }
 
-        * { box-sizing: border-box; }
-
         body {
-            margin: 0;
-            background: var(--background);
-            color: var(--text);
-            font: 14px/1.5 system-ui, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
         }
-
-        header {
-            position: sticky;
-            top: 0;
-            z-index: 1;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 16px;
-            padding: 8px 16px;
-            background: var(--background-panel);
-            border-bottom: 1px solid var(--border);
-        }
-
-        header h1 { margin: 0; font-size: 16px; font-weight: 600; }
-
-        .brand { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
-
-        nav { display: flex; flex-wrap: wrap; gap: 4px; }
-
-        nav a {
-            padding: 4px 10px;
-            border-radius: 2px;
-            color: var(--text-muted);
-            text-decoration: none;
-        }
-
-        nav a:hover { color: var(--text); }
-        nav a[aria-current="page"] { background: var(--background); color: var(--text); }
 
         main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 
@@ -67,11 +28,11 @@
         .key li { display: flex; align-items: center; gap: 6px; }
         .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 
-        .diagram { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 2px; background: var(--background-panel); }
+        .diagram { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--background-panel); }
 
         .stage { cursor: pointer; outline: none; }
         .stage rect { fill: var(--background); stroke: var(--kind); stroke-width: 1.5; transition: fill 0.1s; }
-        .stage:hover rect { fill: #2d2d30; }
+        .stage:hover rect { fill: var(--raised); }
         .stage:focus-visible rect { stroke: var(--text); stroke-width: 2.5; }
         .stage[aria-pressed="true"] rect { fill: var(--kind); fill-opacity: 0.3; }
         .stage .name { fill: var(--text); font: 600 14px system-ui, sans-serif; }
@@ -91,7 +52,7 @@
             padding: 12px 16px;
             border: 1px solid var(--border);
             border-left: 3px solid var(--kind, var(--accent));
-            border-radius: 2px;
+            border-radius: 14px;
             background: var(--background-panel);
         }
 
@@ -119,8 +80,8 @@
     </style>
 </head>
 <body>
-    <header>
-        <a class="brand" href="/"><img src="/logo.png" alt="" width="24" height="24"><h1>Mialu</h1></a>
+    <header class="topbar">
+        <a href="/"><img src="/logo.png" alt="">Mialu</a>
         <nav aria-label="Pages">
             <a href="/">Documentation</a>
             <a href="/tools/playground">Playground</a>
@@ -131,6 +92,7 @@
     </header>
 
     <main>
+        <h1>Architecture</h1>
         <p class="intro">
             How <code>mialuc</code>, the compiler of Mialu, which is written in C, turns a source file into a program.
             The stages run one after the other, in the order of the arrows, and each is one file of <code>src</code>.
@@ -164,6 +126,8 @@
             </table>
         </div>
     </main>
+
+    <footer>Served by mialudoc, which is written in Mialu.</footer>
 
     <script>
         "use strict";

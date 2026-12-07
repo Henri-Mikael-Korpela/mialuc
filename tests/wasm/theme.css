@@ -1,0 +1,78 @@
+/* The look that every page of mialudoc shares: the colors, the background, the bar at the top, the
+   title and the footer. The style sheet of a page comes after this one, and only lays out its own
+   content. */
+:root {
+    --background: #090b10;
+    --background-panel: #11141b;
+    --raised: #171b24;
+    --border: #242a37;
+    --text: #d9dde7;
+    --text-muted: #8e97ac;
+    --accent: #ff8a1f;
+    --accent-2: #ff4d2e;
+    --gold: #ffc43d;
+    --error: #f48771;
+    --warning: #cca700;
+    --font-code: 'Cascadia Code', 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+    color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    font: 16px/1.7 system-ui, 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(900px 500px at 85% -10%, rgba(255, 98, 46, .16), transparent 60%), radial-gradient(800px 500px at -10% 10%, rgba(255, 196, 61, .08), transparent 60%), var(--background);
+    background-attachment: fixed;
+}
+
+a { color: var(--gold); text-decoration: none; }
+a:hover { color: var(--accent); text-decoration: underline; }
+
+/* The bar sets its own font, so that it is the same on a page with smaller text. */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    padding: .6rem 1.5rem;
+    font: 16px/1.7 system-ui, 'Segoe UI', Roboto, sans-serif;
+    background: rgba(9, 11, 16, .75);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+}
+
+.topbar a { display: flex; align-items: center; gap: .6rem; color: var(--text); font-weight: 650; letter-spacing: .02em; text-decoration: none; }
+.topbar img { width: 30px; height: 30px; }
+.topbar nav { display: flex; flex-wrap: wrap; gap: .25rem; margin-left: 1rem; }
+.topbar nav a { padding: .3rem .8rem; border-radius: 8px; color: var(--text-muted); font-weight: 500; letter-spacing: 0; }
+.topbar nav a:hover, .topbar nav a[aria-current='page'] { color: var(--text); background: var(--raised); }
+
+/* The controls of a tool, below the bar. */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 1.5rem;
+    border-bottom: 1px solid var(--border);
+}
+
+h1 {
+    margin: 0 0 .6em;
+    font-size: 2.4rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    background: linear-gradient(90deg, var(--gold), var(--accent) 55%, var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+footer { text-align: center; color: var(--text-muted); font-size: .85rem; padding: 2rem 0 3rem; }

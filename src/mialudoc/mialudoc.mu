@@ -536,49 +536,37 @@ send_file :: proc(client: mu.Socket, arena: ^Arena_Allocator, path: []Byte, cont
 // The look of the pages
 // ---------------------------------------------------------------------------------------------
 
-/// Puts the start of a page: the head, with the style sheet, and the bar at the top. `title` is
+/// Puts the start of a page: the head, with the style sheets, and the bar at the top. What every
+/// page looks like is in `tests/wasm/theme.css`, and the style sheet here is for documents. `title` is
 /// the text of the tab. MISSING: a string constant of many lines.
 emit_page_start :: proc(out: ^Output, title: []Byte) ->
     emit_text(out, "<!doctype html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n")
     emit_text(out, "<meta name='viewport' content='width=device-width, initial-scale=1'>\n<title>")
     emit_plain(out, title)
-    emit_text(out, " · Mialu</title>\n<link rel='icon' href='/logo.png'>\n<style>\n")
-    emit_text(out, ":root { --bg: #090b10; --surface: #11141b; --raised: #171b24; --line: #242a37; --text: #d9dde7; --muted: #8e97ac; --accent: #ff8a1f; --accent-2: #ff4d2e; --gold: #ffc43d; color-scheme: dark; }\n")
-    emit_text(out, "* { box-sizing: border-box; }\n")
-    emit_text(out, "html { scroll-behavior: smooth; scroll-padding-top: 5rem; }\n")
-    emit_text(out, "body { margin: 0; color: var(--text); font: 16px/1.7 system-ui, 'Segoe UI', Roboto, sans-serif; background: radial-gradient(900px 500px at 85% -10%, rgba(255, 98, 46, .16), transparent 60%), radial-gradient(800px 500px at -10% 10%, rgba(255, 196, 61, .08), transparent 60%), var(--bg); background-attachment: fixed; min-height: 100vh; }\n")
-    emit_text(out, "a { color: var(--gold); text-decoration: none; } a:hover { color: var(--accent); text-decoration: underline; }\n")
-    emit_text(out, ".bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .75rem; padding: .6rem 1.5rem; background: rgba(9, 11, 16, .75); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }\n")
-    emit_text(out, ".bar a { display: flex; align-items: center; gap: .6rem; color: var(--text); font-weight: 650; letter-spacing: .02em; text-decoration: none; }\n")
-    emit_text(out, ".bar img { width: 30px; height: 30px; }\n")
-    emit_text(out, ".bar nav { display: flex; gap: .25rem; margin-left: 1rem; }\n")
-    emit_text(out, ".bar nav a { padding: .3rem .8rem; border-radius: 8px; color: var(--muted); font-weight: 500; letter-spacing: 0; }\n")
-    emit_text(out, ".bar nav a:hover { color: var(--text); background: var(--raised); }\n")
-    emit_text(out, ".bar nav a[aria-current='page'] { color: var(--text); background: var(--raised); }\n")
+    emit_text(out, " · Mialu</title>\n<link rel='icon' href='/logo.png'>\n<link rel='stylesheet' href='/tests/wasm/theme.css'>\n<style>\n")
     emit_text(out, "main { max-width: 52rem; margin: 0 auto; padding: 2.5rem 1.5rem 6rem; }\n")
     emit_text(out, "h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2.2em 0 .6em; font-weight: 700; letter-spacing: -.01em; }\n")
-    emit_text(out, "h1 { font-size: 2.4rem; margin-top: 0; background: linear-gradient(90deg, var(--gold), var(--accent) 55%, var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }\n")
-    emit_text(out, "h2 { font-size: 1.6rem; padding-bottom: .35em; border-bottom: 1px solid var(--line); } h3 { font-size: 1.25rem; } h4 { font-size: 1.05rem; }\n")
+    emit_text(out, "h1 { font-size: 2.4rem; margin-top: 0; }\n")
+    emit_text(out, "h2 { font-size: 1.6rem; padding-bottom: .35em; border-bottom: 1px solid var(--border); } h3 { font-size: 1.25rem; } h4 { font-size: 1.05rem; }\n")
     emit_text(out, "p, ul, ol, table, blockquote, pre { margin: 0 0 1.1em; } li { margin: .2em 0; } li > ul, li > ol { margin: .2em 0 .2em; }\n")
-    emit_text(out, "code { font: .9em/1.5 'Cascadia Code', 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: .1em .4em; color: #ffd9a8; }\n")
-    emit_text(out, "pre { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; overflow-x: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }\n")
+    emit_text(out, "code { font: .9em/1.5 'Cascadia Code', 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: .1em .4em; color: #ffd9a8; }\n")
+    emit_text(out, "pre { background: var(--background-panel); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.2rem; overflow-x: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }\n")
     emit_text(out, "pre code { background: none; border: 0; padding: 0; color: #e6e9f1; font-size: .88rem; }\n")
     emit_text(out, ".tok-c { color: #7d879c; font-style: italic; } .tok-s { color: #a6e39b; } .tok-n { color: #ffd36e; } .tok-k { color: #ff8a5b; } .tok-t { color: #7fd1ff; }\n")
     emit_text(out, "blockquote { border-left: 3px solid var(--accent); background: rgba(255, 138, 31, .07); border-radius: 0 10px 10px 0; padding: .6rem 1.1rem; color: #e8d9c6; } blockquote p { margin: .4em 0; }\n")
-    emit_text(out, ".table { overflow-x: auto; margin: 0 0 1.2em; border: 1px solid var(--line); border-radius: 12px; } table { border-collapse: collapse; width: 100%; margin: 0; font-size: .93rem; }\n")
-    emit_text(out, "th, td { text-align: left; padding: .55rem .9rem; border-bottom: 1px solid var(--line); vertical-align: top; } th { background: var(--surface); color: var(--gold); font-weight: 650; } tr:last-child td { border-bottom: 0; } tbody tr:hover { background: rgba(255, 255, 255, .025); }\n")
-    emit_text(out, "hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }\n")
+    emit_text(out, ".table { overflow-x: auto; margin: 0 0 1.2em; border: 1px solid var(--border); border-radius: 12px; } table { border-collapse: collapse; width: 100%; margin: 0; font-size: .93rem; }\n")
+    emit_text(out, "th, td { text-align: left; padding: .55rem .9rem; border-bottom: 1px solid var(--border); vertical-align: top; } th { background: var(--background-panel); color: var(--gold); font-weight: 650; } tr:last-child td { border-bottom: 0; } tbody tr:hover { background: rgba(255, 255, 255, .025); }\n")
+    emit_text(out, "hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }\n")
     emit_text(out, ".hero { text-align: center; padding: 3.5rem 0 2rem; } .hero img { width: min(260px, 60vw); height: auto; filter: drop-shadow(0 0 40px rgba(255, 98, 46, .45)); }\n")
-    emit_text(out, ".hero h1 { font-size: clamp(2.8rem, 8vw, 4.5rem); margin: .2em 0 .1em; letter-spacing: -.03em; } .hero p { color: var(--muted); font-size: 1.15rem; margin: 0; }\n")
+    emit_text(out, ".hero h1 { font-size: clamp(2.8rem, 8vw, 4.5rem); margin: .2em 0 .1em; letter-spacing: -.03em; } .hero p { color: var(--text-muted); font-size: 1.15rem; margin: 0; }\n")
     emit_text(out, ".grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; list-style: none; padding: 0; margin: 2rem 0 0; }\n")
-    emit_text(out, ".card { display: block; height: 100%; padding: 1.1rem 1.25rem; background: linear-gradient(160deg, var(--raised), var(--surface)); border: 1px solid var(--line); border-radius: 14px; color: var(--text); transition: transform .15s, border-color .15s, box-shadow .15s; }\n")
+    emit_text(out, ".card { display: block; height: 100%; padding: 1.1rem 1.25rem; background: linear-gradient(160deg, var(--raised), var(--background-panel)); border: 1px solid var(--border); border-radius: 14px; color: var(--text); transition: transform .15s, border-color .15s, box-shadow .15s; }\n")
     emit_text(out, ".card:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 10px 34px rgba(255, 98, 46, .18); text-decoration: none; color: var(--text); }\n")
-    emit_text(out, ".card strong { display: block; font-size: 1.05rem; line-height: 1.35; } .card span { display: block; margin-top: .35rem; color: var(--muted); font: .8rem 'Cascadia Mono', Consolas, monospace; }\n")
-    emit_text(out, ".label { text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; color: var(--muted); margin: 3rem 0 0; }\n")
-    emit_text(out, "footer { text-align: center; color: var(--muted); font-size: .85rem; padding-bottom: 3rem; }\n")
-    emit_text(out, "</style>\n</head>\n<body>\n<div class='bar'><a href='/'><img src='/logo.png' alt=''>Mialu</a>")
+    emit_text(out, ".card strong { display: block; font-size: 1.05rem; line-height: 1.35; } .card span { display: block; margin-top: .35rem; color: var(--text-muted); font: .8rem 'Cascadia Mono', Consolas, monospace; }\n")
+    emit_text(out, ".label { text-transform: uppercase; letter-spacing: .14em; font-size: .78rem; color: var(--text-muted); margin: 3rem 0 0; }\n")
+    emit_text(out, "</style>\n</head>\n<body>\n<header class='topbar'><a href='/'><img src='/logo.png' alt=''>Mialu</a>")
     emit_text(out, "<nav aria-label='Pages'><a href='/' aria-current='page'>Documentation</a>")
-    emit_text(out, "<a href='/tools/playground'>Playground</a><a href='/tools/internals'>Compiler internals</a><a href='/tools/architecture'>Architecture</a><a href='/tools/stats'>Source statistics</a></nav></div>\n")
+    emit_text(out, "<a href='/tools/playground'>Playground</a><a href='/tools/internals'>Compiler internals</a><a href='/tools/architecture'>Architecture</a><a href='/tools/stats'>Source statistics</a></nav></header>\n")
 
 emit_page_end :: proc(out: ^Output) ->
     emit_text(out, "</main>\n<footer>Served by mialudoc, which is written in Mialu.</footer>\n</body>\n</html>\n")
@@ -1169,6 +1157,8 @@ content_type_of :: proc(name: []Byte) Str ->
     // control path is the default case.
     extension, _ := mu.try_bytes_to_str_ascii(name[dot_index + 1:])
     match extension ->
+        case "css" ->
+            return "text/css; charset=utf-8"
         case "html" ->
             return "text/html; charset=utf-8"
         case "js" ->

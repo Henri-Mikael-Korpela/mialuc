@@ -3,73 +3,33 @@
 <head>
     <meta charset="utf-8">
     <title>Mialu Playground</title>
+    <link rel="stylesheet" href="/tests/wasm/theme.css">
     <style>
-        :root {
-            --background: #1e1e1e;
-            --background-panel: #252526;
-            --border: #3c3c3c;
-            --text: #d4d4d4;
-            --text-muted: #858585;
-            --accent: #0e639c;
-            --accent-hover: #1177bb;
-            --error: #f48771;
-            --warning: #cca700;
-            --font-code: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
-        }
-
-        * { box-sizing: border-box; }
-
-        html, body { height: 100%; margin: 0; }
+        html, body { height: 100%; }
 
         body {
             display: flex;
             flex-direction: column;
-            background: var(--background);
-            color: var(--text);
-            font: 14px system-ui, sans-serif;
+            font-size: 14px;
+            line-height: normal;
         }
-
-        header {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            padding: 8px 16px;
-            background: var(--background-panel);
-            border-bottom: 1px solid var(--border);
-        }
-
-        header h1 { margin: 0; font-size: 16px; font-weight: 600; }
-
-        .brand { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
-
-        nav { display: flex; gap: 4px; }
-
-        nav a {
-            padding: 4px 10px;
-            border-radius: 2px;
-            color: var(--text-muted);
-            text-decoration: none;
-        }
-
-        nav a:hover { color: var(--text); }
-        nav a[aria-current="page"] { background: var(--background); color: var(--text); }
 
         button {
             padding: 4px 16px;
             border: 0;
-            border-radius: 2px;
+            border-radius: 8px;
             background: var(--accent);
-            color: white;
+            color: var(--background);
             font: inherit;
             cursor: pointer;
         }
 
-        button:hover { background: var(--accent-hover); }
+        button:hover { background: var(--gold); }
 
         select {
             padding: 3px 6px;
             border: 1px solid var(--border);
-            border-radius: 2px;
+            border-radius: 8px;
             background: var(--background);
             color: var(--text);
             font: inherit;
@@ -167,21 +127,21 @@
             resize: none;
         }
 
-        .code textarea::selection { background: rgba(38, 79, 120, 0.9); }
+        .code textarea::selection { background: rgba(255, 138, 31, 0.35); }
 
         .editor.is-stale pre { opacity: 0.4; }
 
-        .token-attribute { color: #4fc1ff; }
-        .token-comment { color: #6a9955; }
-        .token-definition { color: #dcdcaa; }
-        .token-function { color: #dcdcaa; }
+        .token-attribute { color: #7fd1ff; }
+        .token-comment { color: #7d879c; }
+        .token-definition { color: #ffc43d; }
+        .token-function { color: #ffc43d; }
         .token-instruction { color: #9cdcfe; }
-        .token-keyword { color: #569cd6; }
+        .token-keyword { color: #ff8a5b; }
         .token-label { color: #c586c0; }
         .token-literal { color: #d19a66; }
-        .token-number { color: #b5cea8; }
-        .token-string { color: #ce9178; }
-        .token-type { color: #4ec9b0; }
+        .token-number { color: #ffd36e; }
+        .token-string { color: #a6e39b; }
+        .token-type { color: #7fd1ff; }
 
         .tabs { display: flex; background: var(--background-panel); }
 
@@ -217,8 +177,8 @@
         #tree > ul { padding-left: 0; }
         #tree summary { cursor: pointer; }
         #tree li:not(:has(details)) { padding-left: 14px; }
-        .tree-kind { color: #569cd6; }
-        .tree-detail { color: #ce9178; }
+        .tree-kind { color: #ff8a5b; }
+        .tree-detail { color: #a6e39b; }
 
         .compile-error {
             margin: 0;
@@ -254,7 +214,7 @@
 
         .console-line {
             padding: 1px 12px;
-            border-bottom: 1px solid #2a2a2a;
+            border-bottom: 1px solid var(--border);
             white-space: pre-wrap;
             word-break: break-word;
         }
@@ -265,8 +225,8 @@
     </style>
 </head>
 <body>
-    <header>
-        <a class="brand" href="/"><img src="/logo.png" alt="" width="24" height="24"><h1>Mialu</h1></a>
+    <header class="topbar">
+        <a href="/"><img src="/logo.png" alt="">Mialu</a>
         <nav aria-label="Pages">
             <a href="/">Documentation</a>
             <a href="/tools/playground" aria-current="page">Playground</a>
@@ -274,11 +234,14 @@
             <a href="/tools/architecture">Architecture</a>
             <a href="/tools/stats">Source statistics</a>
         </nav>
+    </header>
+
+    <div class="toolbar">
         <select id="example" aria-label="Example"></select>
         <button id="run" type="button">Run</button>
         <span class="hint">Ctrl+Enter</span>
         <span id="status"></span>
-    </header>
+    </div>
 
     <main>
         <div class="column">
