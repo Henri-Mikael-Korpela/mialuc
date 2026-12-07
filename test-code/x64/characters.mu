@@ -100,7 +100,7 @@ main :: proc() Int ->
     failures += check(str_to_c_str("array of runes"), above == 1 and word[0] > 'm')
 
     character := 'a'
-    pointer := %character
+    pointer := @character
     pointer^ = '🚀'
     failures += check(str_to_c_str("pointer to a rune"), character == rocket)
 

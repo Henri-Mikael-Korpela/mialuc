@@ -1,7 +1,7 @@
 // F64 is a 64-bit floating point number, and the type of a float literal where nothing says, so
 // `x := 1.42` is an F64. A float is passed to the C library as the calling convention of Windows
 // says, in a register of floats and in the register of integers of its word, so `printf` takes it
-// for `%f`. The exit code of the program is the number of results that are not what they should
+// for `@f`. The exit code of the program is the number of results that are not what they should
 // be, so 0 means that all of them are.
 
 package double_math
@@ -64,7 +64,7 @@ array_of_doubles :: proc() F64 ->
 
 pointer_to_double :: proc() F64 ->
     d := 0.5
-    p := %d
+    p := @d
     p^ *= 3.0
     return d
 
@@ -72,7 +72,7 @@ add_to_precise :: proc() F64 ->
     precise += 0.2
     return precise
 
-/// Prints `label`, which has `%f` in it, and the value, and gives 1 when it is not `expected`.
+/// Prints `label`, which has `@f` in it, and the value, and gives 1 when it is not `expected`.
 check :: proc(label: C_Str, value: F64, expected: F64) Int ->
     printf(label, value)
     puts(str_to_c_str(""))

@@ -42,9 +42,9 @@ of_slice :: proc() Int ->
 /// Of a dynamic array, which is another element after each `append`.
 of_dynamic_array :: proc() Int ->
     numbers := [dynamic]Int
-    append(%numbers, 4)
+    append(@numbers, 4)
     first := last_element_of(numbers)
-    append(%numbers, 5, 6)
+    append(@numbers, 5, 6)
     return first * 10 + last_element_of(numbers)
 
 /// Of elements that `make` made.
@@ -66,7 +66,7 @@ of_other_elements :: proc() Int ->
     flags := [const]Bool { false, true }
     colors := [const]Color { .RED, .BLUE }
     number := 8
-    pointers := [const]^Int { %number }
+    pointers := [const]^Int { @number }
     total := 0
     if last_element_of(flags) ->
         total += 1
@@ -93,7 +93,7 @@ counted :: proc(values: []Int, calls: ^Int) []Int ->
 argument_evaluated_once :: proc() Int ->
     numbers := [const]Int { 1, 2, 3 }
     calls := 0
-    last := last_element_of(counted(numbers, %calls))
+    last := last_element_of(counted(numbers, @calls))
     return last * 10 + calls
 
 /// The type of the element is known, so it gives a type parameter its type.

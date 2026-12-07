@@ -114,4 +114,4 @@ through_a_pointer :: proc(token: ^Token) Int ->
 
 use_pointer_to_token :: proc() Int ->
     token := Token { kind = .INTEGER_LITERAL, integer_literal = { value = 12 } }
-    return through_a_pointer(%token)
+    return through_a_pointer(@token)

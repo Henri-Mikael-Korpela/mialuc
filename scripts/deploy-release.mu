@@ -51,7 +51,7 @@ OUTPUT_BYTES_MAX :: 16777216
 /// Appends the characters of `text`, which are one byte each, to the first `length` bytes of
 /// `buffer`, and gives the new length. The buffer must have room for them.
 text_append :: proc(buffer: []Byte, length: Int, text: Str) Int ->
-    memcpy(%buffer[length], str_to_c_str(text), length_of(text))
+    memcpy(@buffer[length], str_to_c_str(text), length_of(text))
     return length + length_of(text)
 
 /// Appends one byte like `text_append`.
@@ -97,7 +97,7 @@ ask :: proc(question: Str) Bool ->
 git :: proc(command: []Byte, length: Int) ([]Byte, Bool) ->
     total := text_append(command, length, " > " ++ OUTPUT_PATH)
     command[total] = 0
-    status := system(%command[0])
+    status := system(@command[0])
     if status not= 0 ->
         remove(str_to_c_str(OUTPUT_PATH))
         return make([]Byte, 0), false

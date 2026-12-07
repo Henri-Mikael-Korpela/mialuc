@@ -305,7 +305,7 @@ import "world/terrain"
 
 main :: proc() Int ->
     tile := terrain.create(4)
-    return terrain.height_of(%tile) - 2
+    return terrain.height_of(@tile) - 2
 ```
 
 with `world/terrain/terrain.mu`:
@@ -698,7 +698,7 @@ main :: proc() Str ->
 
 A type of C has the values and the operators of the type that it works like, and the same range: arithmetic of a `C_Int` wraps around as that of an `I32` does. It is a type of its own, though, so nothing is converted between it and any other type implicitly, not even the type that it works like: a [cast](#casts) does. [Untyped numbers](#untyped-numbers-as-types-of-c), such as `3` and `2.0`, are values of it where one is wanted.
 
-What makes them different is how they are kept in memory: exactly as C keeps them. The elements of an array, of an array slice and of a dynamic array of one of them take the bytes of the table, next to each other, so the address of the first element, `%values[0]`, is an array of C. A value that C writes through a pointer, to a variable, an element or a field of a struct, is read as the 4 bytes that C wrote. An `I32`, a `U32` and an `F32` take 8 bytes in an array instead, so use the types of C for what C reads and writes. A single `I32`, `U32` or `F32` that C writes through a pointer is read right as well, since only its first 4 bytes are read, but the 4 bytes after them are not C's to write, so it is no pointer to give to C for an array.
+What makes them different is how they are kept in memory: exactly as C keeps them. The elements of an array, of an array slice and of a dynamic array of one of them take the bytes of the table, next to each other, so the address of the first element, `@values[0]`, is an array of C. A value that C writes through a pointer, to a variable, an element or a field of a struct, is read as the 4 bytes that C wrote. An `I32`, a `U32` and an `F32` take 8 bytes in an array instead, so use the types of C for what C reads and writes. A single `I32`, `U32` or `F32` that C writes through a pointer is read right as well, since only its first 4 bytes are read, but the 4 bytes after them are not C's to write, so it is no pointer to give to C for an array.
 
 ```mialu
 package program
@@ -711,7 +711,7 @@ foreign libc ->
 
 main :: proc() Int ->
     numbers : [2]C_Int = [2]C_Int { .. = 7 }
-    sscanf("-1", "%d", %numbers[1])
+    sscanf("-1", "%d", @numbers[1])
     printf("%d %d\n", numbers[0], numbers[1])
     return 0
 ```
@@ -786,9 +786,9 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `>>`     | Right shift. See [Shift operators](#shift-operators). | 6 | `x := 16 >> 2` makes `x` 4 |
 | `mod`    | Modulo. What is left of the division that truncates, see [Arithmetic operators](#arithmetic-operators). | 6 | `x := 7 mod 3` makes `x` 1 |
 | `rem`    | Remainder. What is left of the division that rounds down, see [Arithmetic operators](#arithmetic-operators). | 6 | `x := -7 rem 3` makes `x` 2 |
-| `%`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `%x` is a pointer to `x` |
-| `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `%`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
-| `transmute` | Transmute. `transmute(Type)` is written before its operand, and gives the memory of its value another type, without a copy. It binds like `%`. See [Transmutes](#transmutes). | 7 | `transmute([]Byte)s` is the bytes of the `Str` `s` |
+| `@`      | Address of. It is written before its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 7 | `@x` is a pointer to `x` |
+| `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `@`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
+| `transmute` | Transmute. `transmute(Type)` is written before its operand, and gives the memory of its value another type, without a copy. It binds like `@`. See [Transmutes](#transmutes). | 7 | `transmute([]Byte)s` is the bytes of the `Str` `s` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
 | `.`      | Field access. The name of a field after a struct object, which is a name, an element of an array, what a pointer points to, or another field. See [Fields](#fields). | 8 | `p.age` is the field `age` of `p` |
 | `[ : ]`  | Slice. The two bounds of an array slice between brackets, separated by a colon. It includes the low bound and excludes the high bound. See [Array slices](#array-slices). | 8 | `a[1:4]` has the elements 1 through 3 |
@@ -802,7 +802,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `:=`     | Defines a variable, deducing its type from the value. It is `:` followed by `=`, with the type left out. | 0 | `x := 4` |
 | `=`      | Sets the initial value of a variable whose type is written. It also assigns a new value to a variable, an element or a field, and copies to a range of elements. | 0 | `x : Int = 5`, `x = 6`, `a[0] = 5`, `p.age = 5` |
 
-A binary operator is written between its two operands, such as `a + b`. The operands are integer literals, float literals, rune literals, string literals, `true`, `false`, names, [calls](#calling-procedures) or [array literals](#array-literals), which can have subscripts, expressions [in parentheses](#grouping-with-parentheses), or the results of operators of a higher precedence. An operand can have `%` or `cast(Type)` before it, and a name can have `^` after it. `not` is a unary operator, written before its operand. A comparison gives a `Bool`, and which operands it takes is described in [Comparison operators](#comparison-operators).
+A binary operator is written between its two operands, such as `a + b`. The operands are integer literals, float literals, rune literals, string literals, `true`, `false`, names, [calls](#calling-procedures) or [array literals](#array-literals), which can have subscripts, expressions [in parentheses](#grouping-with-parentheses), or the results of operators of a higher precedence. An operand can have `@` or `cast(Type)` before it, and a name can have `^` after it. `not` is a unary operator, written before its operand. A comparison gives a `Bool`, and which operands it takes is described in [Comparison operators](#comparison-operators).
 
 > **Lessons learnt from C** In C, `a < b < c` is valid, and it does not mean what it means in mathematics: it compares the `0` or `1` of `a < b` with `c`. In Mialu the comparison of a comparison is an error unless parentheses say that it is meant, so the mistake is found at compile-time.
 
@@ -1106,15 +1106,15 @@ The shifts bind like `*` and `/`, so tighter than `+` and `-`: `1 << n - 1` mean
 
 | Operator | Result |
 |----------|--------|
-| `%a` | a pointer to `a`, of type `^T` when `a` is of type `T` |
+| `@a` | a pointer to `a`, of type `^T` when `a` is of type `T` |
 | `p^` | what the pointer `p` points to, which can be assigned to |
 
-`%` is the address of operator. It is written before its operand, which must have an address, such as a variable, a field, an element, or what a pointer points to, and gives a pointer to it. `^` is the dereference operator. It is written after an expression whose value is a pointer, and gives what the pointer points to, so a chain of pointers reads from left to right, as in `pp^^`. It binds like `.` and `[ ]`, and `p^` can be assigned to, with `=` and with the compound assignment operators.
+`@` is the address of operator. It is written before its operand, which must have an address, such as a variable, a field, an element, or what a pointer points to, and gives a pointer to it. `^` is the dereference operator. It is written after an expression whose value is a pointer, and gives what the pointer points to, so a chain of pointers reads from left to right, as in `pp^^`. It binds like `.` and `[ ]`, and `p^` can be assigned to, with `=` and with the compound assignment operators.
 
 ```mialu
 increment :: proc() Int ->
     x := 4
-    p := %x
+    p := @x
     p^ += 1
     return x
 ```
@@ -1183,7 +1183,7 @@ encode :: proc(character: Rune) Int ->
 
 The other direction, to a type that holds fewer values, is not a cast, because a value may not fit: [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` and says whether it could, which it cannot when the number is not from 0 to 255, see [Bytes](#bytes), and the built-in [conversions to types of C](#conversions-to-types-of-c) make a `C_Int` of an `I64`, a `C_UInt` of a `U64` and a `C_Float` of an `F64` in the same way. A `Bool` is never made out of an `Int`, which is written as a comparison, `n not= 0`, see [Booleans](#booleans).
 
-A cast binds like `%`: it is written before an operand, which can have subscripts, fields and carets after it, and it binds tighter than every operator, so `cast(Int)a + b` is `(cast(Int)a) + b` and `cast(Int)a[2]` is the cast of the element. A cast cannot follow a cast, which would do nothing, and a cast is not a constant, so `LIMIT :: cast(Int)SMALL` is an error, with one exception: the cast of a rune that is known when the program is compiled to an integer type is a [constant](#constants). The type is a name, and the word `cast` is a [keyword](#reserved-words).
+A cast binds like `@`: it is written before an operand, which can have subscripts, fields and carets after it, and it binds tighter than every operator, so `cast(Int)a + b` is `(cast(Int)a) + b` and `cast(Int)a[2]` is the cast of the element. A cast cannot follow a cast, which would do nothing, and a cast is not a constant, so `LIMIT :: cast(Int)SMALL` is an error, with one exception: the cast of a rune that is known when the program is compiled to an integer type is a [constant](#constants). The type is a name, and the word `cast` is a [keyword](#reserved-words).
 
 A rune that is known when the program is compiled, which is a rune literal or a constant that has one, can be cast to `Int`, `I32`, `I64`, `U32`, `U64` or `Byte` anywhere: in the value of a constant, in the length of an array, in the initial value of a global variable and in a procedure. The result is the code point of the character, with the type that the cast names, and it is a constant, which is worked out when the program is compiled. So the number of a character is written once, with a name, instead of as a number that has to be looked up:
 
@@ -2191,7 +2191,7 @@ A dynamic array is an array that grows: it has no length that is known when the 
 sum_of_squares :: proc(count: Int) Int ->
     squares := [dynamic]Int
     for i in 0..<count ->
-        append(%squares, i * i)
+        append(@squares, i * i)
     total := 0
     for square in squares ->
         total += square
@@ -2486,7 +2486,7 @@ sum_of_integers :: proc(item: ^Item) Int ->
 
 The iterator of such a loop is a member ID, which can be used in two ways:
 
-- `value.{member_id}` is the field that the ID stands for. It is the same as writing the name of the field, so in the pass of the loop for `count`, `item.{member_id}` is `item.count`. It is read, assigned and addressed like any field, `item.{member_id} += 1` and `%item.{member_id}`, and `value` can be a struct or a pointer to one. The struct does not have to be the one that the ID is from: it only has to have a field of that name, so a field can be copied between two structs that have the same fields. An error about the field is shown at the member ID.
+- `value.{member_id}` is the field that the ID stands for. It is the same as writing the name of the field, so in the pass of the loop for `count`, `item.{member_id}` is `item.count`. It is read, assigned and addressed like any field, `item.{member_id} += 1` and `@item.{member_id}`, and `value` can be a struct or a pointer to one. The struct does not have to be the one that the ID is from: it only has to have a field of that name, so a field can be copied between two structs that have the same fields. An error about the field is shown at the member ID.
 - `type_of(member_id)` is the type of the field, see [`type_of`](#type-of).
 
 The loop does not run when the program runs. The compiler writes its block once for each field, in the order of the fields, as if it were written out that many times, each in a scope of its own. `fields_count` returns 3, and `sum_of_integers` is compiled as if it had been written as:
@@ -2519,7 +2519,7 @@ equal :: proc(a: ^$T, b: ^T) Bool ->
     for member_id in type_info_of(T).member_ids ->
         match type_of(member_id) ->
             case Point ->
-                same = same and equal(%a.{member_id}, %b.{member_id})
+                same = same and equal(@a.{member_id}, @b.{member_id})
             case ->
                 same = same and a.{member_id} == b.{member_id}
     return same
@@ -2570,32 +2570,32 @@ A pointer is the address of a value: it says where the value is, so that the val
 ```mialu
 pointer_with_explicit_type :: proc() Int ->
     x := 4
-    p : ^Int = %x
+    p : ^Int = @x
     p^ += 1
     return x
 ```
 
-`pointer_with_explicit_type` returns 5. `%x` takes the address of the variable `x`, which is a pointer to it, and `p^` is the value that `p` points to, so `p^ += 1` adds 1 to `x`. The type of the variable can be left out, as for any variable: `p := %x` is a `^Int` as well.
+`pointer_with_explicit_type` returns 5. `@x` takes the address of the variable `x`, which is a pointer to it, and `p^` is the value that `p` points to, so `p^ += 1` adds 1 to `x`. The type of the variable can be left out, as for any variable: `p := @x` is a `^Int` as well.
 
 ### Taking an address
 
-`%` is written before an expression, and gives a pointer to it, of the type that the expression has. The expression must be something that has an address, which is a place where a value lives:
+`@` is written before an expression, and gives a pointer to it, of the type that the expression has. The expression must be something that has an address, which is a place where a value lives:
 
-- a variable of a procedure, such as `%x`,
-- a field of a variable, such as `%person.age` and `%line.end.y`, and a field of a field of a variable,
-- an element of an array or of an array slice, and a field of one, such as `%a[1]` and `%people[1].age`,
-- what a pointer points to, and a field of it, such as `%p^` and `%p.age`. `%p^` is `p`, because following a pointer and then taking the address gives back the address that it was.
+- a variable of a procedure, such as `@x`,
+- a field of a variable, such as `@person.age` and `@line.end.y`, and a field of a field of a variable,
+- an element of an array or of an array slice, and a field of one, such as `@a[1]` and `@people[1].age`,
+- what a pointer points to, and a field of it, such as `@p^` and `@p.age`. `@p^` is `p`, because following a pointer and then taking the address gives back the address that it was.
 
-A parameter, the iterator of a for statement and a global variable have no address: the first two cannot be assigned to, so nothing would be changed through a pointer to them, and a global variable is a global of the module and not in its memory. A value that is computed has none either: a number, a string literal, a call, the result of an operator, and a struct literal. An array and an array slice cannot be pointed to, so `%a` is an error for an array `a`, though `%a[1]` is fine. All are errors at compile time.
+A parameter, the iterator of a for statement and a global variable have no address: the first two cannot be assigned to, so nothing would be changed through a pointer to them, and a global variable is a global of the module and not in its memory. A value that is computed has none either: a number, a string literal, a call, the result of an operator, and a struct literal. An array and an array slice cannot be pointed to, so `@a` is an error for an array `a`, though `@a[1]` is fine. All are errors at compile time.
 
-`%` binds tighter than every operator, but looser than what follows a name, so `%person.age` is the address of the field `person.age`, and `%a[1]` the address of the element `a[1]`, and not the field or element of an address. It can be repeated, but `%%x` is an error, because `%x` is a value that is computed and has no address.
+`@` binds tighter than every operator, but looser than what follows a name, so `@person.age` is the address of the field `person.age`, and `@a[1]` the address of the element `a[1]`, and not the field or element of an address. It can be repeated, but `@@x` is an error, because `@x` is a value that is computed and has no address.
 
 The pointer points to the variable and not to a copy of its value, so the pointer sees every change of the variable, and the variable every change through the pointer:
 
 ```mialu
 see_changes_of_variable :: proc() Int ->
     x := 1
-    p := %x
+    p := @x
     x = 7
     before := p^
     x += 3
@@ -2617,7 +2617,7 @@ swap :: proc(a: ^Int, b: ^Int) ->
 swap_through_pointers :: proc() Int ->
     x := 3
     y := 7
-    swap(%x, %y)
+    swap(@x, @y)
     return x * 10 + y
 ```
 
@@ -2635,14 +2635,14 @@ birthday :: proc(p: ^Person) ->
 
 struct_as_pointer_parameter :: proc() Int ->
     person := Person { age = 40, name = "Eve" }
-    birthday(%person)
-    birthday(%person)
+    birthday(@person)
+    birthday(@person)
     return person.age
 ```
 
 `struct_as_pointer_parameter` returns 42. Assigning to a field of a pointer changes what the pointer points to, and not the pointer, so the pointer can be a parameter, though a field of a parameter that is a struct object cannot be assigned to, because that would change the parameter. The dots can follow each other, also through several pointers, because the pointer is followed wherever one is met: for a field `next: ^Node` of `Node`, `first.next.next.value` is the field `value` of the node that the `next` of the node that the `next` of `first` points to points to. `p^.age` stays valid, and is the way to write the pointer being followed when that is wanted to be seen, and `pp^.age` is how a field of a pointer to a pointer to a struct is read: a pointer is followed once by a dot, so `pp.age` is an error. A field is not followed by `^` implicitly when it is the last thing that is written, so `node.next` is the pointer `next` and `node.next^` the node it points to.
 
-A pointer that is `nil` is followed by a field as it is by `^`, which traps, see [Null and lifetime](#null-and-lifetime). A field of a pointer can have its address taken, such as `%p.age`, which is the address of the field in what the pointer points to.
+A pointer that is `nil` is followed by a field as it is by `^`, which traps, see [Null and lifetime](#null-and-lifetime). A field of a pointer can have its address taken, such as `@p.age`, which is the address of the field in what the pointer points to.
 
 ### Null and lifetime
 
@@ -2658,10 +2658,10 @@ read_or_default :: proc(p: ^Int, default: Int) Int ->
 
 nil_as_argument :: proc() Int ->
     x := 7
-    return read_or_default(%x, 0) * 10 + read_or_default(nil, 5)
+    return read_or_default(@x, 0) * 10 + read_or_default(nil, 5)
 ```
 
-`nil_as_argument` returns 75. Because `nil` points to nothing in particular, it does not say the type of a variable: `p := nil` is an error, and has to be written `p : ^Int = nil`. For the same reason `nil^` and `%nil` are errors, and `nil` cannot be used where something else than a pointer is wanted, such as `x : Int = nil`.
+`nil_as_argument` returns 75. Because `nil` points to nothing in particular, it does not say the type of a variable: `p := nil` is an error, and has to be written `p : ^Int = nil`. For the same reason `nil^` and `@nil` are errors, and `nil` cannot be used where something else than a pointer is wanted, such as `x : Int = nil`.
 
 Pointers are compared with `==` and `not=`, which are defined for two pointers of the same type, or for a pointer and `nil`. Two pointers are equal when they hold the same address, which is when they point to the very same variable or element: the pointers to two variables are different also when the variables have the same value. A pointer has no order, so `<` and the others are errors, like for a `Bool`. The comparison is how code finds out that a pointer can be followed, and how a chain of structs is gone through until it ends:
 
@@ -2701,12 +2701,12 @@ Node :: struct ->
 
 follow_pointers_in_structs :: proc() Int ->
     last := Node { value = 3, next = nil }
-    middle := Node { value = 2, next = %last }
-    first := Node { value = 1, next = %middle }
+    middle := Node { value = 2, next = @last }
+    first := Node { value = 1, next = @middle }
     return first.next.value * 10 + first.next.next.value
 ```
 
-`follow_pointers_in_structs` returns 23. A field that is a pointer is `nil` in a struct literal with empty braces, and is written as `next = nil` in any other. The elements of an [array](#arrays) can be pointers, and so can the elements of an array slice, so a procedure can take `targets: []^Int`, and an array of pointers is made with `[const]^Int { %a, %b }`. An element is followed with `pointers[0]^`, and a for statement over them gives each pointer, as in `for p in pointers ->` and then `p^`.
+`follow_pointers_in_structs` returns 23. A field that is a pointer is `nil` in a struct literal with empty braces, and is written as `next = nil` in any other. The elements of an [array](#arrays) can be pointers, and so can the elements of an array slice, so a procedure can take `targets: []^Int`, and an array of pointers is made with `[const]^Int { @a, @b }`. An element is followed with `pointers[0]^`, and a for statement over them gives each pointer, as in `for p in pointers ->` and then `p^`.
 
 ## Procedures
 
@@ -2831,7 +2831,7 @@ used_by_caller :: proc() Int ->
 with_arena :: proc(memory: []Byte) Int ->
     arena := Arena_Allocator { memory = memory, used = 0 }
     previous := context.allocator
-    context.allocator = %arena
+    context.allocator = @arena
     used := used_by_caller()
     context.allocator = previous
     return used
@@ -2885,7 +2885,7 @@ use_callback :: proc() Int ->
 
 A pointer to a procedure that has no value is `nil`, like any other [pointer](#null-and-lifetime): it is the default value, so `f : ^proc(Int) Int` is `nil`, and `nil` can be given to a variable, a field, an element or a parameter of such a type, and compared with `==` and `not=`. Two pointers to procedures are equal when they point to the same procedure. Calling `nil` traps. There is no way to tell that from a bad call at compile time, which is why it is good to compare a pointer with `nil` before it is called when it can be.
 
-A pointer to a procedure does not point to a value, so it is not followed with `^`: `f^` is an error, and the address of a procedure, `%add`, is an error as well. A pointer to a variable that holds a pointer to a procedure is written with one more caret, `^^proc(Int) Int`, and it is made with `%` from the variable, as for any variable. Following it with `^` gives the pointer to the procedure, which is how a procedure can change which procedure a variable of its caller points to.
+A pointer to a procedure does not point to a value, so it is not followed with `^`: `f^` is an error, and the address of a procedure, `@add`, is an error as well. A pointer to a variable that holds a pointer to a procedure is written with one more caret, `^^proc(Int) Int`, and it is made with `@` from the variable, as for any variable. Following it with `^` gives the pointer to the procedure, which is how a procedure can change which procedure a variable of its caller points to.
 
 A few things cannot be done with a pointer to a procedure, which a later version of the language may allow:
 
@@ -2925,15 +2925,15 @@ A built-in procedure is a procedure that the language has, and that is called li
 
 ### append
 
-`append` puts values at the end of a [dynamic array](#dynamic-arrays). It takes the address of the variable that is the dynamic array, `%numbers`, and then one or more values, which are of the type of the elements, and it gives nothing, so it is a statement. The values are added in the order that they are written, so `append(%numbers, 2, 4, 8)` is the same as `append(%numbers, 2)`, `append(%numbers, 4)` and `append(%numbers, 8)`, except that it makes room once:
+`append` puts values at the end of a [dynamic array](#dynamic-arrays). It takes the address of the variable that is the dynamic array, `@numbers`, and then one or more values, which are of the type of the elements, and it gives nothing, so it is a statement. The values are added in the order that they are written, so `append(@numbers, 2, 4, 8)` is the same as `append(@numbers, 2)`, `append(@numbers, 4)` and `append(@numbers, 8)`, except that it makes room once:
 
 ```mialu
 numbers := [dynamic]Int
-append(%numbers, 2)
-append(%numbers, 4, 8)
+append(@numbers, 2)
+append(@numbers, 4, 8)
 ```
 
-The address is needed because the dynamic array is changed, which is `%` as for any variable that a procedure changes, see [Taking an address](#taking-an-address), and the operand of `%` here is the name of a variable of the procedure that is a dynamic array, and no other place. A value that is not of the type of the elements, or an address of something else, is an error, and so is `append` without a value. When there is no room for the values, `append` makes room, see [Dynamic arrays](#dynamic-arrays), and a program that needs more than the temporary storage has is stopped.
+The address is needed because the dynamic array is changed, which is `@` as for any variable that a procedure changes, see [Taking an address](#taking-an-address), and the operand of `@` here is the name of a variable of the procedure that is a dynamic array, and no other place. A value that is not of the type of the elements, or an address of something else, is an error, and so is `append` without a value. When there is no room for the values, `append` makes room, see [Dynamic arrays](#dynamic-arrays), and a program that needs more than the temporary storage has is stopped.
 
 ### length_of
 
@@ -2968,13 +2968,13 @@ The [members of an enum](#static-reflection) are an array, so `length_of` gives 
 last_of_each :: proc() Int ->
     numbers := [const]Int { 3, 6, 9 }
     grown := [dynamic]Int
-    append(%grown, 4, 5)
+    append(@grown, 4, 5)
     return last_element_of(numbers) * 100 + last_element_of(numbers[:2]) * 10 + last_element_of(grown)
 ```
 
 `last_of_each` returns 965. `last_element_of(numbers)` is what `numbers[last_index_of(numbers)]` is, but the sequence is written once, and it is worked out once, so `last_element_of(read_lines())` calls `read_lines` one time. A sequence with no elements has no last one, and the program traps, as it does for an index that is outside of an array, so look at `length_of` first when the sequence can be empty.
 
-The value is a copy of the element. It is not a place, so it is not assigned to or pointed to, and no field is read of it right away: assign to `numbers[last_index_of(numbers)]`, or take its address with `%`, and read a field of a struct from a variable that is given the element. A `Str` is not a sequence of this kind, so `last_element_of` of one is an error. An argument of another type is an error too.
+The value is a copy of the element. It is not a place, so it is not assigned to or pointed to, and no field is read of it right away: assign to `numbers[last_index_of(numbers)]`, or take its address with `@`, and read a field of a struct from a variable that is given the element. A `Str` is not a sequence of this kind, so `last_element_of` of one is an error. An argument of another type is an error too.
 
 ### last_index_of
 
@@ -2984,7 +2984,7 @@ The value is a copy of the element. It is not a place, so it is not assigned to 
 last_indices :: proc() Int ->
     numbers := [const]Int { 3, 6, 9 }
     grown := [dynamic]Int
-    append(%grown, 4, 5)
+    append(@grown, 4, 5)
     return last_index_of(numbers) * 100 + last_index_of(numbers[:2]) * 10 + last_index_of(grown)
 ```
 
@@ -3222,7 +3222,7 @@ There is no shadowing of names so a name cannot be declared twice in the same sc
 - an attribute of a field of a struct is not the name of an attribute, is given twice, or is given arguments that do not match its parameters, see [Attributes of struct fields](#attributes-of-struct-fields),
 - the name that an assignment assigns to is not a variable or a global variable, but a parameter or a constant, or the iterator of a for statement. A field that is assigned through a parameter or an iterator is an error as well, unless the parameter is a pointer, but only the target tells whether a name is a pointer, see [WebAssembly](#webassembly).
 
-Assigning through a pointer, as in `p^ = 1` or `p.age = 1`, changes what `p` points to and not `p`, so `p` can be a parameter. A variable whose address is taken, as in `%x` and `%x.field`, is still a variable of the procedure: the analysis only notes that its address is taken, because a target may keep such a variable somewhere else than the others, see [WebAssembly](#webassembly).
+Assigning through a pointer, as in `p^ = 1` or `p.age = 1`, changes what `p` points to and not `p`, so `p` can be a parameter. A variable whose address is taken, as in `@x` and `@x.field`, is still a variable of the procedure: the analysis only notes that its address is taken, because a target may keep such a variable somewhere else than the others, see [WebAssembly](#webassembly).
 
 Scope resolution is about names only. Whether the value of a name has the right type is checked separately for the target, see below.
 
@@ -3317,7 +3317,7 @@ swap :: proc(a: ^$T, b: ^T) ->
     b^ = kept
 ```
 
-`sum` takes an array slice of anything, so `sum(prices)` of a `[]F64` gives `T` the type `F64`, and an array is given where an array slice is wanted as a slice of all of its elements, as for any other parameter, so `sum(numbers)` of a `[4]Int` gives it `Int`. `swap(%x, %y)` gives `T` the type of the variables whose addresses are given. A procedure can have several type parameters, each declared once: a name that is declared twice is an error, and so is a `$` anywhere else than in the parameters of a procedure, such as in the return type or in the type of a variable.
+`sum` takes an array slice of anything, so `sum(prices)` of a `[]F64` gives `T` the type `F64`, and an array is given where an array slice is wanted as a slice of all of its elements, as for any other parameter, so `sum(numbers)` of a `[4]Int` gives it `Int`. `swap(@x, @y)` gives `T` the type of the variables whose addresses are given. A procedure can have several type parameters, each declared once: a name that is declared twice is an error, and so is a `$` anywhere else than in the parameters of a procedure, such as in the return type or in the type of a variable.
 
 Each type parameter is one type in a call. When two arguments give it different types, as `add(count, half)` with an `Int` and an `F64`, the call is an error. An untyped constant, such as `20`, can become many types, so it only gives its type parameter the type that it has where nothing else says, see [Untyped constants](#untyped-constants), and only when no other argument gives it one: `add(1.5, 2)` gives `T` the type `F64` from the float literal, and the `2` is then an argument of the type `F64`, which an untyped integer is not, so it is an error, as it is for any parameter of the type `F64`. The type of an argument that is the result of a call of a polymorphic procedure is the return type of the specialization that the call calls, so `add(add(1, 2), 3)` works out the inner call first.
 
@@ -3425,7 +3425,7 @@ The types are the ones that the procedure has in the library, as for the C libra
 
 ### Foreign procedures in the C library
 
-A foreign procedure of `libc` is a function of the C library of the platform, which the program links to and calls by the name of the procedure, as C code does. A parameter or a result that is an `I64` is a `long long`, an `int64_t` or a `size_t` in C, so `_abs64 :: proc(number: I64) I64 -> ...` and `strlen :: proc(text: C_Str) I64 -> ...` are functions of the C library, and an `Int` is the same size, so either is passed the same way, but the declaration says which the function is. A parameter or a result that is an `I32` is an `int` in C, so `abs :: proc(number: I32) I32 -> ...` and `atoi :: proc(text: C_Str) I32 -> ...` are the functions of `stdlib.h`, and an `Int` is a `long long`, which is not the same size, so a function that returns an `int` is declared with an `I32`, since the other half of what it returns is not said. A parameter or a result that is an `F32` is a `float` in C, and one that is an `F64` is a `double`, so `sqrtf :: proc(x: F32) F32 -> ...` and `sqrt :: proc(x: F64) F64 -> ...` are the functions of `math.h`, and `printf :: proc(format: C_Str, value: F64) Int -> ...` takes a `double` for `%f`. C converts a `float` to a `double` when it is one of the variable number of arguments of a procedure like `printf`, and Mialu does not, so an `F32` is made an `F64` with `cast` first. See [x64-win32](build-target-x64-win32.md#foreign-procedures).
+A foreign procedure of `libc` is a function of the C library of the platform, which the program links to and calls by the name of the procedure, as C code does. A parameter or a result that is an `I64` is a `long long`, an `int64_t` or a `size_t` in C, so `_abs64 :: proc(number: I64) I64 -> ...` and `strlen :: proc(text: C_Str) I64 -> ...` are functions of the C library, and an `Int` is the same size, so either is passed the same way, but the declaration says which the function is. A parameter or a result that is an `I32` is an `int` in C, so `abs :: proc(number: I32) I32 -> ...` and `atoi :: proc(text: C_Str) I32 -> ...` are the functions of `stdlib.h`, and an `Int` is a `long long`, which is not the same size, so a function that returns an `int` is declared with an `I32`, since the other half of what it returns is not said. A parameter or a result that is an `F32` is a `float` in C, and one that is an `F64` is a `double`, so `sqrtf :: proc(x: F32) F32 -> ...` and `sqrt :: proc(x: F64) F64 -> ...` are the functions of `math.h`, and `printf :: proc(format: C_Str, value: F64) Int -> ...` takes a `double` for `@f`. C converts a `float` to a `double` when it is one of the variable number of arguments of a procedure like `printf`, and Mialu does not, so an `F32` is made an `F64` with `cast` first. See [x64-win32](build-target-x64-win32.md#foreign-procedures).
 
 ## Errors
 

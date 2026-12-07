@@ -58,39 +58,39 @@ main :: proc() Int ->
     wrong := 0
 
     text := [const]Byte { '4', '2', '.', 'x' }
-    check(%wrong, number_of(text), 42)
-    check(%wrong, cast(Int)digit_or_question(text[0]), 52)
-    check(%wrong, cast(Int)digit_or_question(text[2]), 63)
+    check(@wrong, number_of(text), 42)
+    check(@wrong, cast(Int)digit_or_question(text[0]), 52)
+    check(@wrong, cast(Int)digit_or_question(text[2]), 63)
 
     // A definition, an assignment, a field, an element and a dynamic array.
     value : Byte = ZERO
     value = 'a'
-    check(%wrong, cast(Int)value, 97)
+    check(@wrong, cast(Int)value, 97)
     value = value & '_'
-    check(%wrong, cast(Int)value, 65)
+    check(@wrong, cast(Int)value, 65)
     pair := Pair { first = SPACE, second = 'b' }
     pair.first = NINE
-    check(%wrong, cast(Int)pair.first + cast(Int)pair.second, 155)
+    check(@wrong, cast(Int)pair.first + cast(Int)pair.second, 155)
     filled := [3]Byte { .. = QUESTION }
     filled[1] = DOT
-    check(%wrong, cast(Int)filled[0] + cast(Int)filled[1], 109)
+    check(@wrong, cast(Int)filled[0] + cast(Int)filled[1], 109)
     collected := [dynamic]Byte
-    append(%collected, ZERO, '1', SPACE)
-    check(%wrong, length_of(collected), 3)
-    check(%wrong, cast(Int)collected[1], 49)
-    check(%wrong, cast(Int)separator, 32)
-    check(%wrong, cast(Int)LOWER_BIT, 46)
+    append(@collected, ZERO, '1', SPACE)
+    check(@wrong, length_of(collected), 3)
+    check(@wrong, cast(Int)collected[1], 49)
+    check(@wrong, cast(Int)separator, 32)
+    check(@wrong, cast(Int)LOWER_BIT, 46)
     if not IS_DIGIT_ORDERED ->
-        check(%wrong, 0, 1)
+        check(@wrong, 0, 1)
 
     // Where nothing wants a `Byte`, the constant is a `Rune`, which any character is.
     character := ZERO
     character = '€'
-    check(%wrong, cast(Int)character, 8364)
+    check(@wrong, cast(Int)character, 8364)
     for found in "a0" ->
         if found == ZERO ->
-            check(%wrong, cast(Int)found, 48)
-    check(%wrong, length_of("x" ++ ZERO), 2)
+            check(@wrong, cast(Int)found, 48)
+    check(@wrong, length_of("x" ++ ZERO), 2)
 
     if wrong == 0 ->
         puts("untyped runes: every result is right")

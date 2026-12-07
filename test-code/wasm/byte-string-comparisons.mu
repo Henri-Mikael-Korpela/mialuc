@@ -45,10 +45,10 @@ count_dynamic_matches :: proc() Int ->
     count := 0
     if growing == "" ->
         count += 1
-    append(%growing, 105)
+    append(@growing, 105)
     if growing == "if" ->
         count += 100
-    append(%growing, 102)
+    append(@growing, 102)
     if growing == "if" ->
         count += 1
     if growing[1:2] == "f" ->

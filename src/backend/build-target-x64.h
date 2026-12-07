@@ -12,7 +12,7 @@
 // Alphabetical, because nothing depends on the order.
 typedef enum {
     /**
-     * The operand of `%` has no address:
+     * The operand of `@` has no address:
      * a parameter, the iterator of a for statement, a value that is computed, or a variable of an
      * array or array slice type.
      * The subject is its first name or string, or the name of the definition that it is in.

@@ -21,7 +21,7 @@ str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
     // Casting to 4 bytes gives the UTF-8 of the character, of which only the first `count` are used.
     encoded := cast([4]Byte)value
     for index in 0..<utf8_length(value) ->
-        append(%builder.data, encoded[index])
+        append(@builder.data, encoded[index])
 
 /// Adds the UTF-8 of `text` to the end of the bytes of `builder`. MISSING: reading the bytes of a
 /// `Str`, which would make this a copy of them at once.

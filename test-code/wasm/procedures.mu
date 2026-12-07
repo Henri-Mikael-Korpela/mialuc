@@ -96,7 +96,7 @@ add_for :: proc(total: ^Int, kind: Int) ->
 
 total_of_add_for :: proc(kind: Int) Int ->
     total := 0
-    add_for(%total, kind)
+    add_for(@total, kind)
     return total
 
 /// Leaves with a `return` while the procedure has an array and a dynamic array in memory, which
@@ -104,7 +104,7 @@ total_of_add_for :: proc(kind: Int) Int ->
 add_first :: proc(total: ^Int, number: Int) ->
     values := [64]Int { .. = number }
     numbers := [dynamic]Int
-    append(%numbers, values[63])
+    append(@numbers, values[63])
     if numbers[0] > 0 ->
         total^ += numbers[0]
         return
@@ -113,6 +113,6 @@ add_first :: proc(total: ^Int, number: Int) ->
 total_of_add_first :: proc(calls: Int) Int ->
     total := 0
     for i in 0..<calls ->
-        add_first(%total, 1)
-    add_first(%total, 0)
+        add_first(@total, 1)
+    add_first(@total, 0)
     return total

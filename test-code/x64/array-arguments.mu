@@ -66,7 +66,7 @@ found :: proc() Int ->
 /// A dynamic array is not a compile-time array, so a slice of its elements is passed.
 grown :: proc() Int ->
     numbers := [dynamic]Int
-    append(%numbers, 10, 20, 30)
+    append(@numbers, 10, 20, 30)
     return sum(numbers[:])
 
 /// Prints a line with the number, and counts it as wrong when it is not what was expected.

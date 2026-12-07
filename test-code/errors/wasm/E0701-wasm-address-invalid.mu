@@ -5,7 +5,7 @@ Point :: struct ->
     y: Int
 
 f :: proc(p: Point) ->
-    q := %p.x
+    q := @p.x
 
 main :: proc() Int ->
     return 0

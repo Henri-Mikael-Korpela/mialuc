@@ -178,7 +178,7 @@ const TYPES_SOURCE = [
     "grow :: proc() Int ->",
     "    numbers := [dynamic]Int",
     "    names : [dynamic]Str",
-    "    append(%numbers, 1, 2)",
+    "    append(@numbers, 1, 2)",
     "    first := numbers[0]",
     "    part := numbers[1:]",
     "    for number in numbers ->",

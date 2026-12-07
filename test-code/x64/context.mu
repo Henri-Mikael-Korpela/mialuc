@@ -40,7 +40,7 @@ call_with_context :: proc(f: ^proc() Int) Int ->
 with_arena :: proc(memory: []Byte) Int ->
     arena := Arena_Allocator { memory = memory, used = 5 }
     previous := context.allocator
-    context.allocator = %arena
+    context.allocator = @arena
     seen := used_deeper()
     context.allocator = previous
     return seen
@@ -56,7 +56,7 @@ main :: proc() Int ->
     failures += check(str_to_c_str("the caller has the allocator back"), context.allocator == nil)
 
     arena := Arena_Allocator { memory = memory[0:0], used = 7 }
-    context.allocator = %arena
+    context.allocator = @arena
     failures += check(str_to_c_str("the allocator is passed down a call"), used_deeper() == 7)
     f := used_by_caller
     failures += check(str_to_c_str("and through a pointer to a procedure"), call_with_context(f) == 7)

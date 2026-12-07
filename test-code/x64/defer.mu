@@ -102,7 +102,7 @@ leave_early :: proc(trace: ^Int, passes: Int) ->
 
 trace_of_leave_early :: proc(passes: Int) Int ->
     trace := 0
-    leave_early(%trace, passes)
+    leave_early(@trace, passes)
     return trace
 
 /// A `return` in the case of a match, and one as the last statement of a procedure.
@@ -118,14 +118,14 @@ add_for :: proc(total: ^Int, kind: Int) ->
 
 total_of_add_for :: proc(kind: Int) Int ->
     total := 0
-    add_for(%total, kind)
+    add_for(@total, kind)
     return total
 
 /// Leaves with a `return` while the procedure has a dynamic array in the temporary storage, which
 /// the `return` gives back, so that any number of calls fit in it.
 add_last :: proc(total: ^Int, number: Int) ->
     numbers := [dynamic]Int
-    append(%numbers, number)
+    append(@numbers, number)
     if numbers[0] > 0 ->
         total^ += numbers[0]
         return
@@ -134,8 +134,8 @@ add_last :: proc(total: ^Int, number: Int) ->
 total_of_add_last :: proc(calls: Int) Int ->
     total := 0
     for i in 0..<calls ->
-        add_last(%total, 1)
-    add_last(%total, 0)
+        add_last(@total, 1)
+    add_last(@total, 0)
     return total
 
 main :: proc() Int ->

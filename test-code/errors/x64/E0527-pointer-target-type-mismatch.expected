@@ -2,7 +2,7 @@ error[E0527]: the value assigned through 'p' is not of the type that it points t
  --> test-code/errors/x64/E0527-pointer-target-type-mismatch.mu:6:5
   |
 4 |     x := 3
-5 |     p := %x
+5 |     p := @x
 6 |     p^ = "a"
   |     ^
 7 |     return 0

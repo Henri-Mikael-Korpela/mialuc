@@ -976,7 +976,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                  "address of one",
         .label = "not the address of a dynamic array",
         .note = "write the address of a variable of the type '[dynamic]T', as in "
-                "'append(%numbers, 1)': an array, an array slice and any other type cannot be "
+                "'append(@numbers, 1)': an array, an array slice and any other type cannot be "
                 "appended to",
     },
     [ERROR_CODE_VARIABLE_TYPE_MISMATCH] = {

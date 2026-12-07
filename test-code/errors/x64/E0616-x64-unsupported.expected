@@ -6,4 +6,4 @@ error[E0616]: 'main' has something that the x64 target does not build yet
 3 | main :: proc() Int ->
   | ^^^^
 4 |     x := 3
-5 |     y := %x^
+5 |     y := @x^

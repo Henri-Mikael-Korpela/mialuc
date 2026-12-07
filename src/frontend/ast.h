@@ -205,7 +205,7 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   the value that is added to it, in that order. It is a statement of a procedure body. The other
  *   assignments that are made with an operator, such as `-=`, have the same two children.
  * - `AST_NODE_TYPE_ADDRESS_OF`: one child, the operand whose address is taken, such as `x` in
- *   `%x`. It is an expression, whose value is a pointer to the operand. Like a subscript it is made
+ *   `@x`. It is an expression, whose value is a pointer to the operand. Like a subscript it is made
  *   after its child. Which operands have an address is for the target to tell: a variable, a field,
  *   an element of an array and what a pointer points to do.
  * - `AST_NODE_TYPE_AND`: two children, the left and the right operand, in that order. It is an
@@ -281,7 +281,7 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  * - `AST_NODE_TYPE_CAST`: one child, the operand, as `b` in `cast(Int)b`. The name of the type that
  *   the value is converted to, `Int` there, is in the payload, which can also be the type of an
  *   array of bytes, as in `cast([4]Byte)r`, see `ast_cast_type_is_byte_array`, and which types a value can be
- *   converted between is for the target to tell. It is an expression. It binds like `%`, tighter
+ *   converted between is for the target to tell. It is an expression. It binds like `@`, tighter
  *   than every operator, so `cast(Int)a + b` is `(cast(Int)a) + b`.
  * - `AST_NODE_TYPE_TRANSMUTE`: one child, the operand, as `s` in `transmute([]Byte)s`. It keeps the
  *   memory of the operand and gives it another type, so it is not a copy: the type is the text of

@@ -230,12 +230,12 @@
      - `nil` is a pointer of any type: it can be given to a variable, a field or an element of a
        pointer type, passed and returned where a pointer is wanted, and compared with `==` and
        `not=` with a pointer. It cannot be the value of a variable that is defined without a type,
-       and `nil^` and `%nil` mean nothing. Two pointers are compared when they have the same type.
+       and `nil^` and `@nil` mean nothing. Two pointers are compared when they have the same type.
      - A field of a pointer to a struct is accessed as the field of the struct, `p.age`, or `p^.age`
        with the pointer followed explicitly. A field is not assigned through a parameter or the
        iterator of a for statement, but it is through a pointer, which only the types tell.
      - `p^` must follow a pointer, and the value that is assigned through it must be of the type
-       that the pointer points to. `%` must be followed by something that has an address: a
+       that the pointer points to. `@` must be followed by something that has an address: a
        variable of a procedure, a field or an element of one, or what a pointer points to, and not a
        parameter, the iterator of a for statement, a global variable, a value such as a number or a
        call, an array or an array slice. There is no pointer to an array or to an array slice, so
@@ -787,14 +787,14 @@ term =
     { ws , ( "*" | "/" | "&~" | "&" | "<<" | ">>" ) , ws , operand |
       required_space , ( "mod" | "rem" ) , required_space , operand } ;
 
-(* An operand, with any number of `%` before it, each of which takes the address of what follows. It
-   binds tighter than every operator, but looser than the postfixes after a name, so `%p.x` is the
-   address of the field `p.x`, and `%a[2]` the address of the element `a[2]`. The compiler requires
-   the operand of `%` to have an address, which the grammar cannot tell. *)
-operand = [ cast_prefix | transmute_prefix ] , { "%" , ws } , operand_value ;
+(* An operand, with any number of `@` before it, each of which takes the address of what follows. It
+   binds tighter than every operator, but looser than the postfixes after a name, so `@p.x` is the
+   address of the field `p.x`, and `@a[2]` the address of the element `a[2]`. The compiler requires
+   the operand of `@` to have an address, which the grammar cannot tell. *)
+operand = [ cast_prefix | transmute_prefix ] , { "@" , ws } , operand_value ;
 
 (* `cast(Int)` before an operand, which converts its value to the type, or `cast([4]Byte)`, whose
-   type is an array of a length and the name of the type of its elements. It binds like `%`, and
+   type is an array of a length and the name of the type of its elements. It binds like `@`, and
    only one can be written, so a cast does not follow a cast. The compiler checks after parsing
    which types a value can be cast to. *)
 cast_prefix = "cast" , ws , "(" , ws , ( qualified_name | cast_array_type ) , ws , ")" , ws ;

@@ -46,9 +46,9 @@ typedef enum {
     TOKEN_KIND_PARENTHESIS_LEFT = '(',
     TOKEN_KIND_PARENTHESIS_RIGHT = ')',
     /**
-     * Written before an expression to take its address, as in `%x`.
+     * Written before an expression to take its address, as in `@x`.
      */
-    TOKEN_KIND_PERCENT = '%',
+    TOKEN_KIND_AT = '@',
     /**
      * The bitwise or, as in `a | b`.
      */

@@ -2,7 +2,7 @@ error[E0545]: an array of Int cannot be compared with a dynamic array of Int
  --> test-code/errors/wasm/E0545-comparison-array-kind-mismatch.mu:7:17
   |
 5 |     b := [dynamic]Int
-6 |     append(%b, 2, 3, 5)
+6 |     append(@b, 2, 3, 5)
 7 |     are_same := a == b
   |                 ^ these two are not compared with each other
 8 |     return 0

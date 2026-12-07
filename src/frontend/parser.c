@@ -2935,18 +2935,18 @@ static Ast_Node_Index parse_call_statement(Parser *parser) {
 }
 
 /**
- * Parses an operand with any number of `%` before it, which take its address. `%` binds tighter
- * than every operator, but looser than what follows a name, so `%p.x` is the address of the field
- * `p.x` and `%a[2]` the address of the element `a[2]`. Like `not`, the `%` are counted and the
+ * Parses an operand with any number of `@` before it, which take its address. `@` binds tighter
+ * than every operator, but looser than what follows a name, so `@p.x` is the address of the field
+ * `p.x` and `@a[2]` the address of the element `a[2]`. Like `not`, the `@` are counted and the
  * nodes are made after the operand, so that the parser does not call itself. Whether the operand
- * has an address, which `%%x` and `%f(x)` do not, is for the target to tell.
+ * has an address, which `@@x` and `@f(x)` do not, is for the target to tell.
  */
 static Ast_Node_Index parse_operand(Parser *parser) {
     assert(parser->status == PARSE_STATUS_OK);
     assert(parser->token_index < parser->token_count);
 
     // `cast(Type)` and `transmute(Type)` come first, and have the whole operand after it, also the
-    // `%` of it. The type is kept until the operand is parsed, so that the node is made after the
+    // `@` of it. The type is kept until the operand is parsed, so that the node is made after the
     // operand like the node of `not`, and a cast cannot follow a cast, so the parser does not call
     // itself.
     bool is_transmute = parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_TRANSMUTE;
@@ -2996,9 +2996,9 @@ static Ast_Node_Index parse_operand(Parser *parser) {
     }
 
     size_t address_count = 0;
-    // Every `%` consumes a token, so there are fewer of them than tokens, which bounds the loop.
+    // Every `@` consumes a token, so there are fewer of them than tokens, which bounds the loop.
     for (size_t i = 0; i < parser->token_count; i += 1) {
-        if (parse_token_current(parser)->kind != TOKEN_KIND_PERCENT) {
+        if (parse_token_current(parser)->kind != TOKEN_KIND_AT) {
             break;
         }
         parse_token_advance(parser);

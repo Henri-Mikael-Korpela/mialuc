@@ -41,12 +41,12 @@ guarded_index_or :: proc(index: Int) Int ->
 /// The number of times that the right operand was evaluated, times 10, and 1 when `a and b` is true.
 and_case :: proc(left: Int, right: Int) Int ->
     runs := 0
-    result := as_bool(left) and count_and_give(%runs, as_bool(right))
+    result := as_bool(left) and count_and_give(@runs, as_bool(right))
     return runs * 10 + as_number(result)
 
 or_case :: proc(left: Int, right: Int) Int ->
     runs := 0
-    result := as_bool(left) or count_and_give(%runs, as_bool(right))
+    result := as_bool(left) or count_and_give(@runs, as_bool(right))
     return runs * 10 + as_number(result)
 
 /// `a and b or c` is `(a and b) or c`: each of the operands is evaluated only when the ones before
@@ -54,13 +54,13 @@ or_case :: proc(left: Int, right: Int) Int ->
 /// when the result is true.
 chain :: proc(a: Int, b: Int, c: Int) Int ->
     runs := 0
-    result := count_and_give(%runs, as_bool(a)) and count_and_give(%runs, as_bool(b)) or count_and_give(%runs, as_bool(c))
+    result := count_and_give(@runs, as_bool(a)) and count_and_give(@runs, as_bool(b)) or count_and_give(@runs, as_bool(c))
     return runs * 10 + as_number(result)
 
 /// `not` binds tighter than `and`, so only the operand of `and` that comes first decides.
 negated :: proc(a: Int, b: Int) Int ->
     runs := 0
-    result := not count_and_give(%runs, as_bool(a)) and count_and_give(%runs, as_bool(b))
+    result := not count_and_give(@runs, as_bool(a)) and count_and_give(@runs, as_bool(b))
     return runs * 10 + as_number(result)
 
 /// The bytes that are not spaces at the start, found with a loop that checks the index first.

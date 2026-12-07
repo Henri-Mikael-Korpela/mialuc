@@ -25,7 +25,7 @@ process_command_line :: proc(buffer: []Byte) Int ->
     if length > length_of(buffer) ->
         length = length_of(buffer)
     if length > 0 ->
-        memcpy(%buffer[0], command_line, length)
+        memcpy(@buffer[0], command_line, length)
     return length
 
 /// Gives where the arguments start in `command_line`, which `process_command_line` made: after the

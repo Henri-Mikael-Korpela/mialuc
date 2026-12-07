@@ -211,18 +211,18 @@ set_color :: proc(target: ^Color, color: Color) ->
 
 pointer_to_an_enum :: proc() Color ->
     color := Color.RED
-    set_color(%color, .BLUE)
+    set_color(@color, .BLUE)
     return color
 
 assign_through_a_pointer_to_an_enum :: proc() Color ->
     color := Color.RED
-    p := %color
+    p := @color
     p^ = .GREEN
     return color
 
 read_through_a_pointer_to_an_enum :: proc() Bool ->
     color := Color.BLUE
-    p := %color
+    p := @color
     return p^ == .BLUE
 
 array_of_enums :: proc() Int ->

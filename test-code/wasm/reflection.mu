@@ -94,7 +94,7 @@ sum_integers :: proc(value: ^$T) Int ->
             case Int ->
                 total += value.{id}
             case Point ->
-                total += sum_integers(%value.{id})
+                total += sum_integers(@value.{id})
     return total
 
 /// Multiplies the fields that are integers, and leaves the others as they are.
@@ -112,7 +112,7 @@ equal :: proc(a: ^$T, b: ^T) Bool ->
     for id in type_info_of(T).member_ids ->
         match type_of(id) ->
             case Point ->
-                same = same and equal(%a.{id}, %b.{id})
+                same = same and equal(@a.{id}, @b.{id})
             case ->
                 same = same and a.{id} == b.{id}
     return same
@@ -158,11 +158,11 @@ make_item :: proc() Item ->
 
 sum_of_the_integers :: proc() Int ->
     item := make_item()
-    return sum_integers(%item)
+    return sum_integers(@item)
 
 kinds_of_the_fields :: proc() Int ->
     item := make_item()
-    return kinds_of_fields(%item)
+    return kinds_of_fields(@item)
 
 fields_of_an_item :: proc() Int ->
     return fields_count(Item)
@@ -175,27 +175,27 @@ a_copy_is_equal :: proc() Bool ->
     other : Item
     for id in type_info_of(Item).member_ids ->
         other.{id} = item.{id}
-    return equal(%item, %other)
+    return equal(@item, @other)
 
 a_changed_copy_is_equal :: proc() Bool ->
     item := make_item()
     other := make_item()
     other.at.y = 4
-    return equal(%item, %other)
+    return equal(@item, @other)
 
 sum_after_scaling :: proc() Int ->
     item := make_item()
-    scale(%item, 10)
-    return sum_integers(%item)
+    scale(@item, 10)
+    return sum_integers(@item)
 
 sum_and_title_length_after_a_reset :: proc() Int ->
     item := make_item()
-    reset(%item)
-    return sum_integers(%item) * 10 + length_of(item.title)
+    reset(@item)
+    return sum_integers(@item) * 10 + length_of(item.title)
 
 sum_of_a_pair :: proc() Int ->
     pair := Pair(Int) { first = 20, second = 22 }
-    return sum_integers(%pair)
+    return sum_integers(@pair)
 
 item_name :: proc() Str ->
     return type_info_of(Item).name

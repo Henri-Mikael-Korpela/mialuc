@@ -61,14 +61,14 @@ main :: proc() Int ->
 
     wrong += check("the process has an id: %lld", flag(GetCurrentProcessId() > 0), 1)
 
-    written := MultiByteToWideChar(CP_UTF8, 0, str_to_c_str("NUL"), -1, %wide[0], 32)
+    written := MultiByteToWideChar(CP_UTF8, 0, str_to_c_str("NUL"), -1, @wide[0], 32)
     wrong += check("NUL is %lld wide characters with its end", cast(Int)written, 4)
 
-    handle := open_file("NUL", %wide[0], 32)
+    handle := open_file("NUL", @wide[0], 32)
     wrong += check("NUL is opened: %lld", flag(handle not= INVALID_HANDLE_VALUE), 1)
     wrong += check("NUL is closed: %lld", flag(CloseHandle(handle) not= 0), 1)
 
-    missing := open_file("this-file-does-not-exist.txt", %wide[0], 32)
+    missing := open_file("this-file-does-not-exist.txt", @wide[0], 32)
     wrong += check("a missing file is not opened: %lld", flag(missing == INVALID_HANDLE_VALUE), 1)
 
     // A second library: `user32` is not linked into the program, which only names `User32.dll`, and

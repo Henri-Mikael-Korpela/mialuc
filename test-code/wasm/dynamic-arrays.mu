@@ -26,9 +26,9 @@ Color :: enum Int ->
 /// Appends 2, 4 and 8 with a call each, and prints them.
 create_dynamic_array_with_appended_elements_one_at_a_time :: proc() ->
     a := [dynamic]Int
-    append(%a, 2)
-    append(%a, 4)
-    append(%a, 8)
+    append(@a, 2)
+    append(@a, 4)
+    append(@a, 8)
 
     for x in a ->
         printf("Value: %", x)
@@ -36,7 +36,7 @@ create_dynamic_array_with_appended_elements_one_at_a_time :: proc() ->
 /// Appends 2, 4 and 8 with one call, and prints them.
 create_dynamic_array_with_multiple_appended_elements_at_once :: proc() ->
     a := [dynamic]Int
-    append(%a, 2, 4, 8)
+    append(@a, 2, 4, 8)
 
     for x in a ->
         printf("Value: %", x)
@@ -44,7 +44,7 @@ create_dynamic_array_with_multiple_appended_elements_at_once :: proc() ->
 /// The number of elements of a dynamic array, 3.
 length_of_dynamic_array :: proc() Int ->
     a := [dynamic]Int
-    append(%a, 2, 4, 8)
+    append(@a, 2, 4, 8)
     return length_of(a)
 
 /// Prints the elements of a slice.
@@ -55,7 +55,7 @@ iterate_elements :: proc(values: []Int) ->
 /// Prints all the elements of a dynamic array, and then all but the first, through slices.
 slice_dynamic_array :: proc() ->
     a := [dynamic]Int
-    append(%a, 2, 4, 8)
+    append(@a, 2, 4, 8)
     iterate_elements(a[:])
     iterate_elements(a[1:])
 
@@ -64,7 +64,7 @@ slice_dynamic_array :: proc() ->
 grow_dynamic_array :: proc() Int ->
     a := [dynamic]Int
     for i in 0..<100 ->
-        append(%a, i)
+        append(@a, i)
     total := 0
     for x in a ->
         total += x
@@ -82,7 +82,7 @@ empty_dynamic_array :: proc() Int ->
 grow_many_times :: proc() Int ->
     a := [dynamic]Int
     for i in 0..<1000 ->
-        append(%a, i)
+        append(@a, i)
     total := 0
     for x in a ->
         total += x
@@ -91,7 +91,7 @@ grow_many_times :: proc() Int ->
 /// The elements of a dynamic array are assigned like those of an array, also with an operator.
 assign_elements :: proc() Int ->
     a := [dynamic]Int
-    append(%a, 1, 2, 3)
+    append(@a, 1, 2, 3)
     a[1] = 40
     a[2] += 5
     return a[0] + a[1] + a[2]
@@ -103,30 +103,30 @@ bytes_in_dynamic_array :: proc() Int ->
     second, is_second := try_int_to_byte(66)
     if not is_first or not is_second ->
         return -1
-    append(%b, first, second)
-    append(%b, 67)
+    append(@b, first, second)
+    append(@b, 67)
     return cast(Int)b[0] + cast(Int)b[1] + cast(Int)b[2] + length_of(b)
 
 /// Elements that are strings, appended two at a time and then one.
 strings_in_dynamic_array :: proc() Int ->
     words := [dynamic]Str
-    append(%words, "one", "three")
-    append(%words, "seventeen")
+    append(@words, "one", "three")
+    append(@words, "seventeen")
     return length_of(words[0]) * 100 + length_of(words[1]) * 10 + length_of(words[2]) - 100
 
 /// Elements that are structs, whose fields are read and assigned through the element.
 structs_in_dynamic_array :: proc() Int ->
     points := [dynamic]Point
-    append(%points, Point { x = 1, y = 2 }, Point { x = 3, y = 4 })
-    append(%points, Point { x = 5, y = 6 })
+    append(@points, Point { x = 1, y = 2 }, Point { x = 3, y = 4 })
+    append(@points, Point { x = 5, y = 6 })
     points[1].y = 40
     return points[0].x + points[1].y + points[2].x * 100
 
 /// Elements that are members of an enum.
 enums_in_dynamic_array :: proc() Int ->
     colors := [dynamic]Color
-    append(%colors, Color.RED, Color.BLUE)
-    append(%colors, Color.GREEN)
+    append(@colors, Color.RED, Color.BLUE)
+    append(@colors, Color.GREEN)
     count := 0
     for color in colors ->
         if color == Color.BLUE ->
@@ -138,7 +138,7 @@ enums_in_dynamic_array :: proc() Int ->
 /// Elements that are booleans.
 bools_in_dynamic_array :: proc() Int ->
     flags := [dynamic]Bool
-    append(%flags, true, false, true)
+    append(@flags, true, false, true)
     count := 0
     for flag in flags ->
         if flag ->
@@ -148,8 +148,8 @@ bools_in_dynamic_array :: proc() Int ->
 /// Elements that are floats, from literals that are untyped.
 floats_in_dynamic_array :: proc() Int ->
     values := [dynamic]F64
-    append(%values, 1.5, 2.5)
-    append(%values, 3.0)
+    append(@values, 1.5, 2.5)
+    append(@values, 3.0)
     total := values[0] + values[1] + values[2]
     return cast(Int)total
 
@@ -157,15 +157,15 @@ floats_in_dynamic_array :: proc() Int ->
 /// numbers, a named constant, an expression of constants and a member of an enum without its enum.
 constants_in_dynamic_array :: proc() Int ->
     bytes := [dynamic]Byte
-    append(%bytes, 105, DASH, DASH + 1)
+    append(@bytes, 105, DASH, DASH + 1)
     small := [dynamic]I32
-    append(%small, -5, 7)
+    append(@small, -5, 7)
     unsigned := [dynamic]U32
-    append(%unsigned, 4000000000)
+    append(@unsigned, 4000000000)
     singles := [dynamic]F32
-    append(%singles, 16.5, HALF)
+    append(@singles, 16.5, HALF)
     colors := [dynamic]Color
-    append(%colors, .BLUE, .GREEN)
+    append(@colors, .BLUE, .GREEN)
     count := 0
     if bytes == "i-." ->
         count += 1
@@ -183,7 +183,7 @@ constants_in_dynamic_array :: proc() Int ->
 /// its bytes.
 c_strings_in_dynamic_array :: proc() ->
     names := [dynamic]C_Str
-    append(%names, "first", "second")
+    append(@names, "first", "second")
     for name in names ->
         log_c_str(name)
 
@@ -192,8 +192,8 @@ two_dynamic_arrays :: proc() Int ->
     a := [dynamic]Int
     b := [dynamic]Int
     for i in 0..<20 ->
-        append(%a, i)
-        append(%b, i * 2)
+        append(@a, i)
+        append(@b, i * 2)
     return a[19] * 100 + b[19] + length_of(a) + length_of(b)
 
 sum_of :: proc(values: []Int) Int ->
@@ -205,7 +205,7 @@ sum_of :: proc(values: []Int) Int ->
 /// A slice of a dynamic array, a slice of that slice, the length of a slice, and a range of elements that is assigned.
 slices_of_dynamic_array :: proc() Int ->
     a := [dynamic]Int
-    append(%a, 1, 2, 3, 4, 5, 6)
+    append(@a, 1, 2, 3, 4, 5, 6)
     middle := a[1:5]
     inner := middle[1:3]
     a[0:2] = [const]Int { 10, 20 }
@@ -215,24 +215,24 @@ slices_of_dynamic_array :: proc() Int ->
 uses_its_own_array :: proc() Int ->
     inner := [dynamic]Int
     for i in 0..<50 ->
-        append(%inner, i)
+        append(@inner, i)
     return length_of(inner)
 
 /// The elements of a procedure are given back when it returns, so a procedure that makes a dynamic array of its own, called many times, leaves the one of its caller alone.
 arrays_in_calls :: proc() Int ->
     a := [dynamic]Int
-    append(%a, 7)
+    append(@a, 7)
     total := 0
     for i in 0..<10 ->
         total += uses_its_own_array()
-        append(%a, i)
+        append(@a, i)
     return total * 1000 + sum_of(a[:]) + length_of(a)
 
 /// The values that are appended are worked out before they are added, so they can use the elements that there are and the number of them.
 value_from_expressions :: proc() Int ->
     a := [dynamic]Int
-    append(%a, sum_of(a[:]) + 3)
-    append(%a, a[0] * 2, length_of(a) + 10)
+    append(@a, sum_of(a[:]) + 3)
+    append(@a, a[0] * 2, length_of(a) + 10)
     return a[0] * 100 + a[1] * 10 + a[2]
 
 /// Arrays, slices and dynamic arrays of Int are compared element by element, in any mix.
@@ -241,7 +241,7 @@ compare_int_sequences :: proc() Int ->
     b := [const]Int { 1, 2, 3 }
     c := [const]Int { 1, 2, 4 }
     d := [dynamic]Int
-    append(%d, 1, 2, 3)
+    append(@d, 1, 2, 3)
     n := 0
     if a == b ->
         n += 1

@@ -119,10 +119,10 @@ procedure_returning_str :: proc() Str ->
 procedure_without_result :: proc() Int ->
     x := 10
     f : ^proc(^Int) = increment
-    f(%x)
-    f(%x)
+    f(@x)
+    f(@x)
     f = decrement
-    f(%x)
+    f(@x)
     return x
 
 call_in_an_expression :: proc() Int ->
@@ -246,7 +246,7 @@ struct_as_argument :: proc() Int ->
 /// A pointer to a variable that holds a pointer to a procedure.
 pointer_to_pointer_to_procedure :: proc() Int ->
     f : ^proc(Int) Int = double
-    p := %f
+    p := @f
     first := p^
     p^ = triple
     second := f
@@ -257,12 +257,12 @@ replace_procedure :: proc(target: ^^proc(Int) Int) ->
 
 replace_through_a_pointer :: proc() Int ->
     f : ^proc(Int) Int = double
-    replace_procedure(%f)
+    replace_procedure(@f)
     return f(5)
 
 call_through_a_pointer_to_pointer :: proc() Int ->
     f : ^proc(Int) Int = double
-    p := %f
+    p := @f
     g := p^
     return g(8)
 

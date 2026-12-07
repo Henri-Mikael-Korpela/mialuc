@@ -247,7 +247,7 @@ extern byte const WASM_MODULE_HEADER[8];
 // Alphabetical, because nothing depends on the order.
 typedef enum {
     /**
-     * The operand of `%` has no address that can be taken:
+     * The operand of `@` has no address that can be taken:
      * a value such as a number or a call, a parameter, the iterator of a for statement, a global
      * variable, or an array or an array slice, which cannot be pointed to.
      * A variable of such a type whose address is taken is this too.
@@ -622,7 +622,7 @@ typedef struct {
  * parameter that is a pointer is one WebAssembly parameter, and a caller from JavaScript passes the
  * address of what it wrote to the memory. A field of a pointer to a struct is accessed as a field
  * of the struct, `p.age` for `p^.age`, wherever a pointer to a struct is met in a chain of fields.
- * `%x` is the address of a variable `x`, which is kept in
+ * `@x` is the address of a variable `x`, which is kept in
  * the frame of its procedure, on the stack of the arrays, instead of in locals when its address is
  * taken somewhere. `p^` loads from the address that `p` is, and traps when it is zero, which is
  * what a pointer that was not given a value is. A pointer to a variable is good until the

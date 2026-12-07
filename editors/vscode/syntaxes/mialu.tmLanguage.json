@@ -228,8 +228,8 @@
                 },
                 {
                     "name": "keyword.operator.address.mialu",
-                    "comment": "The % before an expression, which takes its address, as in %x.",
-                    "match": "%"
+                    "comment": "The @ before an expression, which takes its address, as in @x.",
+                    "match": "@"
                 },
                 {
                     "name": "keyword.operator.pointer.mialu",

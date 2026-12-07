@@ -90,10 +90,10 @@ slices_of_types :: proc() Int ->
 pointers_of_types :: proc() Int ->
     a := 1
     b := 2
-    swap(%a, %b)
+    swap(@a, @b)
     x := 1.5
     y := 2.5
-    swap(%x, %y)
+    swap(@x, @y)
     return a * 10 + b + cast(Int)x * 100
 
 values_together :: proc() Int ->

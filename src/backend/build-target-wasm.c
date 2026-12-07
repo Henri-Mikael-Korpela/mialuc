@@ -5389,7 +5389,7 @@ static Str wasm_expression_subject(Wasm_Builder const *builder, Ast_Node_Index d
     Ast_Node_Index current = expression;
     // Each step goes down one level, so there are fewer steps than nodes.
     for (size_t i = 0; i < builder->node_count; i += 1) {
-        // The operand of `%` is written by the code of the operator, so it is not what
+        // The operand of `@` is written by the code of the operator, so it is not what
         // `wasm_expression_child_first` answers, but the text of an error is still the operand.
         if (builder->nodes[current].node_type == AST_NODE_TYPE_ADDRESS_OF) {
             current = builder->nodes[current].first_child;
@@ -7683,7 +7683,7 @@ static Ast_Node_Index wasm_expression_child_first(Wasm_Builder const *builder,
     }
     // A field access, a struct literal and the address of something are written as a whole by their
     // own functions, which write their children as they need them, and not in the order of the
-    // tree: the operand of `%` is a place, and is not loaded.
+    // tree: the operand of `@` is a place, and is not loaded.
     // The child of `type_info_of` is a type, which is not code.
     if (node->node_type == AST_NODE_TYPE_ADDRESS_OF ||
         node->node_type == AST_NODE_TYPE_FIELD_ACCESS ||
@@ -7813,7 +7813,7 @@ static size_t wasm_frame_size_bytes(Wasm_Builder const *builder, Ast_Node_Index 
 
 /**
  * Returns whether `variable` is kept in the frame of its procedure and not in locals, which it is
- * when it is a variable definition whose address is taken, as in `%x`. The analysis found out, see
+ * when it is a variable definition whose address is taken, as in `@x`. The analysis found out, see
  * `Semantic_Binding`. A WebAssembly local has no address, so such a variable is in memory like the
  * elements of an array. The iterator of a for statement is never, because it cannot be assigned
  * to, and so its address is not taken.
@@ -8791,7 +8791,7 @@ static bool wasm_build_code_section_body_element_address(Wasm_Builder *builder,
 /**
  * Writes the instructions that push the value of `pointer`, which must be a pointer. With
  * `is_checked` they trap when it is null, see `wasm_pointer_check_write`, which is what a pointer
- * that is followed needs, and not one that is only passed on, such as the operand of `%p^`. Returns
+ * that is followed needs, and not one that is only passed on, such as the operand of `@p^`. Returns
  * false after it recorded an error.
  */
 static bool wasm_build_code_section_body_pointer(Wasm_Builder *builder, Ast_Node_Index definition,
@@ -8864,7 +8864,7 @@ static bool wasm_build_code_section_body_dereference_assignment(Wasm_Builder *bu
 }
 
 /**
- * Writes the instructions for the address-of `address_of`, such as `%x`: the address of the
+ * Writes the instructions for the address-of `address_of`, such as `@x`: the address of the
  * operand, which is a place in memory. Only a few operands have one:
  *
  * - A variable, or a field of one, such as `x` and `x.a.b`. A variable whose address is taken is in
@@ -8872,7 +8872,7 @@ static bool wasm_build_code_section_body_dereference_assignment(Wasm_Builder *bu
  *   A parameter, the iterator of a for statement and a global variable have none.
  * - An element of an array or an array slice, or a field of one, such as `a[i]` and `a[i].age`:
  *   the address that a subscript computes, with the same trap for an index outside of the array.
- * - What a pointer points to, or a field of it, such as `p^` and `p^.age`: `%p^` is `p`, and the
+ * - What a pointer points to, or a field of it, such as `p^` and `p^.age`: `@p^` is `p`, and the
  *   address of the field is `p` plus the offset of the field.
  *
  * An operand that is none of these is a value without a place, such as a number or a call, and the
@@ -8894,7 +8894,7 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
         return wasm_fail(builder, WASM_BUILD_STATUS_ADDRESS_INVALID, subject);
     }
 
-    // `%p^` is the pointer, and following it is not needed to know where it points to.
+    // `@p^` is the pointer, and following it is not needed to know where it points to.
     if (builder->nodes[operand].node_type == AST_NODE_TYPE_DEREFERENCE) {
         return wasm_build_code_section_body_pointer(builder, definition,
                                                     builder->nodes[operand].first_child, false);
@@ -9594,7 +9594,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
         break;
     case AST_NODE_TYPE_CALL: {
         // A value that `append` adds is of the type of the elements of the dynamic array, which is
-        // the variable `a` in the first argument, `%a`. A first argument that is something else is
+        // the variable `a` in the first argument, `@a`. A first argument that is something else is
         // an error, see `wasm_build_code_section_body_append`.
         if (wasm_call_is_append(builder, parent)) {
             Ast_Node_Index pointer = parent_node->first_child;
@@ -12172,7 +12172,7 @@ static bool wasm_variable_is_append_target(Wasm_Builder const *builder, Ast_Node
 }
 
 /**
- * Writes the statement `append(%a, value, ...)`, which puts the values at the end of the dynamic
+ * Writes the statement `append(@a, value, ...)`, which puts the values at the end of the dynamic
  * array that the variable `a` is. The variable is in the frame, because its address is taken, and
  * it is three values there, like those of any variable: the address of the elements, how many there
  * are, and how many there is room for. When the room is less than the elements and the values need,
@@ -12195,8 +12195,8 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
         return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
     }
 
-    // The first argument is `%a`, where `a` is a variable of the procedure that is a dynamic
-    // array, which is in the frame because of the `%`.
+    // The first argument is `@a`, where `a` is a variable of the procedure that is a dynamic
+    // array, which is in the frame because of the `@`.
     Ast_Node_Index target = builder->nodes[pointer].first_child;
     if (builder->nodes[pointer].node_type != AST_NODE_TYPE_ADDRESS_OF ||
         builder->nodes[target].node_type != AST_NODE_TYPE_IDENTIFIER ||

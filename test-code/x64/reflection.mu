@@ -53,7 +53,7 @@ sum_integers :: proc(value: ^$T) Int ->
             case Int ->
                 total += value.{id}
             case Point ->
-                total += sum_integers(%value.{id})
+                total += sum_integers(@value.{id})
     return total
 
 /// Multiplies the fields that are integers, and leaves the others as they are.
@@ -71,7 +71,7 @@ equal :: proc(a: ^$T, b: ^T) Bool ->
     for id in type_info_of(T).member_ids ->
         match type_of(id) ->
             case Point ->
-                same = same and equal(%a.{id}, %b.{id})
+                same = same and equal(@a.{id}, @b.{id})
             case ->
                 same = same and a.{id} == b.{id}
     return same
@@ -125,32 +125,32 @@ check :: proc(name: C_Str, actual: Int, expected: Int, wrong: ^Int) ->
 
 main :: proc() Int ->
     wrong := 0
-    check("number of members of Color", length_of(Color_Members), 3, %wrong)
-    check("sum of the numbers of Color", sum_of_numbers(), 3, %wrong)
+    check("number of members of Color", length_of(Color_Members), 3, @wrong)
+    check("sum of the numbers of Color", sum_of_numbers(), 3, @wrong)
     puts(str_to_c_str(Color_Members[1].name))
     puts(str_to_c_str(type_info_of(Color).name))
 
     item := Item { id = 1, title = "pen", visible = true, color = .GREEN, at = Point { x = 2, y = 3 } }
-    check("sum of the integers", sum_integers(%item), 6, %wrong)
-    check("kinds of the fields", kinds_of_fields(%item), 12345, %wrong)
-    check("number of fields of an item", fields_count(Item), 5, %wrong)
-    check("number of fields of a point", fields_count(Point), 2, %wrong)
+    check("sum of the integers", sum_integers(@item), 6, @wrong)
+    check("kinds of the fields", kinds_of_fields(@item), 12345, @wrong)
+    check("number of fields of an item", fields_count(Item), 5, @wrong)
+    check("number of fields of a point", fields_count(Point), 2, @wrong)
 
     other : Item
     for id in type_info_of(Item).member_ids ->
         other.{id} = item.{id}
-    check("a copy is equal", number_of(equal(%item, %other)), 1, %wrong)
+    check("a copy is equal", number_of(equal(@item, @other)), 1, @wrong)
     other.at.y = 4
-    check("a changed copy is not equal", number_of(equal(%item, %other)), 0, %wrong)
+    check("a changed copy is not equal", number_of(equal(@item, @other)), 0, @wrong)
 
-    scale(%item, 10)
-    check("sum after scaling the id", sum_integers(%item), 15, %wrong)
-    reset(%item)
-    check("sum after a reset", sum_integers(%item), 0, %wrong)
-    check("length of the title after a reset", length_of(item.title), 0, %wrong)
+    scale(@item, 10)
+    check("sum after scaling the id", sum_integers(@item), 15, @wrong)
+    reset(@item)
+    check("sum after a reset", sum_integers(@item), 0, @wrong)
+    check("length of the title after a reset", length_of(item.title), 0, @wrong)
 
     pair := Pair(Int) { first = 20, second = 22 }
-    check("sum of a pair", sum_integers(%pair), 42, %wrong)
+    check("sum of a pair", sum_integers(@pair), 42, @wrong)
     puts(str_to_c_str(type_info_of(Item).name))
     puts(str_to_c_str(type_info_of(Pair(Int)).name))
     return wrong

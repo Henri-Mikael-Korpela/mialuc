@@ -154,7 +154,7 @@ array_of_floats :: proc() F32 ->
 /// A pointer to a float is followed and assigned through.
 pointer_to_float :: proc() F32 ->
     f : F32 = 3.5
-    p := %f
+    p := @f
     p^ += 1.0
     p^ = p^ * 2.0
     return f
@@ -237,7 +237,7 @@ double_array :: proc() F64 ->
 
 double_pointer :: proc() F64 ->
     d := 0.5
-    p := %d
+    p := @d
     p^ *= 3.0
     return d
 

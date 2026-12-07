@@ -44,7 +44,7 @@ typedef enum {
  *
  * `is_address_taken` is not about a use of a name but about a definition: it is set on the binding
  * of an `AST_NODE_TYPE_VARIABLE_DEFINITION` or an `AST_NODE_TYPE_FOR_STATEMENT` whose variable has
- * its address taken somewhere, as in `%x`, `%x.field` or `%x.a.b`. It is false for every other
+ * its address taken somewhere, as in `@x`, `@x.field` or `@x.a.b`. It is false for every other
  * node. A target that keeps variables in places that have no address, such as WebAssembly locals,
  * needs to know which variables are not among them, and the analysis already meets every use.
  */
@@ -393,7 +393,7 @@ typedef struct {
  * Assigning through a pointer, as in `p^ = 1` or `p.age = 1`, changes what `p` points to and not
  * `p`, so `p` can be a parameter. For that reason only a name that is assigned to as a whole is
  * checked here, and not the name that a field is assigned through: whether `p.age = 1` assigns to
- * `p` or to what it points to is for the target to tell, from the type. An operand of `%` that is
+ * `p` or to what it points to is for the target to tell, from the type. An operand of `@` that is
  * a variable, or a field of one, marks the variable as having its address taken, see
  * `Semantic_Binding`.
  *

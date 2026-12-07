@@ -155,7 +155,7 @@ check_i32 :: proc() Int ->
     for value in values ->
         sum += value
     wrong += check("sum is %lld", cast(Int)sum, 28)
-    pointer := %n
+    pointer := @n
     pointer^ += 1
     wrong += check("through a pointer is %lld", cast(Int)n, 9)
 
@@ -260,7 +260,7 @@ check_i64 :: proc() Int ->
     for value in values ->
         sum += value
     wrong += check("sum is %lld", i64_as_int(sum), 5000000023)
-    pointer := %n
+    pointer := @n
     pointer^ += 1
     wrong += check("through a pointer is %lld", i64_as_int(n), 9)
 

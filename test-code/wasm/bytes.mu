@@ -118,13 +118,13 @@ pixels_in_array :: proc() Int ->
 /// A pointer to a Byte points to a variable or to an element.
 pointer_to_byte :: proc() Int ->
     b : Byte = 1
-    p := %b
+    p := @b
     p^ = 99
     return cast(Int)b
 
 pointer_to_element :: proc() Int ->
     a := [3]Byte { 5, 6, 7 }
-    p := %a[1]
+    p := @a[1]
     tenfold, is_byte := try_int_to_byte(cast(Int)p^ * 10)
     if is_byte ->
         p^ = tenfold

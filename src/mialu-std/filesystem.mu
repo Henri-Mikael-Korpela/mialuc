@@ -163,14 +163,14 @@ file_open :: proc(path: Str, mode: File_Open_Mode, wide_path: []Byte) (File, Fil
         return closed, .BUFFER_TOO_SMALL
 
     characters := int_to_i32(length_of(wide_path) / WIDE_PATH_BYTES_PER_BYTE)
-    written := MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str_to_c_str(path), -1, %wide_path[0], characters)
+    written := MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str_to_c_str(path), -1, @wide_path[0], characters)
     if written == 0 ->
         error := file_error_from(GetLastError())
         if error == .OTHER ->
             error = .PATH_INVALID
         return closed, error
 
-    handle := CreateFileW(%wide_path[0], file_mode_access(mode), FILE_SHARE_READ, nil, file_mode_disposition(mode), FILE_ATTRIBUTE_NORMAL, 0)
+    handle := CreateFileW(@wide_path[0], file_mode_access(mode), FILE_SHARE_READ, nil, file_mode_disposition(mode), FILE_ATTRIBUTE_NORMAL, 0)
     if handle == INVALID_HANDLE_VALUE ->
         return closed, file_error_from(GetLastError())
     return File { handle = handle }, .NONE
@@ -204,7 +204,7 @@ file_get_size_in_bytes :: proc(file: ^File) (I64, Bool) ->
     if file^.handle == INVALID_HANDLE_VALUE ->
         return 0, false
     size : I64 = 0
-    if GetFileSizeEx(file^.handle, %size) == 0 ->
+    if GetFileSizeEx(file^.handle, @size) == 0 ->
         return 0, false
     return size, true
 
@@ -226,7 +226,7 @@ file_read :: proc(file: File, buffer: []Byte) (Int, File_Error) ->
     if bytes_to_read > READ_BYTES_MAX ->
         bytes_to_read = READ_BYTES_MAX
     bytes_read : U32 = 0
-    if ReadFile(file.handle, %buffer[0], int_to_i32(bytes_to_read), %bytes_read, nil) == 0 ->
+    if ReadFile(file.handle, @buffer[0], int_to_i32(bytes_to_read), @bytes_read, nil) == 0 ->
         code := GetLastError()
         // The other end of a pipe that is closed is the end of the input, as it is for a file.
         if code == ERROR_BROKEN_PIPE ->
@@ -269,7 +269,7 @@ file_write :: proc(file: File, buffer: []Byte) (Int, File_Error) ->
     if bytes_to_write > READ_BYTES_MAX ->
         bytes_to_write = READ_BYTES_MAX
     bytes_written : U32 = 0
-    if WriteFile(file.handle, %buffer[0], int_to_i32(bytes_to_write), %bytes_written, nil) == 0 ->
+    if WriteFile(file.handle, @buffer[0], int_to_i32(bytes_to_write), @bytes_written, nil) == 0 ->
         return 0, file_error_from(GetLastError())
     return cast(Int)bytes_written, .NONE
 
@@ -383,11 +383,11 @@ find_entry_first :: proc(directory_path: Str, target_entry: Str) (Directory_Entr
 
     wide_path := [FIND_PATH_BYTES_MAX * WIDE_PATH_BYTES_PER_BYTE]Byte { .. = 0 }
     characters := int_to_i32(length_of(wide_path) / WIDE_PATH_BYTES_PER_BYTE)
-    if MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str_to_c_str(text), -1, %wide_path[0], characters) == 0 ->
+    if MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str_to_c_str(text), -1, @wide_path[0], characters) == 0 ->
         return nothing, .PATH_INVALID
 
     data := [FIND_DATA_BYTES]Byte { .. = 0 }
-    handle := FindFirstFileW(%wide_path[0], %data[0])
+    handle := FindFirstFileW(@wide_path[0], @data[0])
     if handle == INVALID_HANDLE_VALUE ->
         return nothing, file_error_from(GetLastError())
     FindClose(handle)

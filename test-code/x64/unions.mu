@@ -58,12 +58,12 @@ main :: proc() Int ->
     wrong += check("token_value(number) is %lld", token_value(number), 42)
     wrong += check("token_value(name) is %lld", token_value(name), 1)
     wrong += check("token_value(plus) is %lld", token_value(plus), 0)
-    if is_big_number(%number) ->
+    if is_big_number(@number) ->
         wrong += 1
-    double_number(%number)
-    double_number(%number)
+    double_number(@number)
+    double_number(@number)
     wrong += check("after doubling twice it is %lld", token_value(number), 168)
-    if is_big_number(%number) == false ->
+    if is_big_number(@number) == false ->
         wrong += 1
     if name.kind == .IDENTIFIER ->
         puts(str_to_c_str(name.identifier.text))

@@ -1201,7 +1201,7 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
             result.tokens.length += 1;
             offset += 2;
         }
-        // The brackets, the braces, the caret, the percent sign, the ampersand, the bar and the
+        // The brackets, the braces, the caret, the at sign, the ampersand, the bar and the
         // tilde are single tokens that mean the same everywhere: only `&` starts a longer token,
         // `&~`, which was looked for above.
         else if (character == (char)TOKEN_KIND_BRACE_LEFT ||
@@ -1209,7 +1209,7 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
                  character == (char)TOKEN_KIND_BRACKET_LEFT ||
                  character == (char)TOKEN_KIND_BRACKET_RIGHT ||
                  character == (char)TOKEN_KIND_CARET ||
-                 character == (char)TOKEN_KIND_PERCENT ||
+                 character == (char)TOKEN_KIND_AT ||
                  character == (char)TOKEN_KIND_AMPERSAND ||
                  character == (char)TOKEN_KIND_PIPE ||
                  character == (char)TOKEN_KIND_TILDE) {

@@ -99,7 +99,7 @@ array_of_runes :: proc() Int ->
 /// A pointer to a rune is followed and assigned through.
 pointer_to_rune :: proc() Rune ->
     character := 'a'
-    pointer := %character
+    pointer := @character
     pointer^ = '🚀'
     return character
 

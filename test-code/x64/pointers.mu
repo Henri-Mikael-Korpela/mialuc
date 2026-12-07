@@ -1,4 +1,4 @@
-// Pointers: `%` takes the address of a variable, an element or what a pointer points to, `^`
+// Pointers: `@` takes the address of a variable, an element or what a pointer points to, `^`
 // follows a pointer, which traps when it is `nil`, and pointers are compared with `==` and
 // `not=`. The results are the ones that the language specification gives. The exit code of the
 // program is the number of wrong results, 0.
@@ -21,13 +21,13 @@ check :: proc(format: C_Str, number: Int, expected: Int) Int ->
 
 pointer_with_explicit_type :: proc() Int ->
     x := 4
-    p : ^Int = %x
+    p : ^Int = @x
     p^ += 1
     return x
 
 see_changes_of_variable :: proc() Int ->
     x := 1
-    p := %x
+    p := @x
     x = 7
     before := p^
     x += 3
@@ -41,7 +41,7 @@ swap :: proc(a: ^Int, b: ^Int) ->
 swap_through_pointers :: proc() Int ->
     x := 3
     y := 7
-    swap(%x, %y)
+    swap(@x, @y)
     return x * 10 + y
 
 read_or_default :: proc(p: ^Int, default: Int) Int ->
@@ -51,7 +51,7 @@ read_or_default :: proc(p: ^Int, default: Int) Int ->
 
 nil_as_argument :: proc() Int ->
     x := 7
-    return read_or_default(%x, 0) * 10 + read_or_default(nil, 5)
+    return read_or_default(@x, 0) * 10 + read_or_default(nil, 5)
 
 choose :: proc(a: ^Int, b: ^Int, first: Bool) ^Int ->
     if first ->
@@ -62,21 +62,21 @@ choose :: proc(a: ^Int, b: ^Int, first: Bool) ^Int ->
 pointer_to_pointer :: proc() Int ->
     x := 1
     y := 2
-    p := %x
-    pp := %p
+    p := @x
+    pp := @p
     pp^^ += 10
-    pp^ = %y
+    pp^ = @y
     p^ += 20
     return x * 100 + y
 
 /// The address of an element of an array, and an array of pointers.
 pointers_to_elements :: proc() Int ->
     a := [const]Int { 1, 2, 3 }
-    second := %a[1]
+    second := @a[1]
     second^ = 20
     b := 5
     c := 6
-    pointers := [const]^Int { %b, %c, second }
+    pointers := [const]^Int { @b, @c, second }
     total := 0
     for p in pointers ->
         total += p^
@@ -91,10 +91,10 @@ main :: proc() Int ->
     wrong += check("nil_as_argument() is %lld", nil_as_argument(), 75)
     x := 1
     y := 2
-    chosen := choose(%x, %y, false)
+    chosen := choose(@x, @y, false)
     wrong += check("what choose returns points to %lld", chosen^, 2)
-    same := chosen == %y
-    other := chosen not= %x
+    same := chosen == @y
+    other := chosen not= @x
     if same and other ->
         wrong += 0
     else ->

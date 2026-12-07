@@ -514,7 +514,7 @@ send_file :: proc(client: mu.Socket, arena: ^Arena_Allocator, path: []Byte, cont
         return send_error(client, STATUS_NOT_FOUND, "Not Found", with_body)
     defer mu.file_close(file)
 
-    size, is_sized := mu.file_get_size_in_bytes(%file)
+    size, is_sized := mu.file_get_size_in_bytes(@file)
     if not is_sized ->
         return send_error(client, STATUS_NOT_FOUND, "Not Found", with_body)
     if not send_head(client, STATUS_OK, "OK", content_type, cast(Int)size) ->
@@ -985,13 +985,13 @@ render_document :: proc(out: ^Output, arena: ^Arena_Allocator, file: mu.File) ->
     reader := line_reader_make(file, arena)
     state := Render { in_code = false, code_indent = 0, in_paragraph = false, in_quote = false, in_table = false, table_row = 0, list_depth = 0, indents = 0, numbered = 0, is_mialu_code = false }
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
-        render_line(out, %state, line[0:length])
+        render_line(out, @state, line[0:length])
     if state.in_code ->
         emit_text(out, "</code></pre>\n")
-    close_everything(out, %state)
+    close_everything(out, @state)
 
 // ---------------------------------------------------------------------------------------------
 // The pages
@@ -1017,7 +1017,7 @@ read_title :: proc(arena: ^Arena_Allocator, path: []Byte, title: []Byte, fallbac
     defer arena.used = mark
     line := [TITLE_BYTES]Byte { .. = 0 }
     reader := line_reader_make(file, arena)
-    length, has_line := read_line(%reader, line)
+    length, has_line := read_line(@reader, line)
     if has_line and bytes_start_with(line[0:length], "# ") ->
         return put_bytes(title, 0, line[2:length])
     return put_bytes(title, 0, fallback)
@@ -1033,7 +1033,7 @@ emit_document_cards :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []
         return
 
     data := [FIND_DATA_BYTES]Byte { .. = 0 }
-    handle := FindFirstFileA(str_to_c_str(pattern), %data[0])
+    handle := FindFirstFileA(str_to_c_str(pattern), @data[0])
     if handle == INVALID_HANDLE ->
         return
     emit_text(out, "<ul class=\"grid\">\n")
@@ -1055,7 +1055,7 @@ emit_document_cards :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []
             emit_text(out, "</strong><span>")
             emit_escaped(out, file_name)
             emit_text(out, "</span></a></li>\n")
-        if FindNextFileA(handle, %data[0]) == 0 ->
+        if FindNextFileA(handle, @data[0]) == 0 ->
             break
     emit_text(out, "</ul>\n")
     FindClose(handle)
@@ -1066,13 +1066,13 @@ send_index :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte
         return STATUS_OK
     out := output_make(client, arena, OUTPUT_BYTES)
     title := [TITLE_BYTES]Byte { .. = 0 }
-    emit_page_start(%out, title[0:put_text(title, 0, "Documentation")])
-    emit_text(%out, "<main>\n<div class=\"hero\"><img src=\"/logo.png\" alt=\"The logo of Mialu\"><h1>Mialu</h1>")
-    emit_text(%out, "<p>The documentation of the programming language</p></div>\n")
-    emit_text(%out, "<p class=\"label\">Documents</p>\n")
-    emit_document_cards(%out, arena, directory)
-    emit_page_end(%out)
-    flush(%out)
+    emit_page_start(@out, title[0:put_text(title, 0, "Documentation")])
+    emit_text(@out, "<main>\n<div class=\"hero\"><img src=\"/logo.png\" alt=\"The logo of Mialu\"><h1>Mialu</h1>")
+    emit_text(@out, "<p>The documentation of the programming language</p></div>\n")
+    emit_text(@out, "<p class=\"label\">Documents</p>\n")
+    emit_document_cards(@out, arena, directory)
+    emit_page_end(@out)
+    flush(@out)
     return STATUS_OK
 
 /// Sends the document `docs/<name>.md` as a page of HTML.
@@ -1091,11 +1091,11 @@ send_document :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []B
     title_length := read_title(arena, path[0:path_length], title, name)
 
     out := output_make(client, arena, OUTPUT_BYTES)
-    emit_page_start(%out, title[0:title_length])
-    emit_text(%out, "<main>\n")
-    render_document(%out, arena, file)
-    emit_page_end(%out)
-    flush(%out)
+    emit_page_start(@out, title[0:title_length])
+    emit_text(@out, "<main>\n")
+    render_document(@out, arena, file)
+    emit_page_end(@out)
+    flush(@out)
     return STATUS_OK
 
 // ---------------------------------------------------------------------------------------------
@@ -1486,7 +1486,7 @@ emit_tokens :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     in_enum := false
     is_first := true
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
         text := line[0:length]
@@ -1607,7 +1607,7 @@ find_ast_description :: proc(arena: ^Arena_Allocator, directory: []Byte, name: [
     length := 0
     is_found := false
     for ->
-        count, has_line := read_line(%reader, line)
+        count, has_line := read_line(@reader, line)
         if not has_line ->
             break
         text := line[0:count]
@@ -1653,7 +1653,7 @@ emit_ast_nodes :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte)
     in_enum := false
     is_first := true
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
         text := line[0:length]
@@ -1748,7 +1748,7 @@ emit_reserved_words :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []
     blocks := 0
     is_first := true
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
         text := line[0:length]
@@ -1840,7 +1840,7 @@ emit_operators_of :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []By
     reader := line_reader_make(file, arena)
     in_section := false
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
         text := line[0:length]
@@ -1917,8 +1917,8 @@ emit_operators_of :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []By
 emit_operators :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     is_first := true
     for wanted in 1..<=OPERATOR_PRECEDENCE_MAX ->
-        emit_operators_of(out, arena, directory, wanted, %is_first)
-    emit_operators_of(out, arena, directory, 0, %is_first)
+        emit_operators_of(out, arena, directory, wanted, @is_first)
+    emit_operators_of(out, arena, directory, 0, @is_first)
 
 /// Sends the answer of /api/internals.
 send_internals :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
@@ -1931,16 +1931,16 @@ send_internals :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []
     if not send_head(client, STATUS_OK, "OK", "application/json", -1) or not with_body ->
         return STATUS_OK
     out := output_make(client, arena, OUTPUT_BYTES)
-    emit_text(%out, "{\"tokens\":[")
-    emit_tokens(%out, arena, directory)
-    emit_text(%out, "],\"ast_nodes\":[")
-    emit_ast_nodes(%out, arena, directory)
-    emit_text(%out, "],\"reserved_words\":[")
-    emit_reserved_words(%out, arena, directory)
-    emit_text(%out, "],\"operators\":[")
-    emit_operators(%out, arena, directory)
-    emit_text(%out, "]}")
-    flush(%out)
+    emit_text(@out, "{\"tokens\":[")
+    emit_tokens(@out, arena, directory)
+    emit_text(@out, "],\"ast_nodes\":[")
+    emit_ast_nodes(@out, arena, directory)
+    emit_text(@out, "],\"reserved_words\":[")
+    emit_reserved_words(@out, arena, directory)
+    emit_text(@out, "],\"operators\":[")
+    emit_operators(@out, arena, directory)
+    emit_text(@out, "]}")
+    flush(@out)
     return STATUS_OK
 
 // ---------------------------------------------------------------------------------------------
@@ -2096,12 +2096,12 @@ count_file :: proc(arena: ^Arena_Allocator, path: []Byte, is_c: Bool, count: ^Li
     depth := 0
     count.files += 1
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
         count.lines += 1
         text := line[0:length]
-        kind := line_kind(text, is_c, %is_in_comment)
+        kind := line_kind(text, is_c, @is_in_comment)
         if kind == LINE_BLANK ->
             count.blanks += 1
         else if kind == LINE_COMMENT ->
@@ -2110,7 +2110,7 @@ count_file :: proc(arena: ^Arena_Allocator, path: []Byte, is_c: Bool, count: ^Li
             count.code += 1
             code := text[first_visible(text):]
             if is_c ->
-                if c_line_starts_function(code, %depth) ->
+                if c_line_starts_function(code, @depth) ->
                     count.functions += 1
                 if c_line_defines(code, "struct ") ->
                     count.structs += 1
@@ -2157,7 +2157,7 @@ emit_stats_group :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byt
     data := [FIND_DATA_BYTES]Byte { .. = 0 }
     handle := INVALID_HANDLE
     if is_text ->
-        handle = FindFirstFileA(str_to_c_str(pattern), %data[0])
+        handle = FindFirstFileA(str_to_c_str(pattern), @data[0])
     for handle not= INVALID_HANDLE ->
         name_length := 0
         for name_length < FIND_NAME_BYTES and data[FIND_DATA_NAME + name_length] not= 0 ->
@@ -2169,12 +2169,12 @@ emit_stats_group :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byt
             path_at = put_text(path, path_at, folder)
             path_at = put_text(path, path_at, "/")
             path_at = put_bytes(path, path_at, file_name)
-            count_file(arena, path[0:path_at], is_c, %count)
-        if FindNextFileA(handle, %data[0]) == 0 ->
+            count_file(arena, path[0:path_at], is_c, @count)
+        if FindNextFileA(handle, @data[0]) == 0 ->
             FindClose(handle)
             break
 
-    emit_stats_part(out, name, language, %count, is_first)
+    emit_stats_part(out, name, language, @count, is_first)
 
 /// Puts the part of the project that is named `name`, which has the `count`, in the page, as an
 /// object of the answer. `is_first` is false after the first part.
@@ -2219,12 +2219,12 @@ emit_c_part :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, na
     list_length := put_text(list, 0, units)
     start, end := next_word(list[0:list_length], 0)
     for end > start ->
-        count_c_file(arena, directory, folder, list[start:end], ".c", %count)
-        count_c_file(arena, directory, folder, list[start:end], ".h", %count)
+        count_c_file(arena, directory, folder, list[start:end], ".c", @count)
+        count_c_file(arena, directory, folder, list[start:end], ".h", @count)
         next_start, next_end := next_word(list[0:list_length], end)
         start = next_start
         end = next_end
-    emit_stats_part(out, name, "C", %count, is_first)
+    emit_stats_part(out, name, "C", @count, is_first)
 
 /// Sends the answer of /api/stats.
 send_stats :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
@@ -2232,33 +2232,33 @@ send_stats :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte
         return STATUS_OK
     out := output_make(client, arena, OUTPUT_BYTES)
     is_first := true
-    emit_text(%out, "{\"groups\":[")
+    emit_text(@out, "{\"groups\":[")
     // The parts of the C code are the ones of tests/wasm/architecture.html, in its order.
-    emit_c_part(%out, arena, directory, "Tokenizer", "/src/frontend", "tokenizer", %is_first)
-    emit_c_part(%out, arena, directory, "Packages", "/src/frontend", "package", %is_first)
-    emit_c_part(%out, arena, directory, "Parser", "/src/frontend", "parser ast", %is_first)
-    emit_c_part(%out, arena, directory, "Semantic analysis", "/src/frontend", "semantic", %is_first)
-    emit_c_part(%out, arena, directory, "Constants", "/src", "constant", %is_first)
-    emit_c_part(%out, arena, directory, "Specializer", "/src/frontend", "specialize", %is_first)
-    emit_c_part(%out, arena, directory, "WebAssembly", "/src/backend", "build-target-wasm", %is_first)
-    emit_c_part(%out, arena, directory, "x64 Windows", "/src/backend", "build-target-x64", %is_first)
-    emit_c_part(%out, arena, directory, "Wasm text", "/src/backend", "wasm-text", %is_first)
-    emit_c_part(%out, arena, directory, "x64 text", "/src/backend", "x64-text", %is_first)
-    emit_c_part(%out, arena, directory, "Driver", "/src", "main process", %is_first)
-    emit_c_part(%out, arena, directory, "Errors", "/src", "report diagnostic", %is_first)
+    emit_c_part(@out, arena, directory, "Tokenizer", "/src/frontend", "tokenizer", @is_first)
+    emit_c_part(@out, arena, directory, "Packages", "/src/frontend", "package", @is_first)
+    emit_c_part(@out, arena, directory, "Parser", "/src/frontend", "parser ast", @is_first)
+    emit_c_part(@out, arena, directory, "Semantic analysis", "/src/frontend", "semantic", @is_first)
+    emit_c_part(@out, arena, directory, "Constants", "/src", "constant", @is_first)
+    emit_c_part(@out, arena, directory, "Specializer", "/src/frontend", "specialize", @is_first)
+    emit_c_part(@out, arena, directory, "WebAssembly", "/src/backend", "build-target-wasm", @is_first)
+    emit_c_part(@out, arena, directory, "x64 Windows", "/src/backend", "build-target-x64", @is_first)
+    emit_c_part(@out, arena, directory, "Wasm text", "/src/backend", "wasm-text", @is_first)
+    emit_c_part(@out, arena, directory, "x64 text", "/src/backend", "x64-text", @is_first)
+    emit_c_part(@out, arena, directory, "Driver", "/src", "main process", @is_first)
+    emit_c_part(@out, arena, directory, "Errors", "/src", "report diagnostic", @is_first)
     // What the stages share, which the architecture view does not draw.
-    emit_c_part(%out, arena, directory, "Shared code", "/src", "array_slice common_types limits static_assert str", %is_first)
-    emit_stats_group(%out, arena, directory, "Standard library", "Mialu", "/src/mialu-std", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "mialudoc", "Mialu", "/src/mialudoc", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "Scripts and examples", "Mialu", "/scripts", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "Scripts and examples", "Mialu", "/examples/guess-my-number", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "x64 tests", "Mialu", "/test-code/x64", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "Wasm tests", "Mialu", "/test-code/wasm", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "Error tests", "Mialu", "/test-code/errors/front", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "Error tests", "Mialu", "/test-code/errors/x64", ".mu", %is_first)
-    emit_stats_group(%out, arena, directory, "Error tests", "Mialu", "/test-code/errors/wasm", ".mu", %is_first)
-    emit_text(%out, "]}")
-    flush(%out)
+    emit_c_part(@out, arena, directory, "Shared code", "/src", "array_slice common_types limits static_assert str", @is_first)
+    emit_stats_group(@out, arena, directory, "Standard library", "Mialu", "/src/mialu-std", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "mialudoc", "Mialu", "/src/mialudoc", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "Scripts and examples", "Mialu", "/scripts", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "Scripts and examples", "Mialu", "/examples/guess-my-number", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "x64 tests", "Mialu", "/test-code/x64", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "Wasm tests", "Mialu", "/test-code/wasm", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "Error tests", "Mialu", "/test-code/errors/front", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "Error tests", "Mialu", "/test-code/errors/x64", ".mu", @is_first)
+    emit_stats_group(@out, arena, directory, "Error tests", "Mialu", "/test-code/errors/wasm", ".mu", @is_first)
+    emit_text(@out, "]}")
+    flush(@out)
     return STATUS_OK
 
 // ---------------------------------------------------------------------------------------------
@@ -2362,9 +2362,9 @@ run_compiler :: proc(directory: []Byte, arguments: Str, output_name: Str, errors
     security := [24]Byte { .. = 0 }
     security[0] = 24
     security[16] = 1
-    output := CreateFileA(%output_path[0], GENERIC_WRITE, FILE_SHARE_READ, %security[0], CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
-    errors := CreateFileA(%errors_path[0], GENERIC_WRITE, FILE_SHARE_READ, %security[0], CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
-    input := CreateFileA(%null_path[0], GENERIC_READ, FILE_SHARE_READ + FILE_SHARE_WRITE, %security[0], OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0)
+    output := CreateFileA(@output_path[0], GENERIC_WRITE, FILE_SHARE_READ, @security[0], CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    errors := CreateFileA(@errors_path[0], GENERIC_WRITE, FILE_SHARE_READ, @security[0], CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    input := CreateFileA(@null_path[0], GENERIC_READ, FILE_SHARE_READ + FILE_SHARE_WRITE, @security[0], OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0)
 
     command := [PATH_BYTES * 2]Byte { .. = 0 }
     at := put_text(command, 0, "\"")
@@ -2388,13 +2388,13 @@ run_compiler :: proc(directory: []Byte, arguments: Str, output_name: Str, errors
     created : I32 = 0
     // The compiler is not started when a file for its input or output could not be opened.
     if is_input_put and is_output_put and is_errors_put ->
-        created = CreateProcessA(nil, %command[0], nil, nil, 1, CREATE_NO_WINDOW, nil, %work[0], %startup[0], %info[0])
+        created = CreateProcessA(nil, @command[0], nil, nil, 1, CREATE_NO_WINDOW, nil, @work[0], @startup[0], @info[0])
     if created not= 0 ->
         process := get_u64(info, 0)
         thread := get_u64(info, 8)
         if WaitForSingleObject(process, COMPILE_TIMEOUT_MILLISECONDS) == 0 ->
             code : U32 = 0
-            GetExitCodeProcess(process, %code)
+            GetExitCodeProcess(process, @code)
             result = cast(Int)code
         else ->
             TerminateProcess(process, 1)
@@ -2429,7 +2429,7 @@ work_file_size :: proc(directory: []Byte, name: Str) Int ->
     if open_error not= .NONE ->
         return 0
     defer mu.file_close(file)
-    size, _ := mu.file_get_size_in_bytes(%file)
+    size, _ := mu.file_get_size_in_bytes(@file)
     return cast(Int)size
 
 /// Puts in `message` what the compiler said when it did not do what was asked, which is what it printed
@@ -2475,7 +2475,7 @@ walk_tree :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, is_e
     is_first := true
     empty_lines := 0
     for ->
-        length, has_line := read_line(%reader, line)
+        length, has_line := read_line(@reader, line)
         if not has_line ->
             break
         if not is_found ->
@@ -2583,10 +2583,10 @@ send_compile_failure :: proc(client: mu.Socket, arena: ^Arena_Allocator, message
     if not send_head(client, STATUS_OK, "OK", "application/json", -1) ->
         return STATUS_OK
     out := output_make(client, arena, BODY_BYTES * 8)
-    emit_text(%out, "{\"error\":")
-    emit_json_string(%out, message)
-    emit_text(%out, ",\"ast\":null,\"wasm\":null,\"wat\":null,\"asm\":null,\"asm_error\":null}")
-    flush(%out)
+    emit_text(@out, "{\"error\":")
+    emit_json_string(@out, message)
+    emit_text(@out, ",\"ast\":null,\"wasm\":null,\"wat\":null,\"asm\":null,\"asm_error\":null}")
+    flush(@out)
     return STATUS_OK
 
 /// Answers a request of /compile, whose head is `request[0:head_end]`: the source is the body, which is
@@ -2603,10 +2603,10 @@ send_compile :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []By
     // The directory `build` is not in a package of a release, which has the compiler next to mialudoc.
     build := [PATH_BYTES]Byte { .. = 0 }
     put_text(build, put_bytes(build, 0, directory), "/build")
-    CreateDirectoryA(%build[0], nil)
+    CreateDirectoryA(@build[0], nil)
     work := [PATH_BYTES]Byte { .. = 0 }
     put_text(work, put_bytes(work, 0, directory), PLAYGROUND_DIRECTORY)
-    CreateDirectoryA(%work[0], nil)
+    CreateDirectoryA(@work[0], nil)
     if not receive_source(client, arena, directory, request[head_end:], length) ->
         return send_error(client, STATUS_BAD_REQUEST, "Bad Request", true)
 
@@ -2632,51 +2632,51 @@ send_compile :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []By
         return STATUS_OK
     out := output_make(client, arena, OUTPUT_BYTES)
 
-    emit_text(%out, "{\"error\":")
+    emit_text(@out, "{\"error\":")
     if is_built ->
-        emit_text(%out, "null")
+        emit_text(@out, "null")
     else ->
-        emit_json_string(%out, message[0:error_length])
+        emit_json_string(@out, message[0:error_length])
 
-    emit_text(%out, ",\"ast\":")
-    if walk_tree(%out, arena, directory, false) ->
-        walk_tree(%out, arena, directory, true)
+    emit_text(@out, ",\"ast\":")
+    if walk_tree(@out, arena, directory, false) ->
+        walk_tree(@out, arena, directory, true)
     else ->
-        emit_text(%out, "null")
+        emit_text(@out, "null")
 
-    emit_text(%out, ",\"wasm\":")
+    emit_text(@out, ",\"wasm\":")
     // The module can be larger than the arena, so its memory is made for it, and given back when
     // the answer is sent.
     data := make([]Byte, work_file_size(directory, "playground.wasm"))
     defer destroy(data)
     count := read_work_file(directory, "playground.wasm", data)
     if is_built and count > 0 and count == length_of(data) ->
-        emit_text(%out, "\"")
-        emit_base64(%out, data[0:count])
-        emit_text(%out, "\"")
+        emit_text(@out, "\"")
+        emit_base64(@out, data[0:count])
+        emit_text(@out, "\"")
     else ->
-        emit_text(%out, "null")
+        emit_text(@out, "null")
 
-    emit_text(%out, ",\"wat\":")
+    emit_text(@out, ",\"wat\":")
     if is_built ->
-        emit_json_work_file(%out, arena, directory, "playground.wat")
+        emit_json_work_file(@out, arena, directory, "playground.wat")
     else ->
-        emit_text(%out, "null")
+        emit_text(@out, "null")
 
-    emit_text(%out, ",\"asm\":")
+    emit_text(@out, ",\"asm\":")
     if assembly_status == 0 ->
-        emit_json_work_file(%out, arena, directory, "asm.txt")
+        emit_json_work_file(@out, arena, directory, "asm.txt")
     else ->
-        emit_text(%out, "null")
+        emit_text(@out, "null")
 
-    emit_text(%out, ",\"asm_error\":")
+    emit_text(@out, ",\"asm_error\":")
     if assembly_status == 0 ->
-        emit_text(%out, "null")
+        emit_text(@out, "null")
     else ->
         error_length = compiler_message(directory, assembly_status, "asm.err", "asm.txt", message)
-        emit_json_string(%out, message[0:error_length])
-    emit_text(%out, "}")
-    flush(%out)
+        emit_json_string(@out, message[0:error_length])
+    emit_text(@out, "}")
+    flush(@out)
     return STATUS_OK
 
 // ---------------------------------------------------------------------------------------------
@@ -2885,5 +2885,5 @@ main :: proc() Int ->
         client, accept_error := mu.net_accept(listener)
         if accept_error not= .NONE ->
             continue
-        serve_client(client, %arena, directory[0:directory_length])
+        serve_client(client, @arena, directory[0:directory_length])
     return 0

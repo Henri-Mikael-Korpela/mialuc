@@ -411,7 +411,7 @@ static size_t const X64_WORD_COUNT_INVALID = SIZE_MAX;
 // order.
 typedef enum {
     /**
-     * The address of the place that the expression is, which is what `%` takes.
+     * The address of the place that the expression is, which is what `@` takes.
      */
     X64_MODE_ADDRESS,
     /**
@@ -4224,7 +4224,7 @@ static bool x64_expression_write(X64_Builder *builder, Ast_Node_Index expression
 }
 
 /**
- * Returns how `parent` wants its child `child`: the operand of `%` as the address of its place,
+ * Returns how `parent` wants its child `child`: the operand of `@` as the address of its place,
  * and a struct whose field is accessed as its place too, for reading the field or, when the field
  * is assigned to, for writing it. A pointer whose field is accessed, an array that is subscripted
  * and a pointer that is followed are addresses already, so they are values, like every other child.
@@ -4945,7 +4945,7 @@ static bool x64_address_write(X64_Builder *builder, X64_Expression_Frame const *
 
     if (expression->node_type == AST_NODE_TYPE_IDENTIFIER) {
         // A variable has an address, and is assigned to there. A global variable is assigned to
-        // in `.data`, but has no address for `%`, because it is not in the frame where the other
+        // in `.data`, but has no address for `@`, because it is not in the frame where the other
         // places are. A place that is only read can also be a parameter or an iterator, which is
         // where a field of one is read from.
         Semantic_Binding binding = builder->bindings[node];
@@ -7159,7 +7159,7 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
 }
 
 /**
- * Writes the statement `append(%a, value, ...)`, which puts the values at the end of the dynamic
+ * Writes the statement `append(@a, value, ...)`, which puts the values at the end of the dynamic
  * array that the variable `a` is. The variable is three words in the frame: the address of the
  * elements, how many there are, and how many there is room for. The values are worked out first, and
  * stay on the stack of values. Then, when the room is less than the elements and the values need,
@@ -7180,7 +7180,7 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
         return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
     }
 
-    // The first argument is `%a`, where `a` is a variable of the procedure that is a dynamic
+    // The first argument is `@a`, where `a` is a variable of the procedure that is a dynamic
     // array, which is the only place that has the three words.
     Ast_Node_Index target = builder->nodes[pointer].first_child;
     if (builder->nodes[pointer].node_type != AST_NODE_TYPE_ADDRESS_OF ||

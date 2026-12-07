@@ -28,7 +28,7 @@ with_arena :: proc(used: Int) Int ->
     memory := [4]Byte { 0, 0, 0, 0 }
     arena := Arena_Allocator { memory = memory[:], used = used }
     previous := context.allocator
-    context.allocator = %arena
+    context.allocator = @arena
     seen := used_deeper()
     context.allocator = previous
     return seen * 10 + used_by_caller() * -1
@@ -37,7 +37,7 @@ with_arena :: proc(used: Int) Int ->
 through_pointer :: proc(first: Int, second: Int) Int ->
     memory := [4]Byte { 0, 0, 0, 0 }
     arena := Arena_Allocator { memory = memory[:], used = first + second }
-    context.allocator = %arena
+    context.allocator = @arena
     f := used_by_caller
     result := call_with_context(f)
     context.allocator = nil

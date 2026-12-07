@@ -78,7 +78,7 @@ increment_after_return :: proc(counter: ^Int) Int ->
 
 change_through_pointer_after_return :: proc() Int ->
     counter := 5
-    before := increment_after_return(%counter)
+    before := increment_after_return(@counter)
     return before * 10 + counter
 
 /// The block of a loop is left after every pass, so its deferred statement runs on every pass.

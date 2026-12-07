@@ -86,9 +86,9 @@ main :: proc() Int ->
     // A dynamic array, whose length changes.
     growing := [dynamic]Byte
     wrong += check("an empty dynamic array is empty: %lld", flag(growing == ""), 1)
-    append(%growing, 105)
+    append(@growing, 105)
     wrong += check("one byte is not if: %lld", flag(growing == "if"), 0)
-    append(%growing, 102)
+    append(@growing, 102)
     wrong += check("a dynamic array is %lld", flag(growing == "if"), 1)
     wrong += check("a slice of it is %lld", flag(growing[1:2] == "f"), 1)
 

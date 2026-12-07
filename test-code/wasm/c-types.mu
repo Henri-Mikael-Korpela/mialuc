@@ -16,7 +16,7 @@ c_int :: proc(number: Int) C_Int ->
 /// JavaScript writes the numbers 0, 1, 4 and 9 into the array, and the program adds them.
 sum_of_squares :: proc() Int ->
     values := [4]C_Int { .. = c_int(0) }
-    squares(%values[0], length_of(values))
+    squares(@values[0], length_of(values))
     total : C_Int
     for value in values ->
         total += value
@@ -25,14 +25,14 @@ sum_of_squares :: proc() Int ->
 /// Writing one element from JavaScript leaves the ones next to it.
 neighbours :: proc() Int ->
     values := [3]C_Int { c_int(10), c_int(20), c_int(30) }
-    squares(%values[1], 1)
+    squares(@values[1], 1)
     return cast(Int)(values[0] + values[1] + values[2])
 
 sum_of_halves :: proc() Bool ->
     values := [dynamic]C_Float
     for i in 0..<4 ->
-        append(%values, cast(C_Float)0.0)
-    halves(%values[0], length_of(values))
+        append(@values, cast(C_Float)0.0)
+    halves(@values[0], length_of(values))
     total : C_Float
     for value in values ->
         total += value

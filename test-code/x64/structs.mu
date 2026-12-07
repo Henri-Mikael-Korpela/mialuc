@@ -48,8 +48,8 @@ birthday :: proc(p: ^Person) ->
 
 struct_as_pointer_parameter :: proc() Int ->
     person := Person { age = 40, initial = 69, is_member = true }
-    birthday(%person)
-    birthday(%person)
+    birthday(@person)
+    birthday(@person)
     return person.age
 
 /// A struct is passed as its words, and a field of a parameter is read where it is kept.
@@ -69,7 +69,7 @@ copies_are_separate :: proc() Int ->
     a := Point { x = 1, y = 2 }
     b := a
     b.x = 10
-    p := %a
+    p := @a
     c := p^
     p^ = Point { x = 7, y = 8 }
     return a.x * 1000 + b.x * 10 + c.x
@@ -87,8 +87,8 @@ create_nested_struct_object :: proc() Int ->
 
 follow_pointers_in_structs :: proc() Int ->
     last := Node { value = 3, next = nil }
-    middle := Node { value = 2, next = %last }
-    first := Node { value = 1, next = %middle }
+    middle := Node { value = 2, next = @last }
+    first := Node { value = 1, next = @middle }
     return first.next.value * 10 + first.next.next.value
 
 sum_list :: proc(first: ^Node) Int ->
@@ -143,8 +143,8 @@ main :: proc() Int ->
     wrong += check("create_nested_struct_object() is %lld", create_nested_struct_object(), 1235)
     wrong += check("follow_pointers_in_structs() is %lld", follow_pointers_in_structs(), 23)
     last := Node { value = 30, next = nil }
-    first := Node { value = 12, next = %last }
-    wrong += check("sum_list of the two nodes is %lld", sum_list(%first), 42)
+    first := Node { value = 12, next = @last }
+    wrong += check("sum_list of the two nodes is %lld", sum_list(@first), 42)
     wrong += check("structs_in_arrays() is %lld", structs_in_arrays(), 751)
     wrong += check("defaults() is %lld", defaults(), 0)
     return wrong

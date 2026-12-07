@@ -3,7 +3,7 @@ error[E0701]: cannot take the address of 'p'
    |
  6 |
  7 | f :: proc(p: Point) ->
- 8 |     q := %p.x
+ 8 |     q := @p.x
    |           ^ no address
  9 |
 10 | main :: proc() Int ->

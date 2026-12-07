@@ -34,14 +34,14 @@ guarded_index_or :: proc(values: []Int, index: Int) Bool ->
 /// The number of times that the right operand was evaluated, times 10, and 1 when `a and b` is true.
 and_case :: proc(left: Bool, right: Bool) Int ->
     runs := 0
-    result := left and count_and_give(%runs, right)
+    result := left and count_and_give(@runs, right)
     if result ->
         return runs * 10 + 1
     return runs * 10
 
 or_case :: proc(left: Bool, right: Bool) Int ->
     runs := 0
-    result := left or count_and_give(%runs, right)
+    result := left or count_and_give(@runs, right)
     if result ->
         return runs * 10 + 1
     return runs * 10
@@ -51,7 +51,7 @@ or_case :: proc(left: Bool, right: Bool) Int ->
 /// when the result is true.
 chain :: proc(a: Bool, b: Bool, c: Bool) Int ->
     runs := 0
-    result := count_and_give(%runs, a) and count_and_give(%runs, b) or count_and_give(%runs, c)
+    result := count_and_give(@runs, a) and count_and_give(@runs, b) or count_and_give(@runs, c)
     if result ->
         return runs * 10 + 1
     return runs * 10
@@ -59,7 +59,7 @@ chain :: proc(a: Bool, b: Bool, c: Bool) Int ->
 /// `not` binds tighter than `and`, so only the operand of `and` that comes first decides.
 negated :: proc(a: Bool, b: Bool) Int ->
     runs := 0
-    result := not count_and_give(%runs, a) and count_and_give(%runs, b)
+    result := not count_and_give(@runs, a) and count_and_give(@runs, b)
     if result ->
         return runs * 10 + 1
     return runs * 10
@@ -68,7 +68,7 @@ negated :: proc(a: Bool, b: Bool) Int ->
 /// is false.
 grouped :: proc(a: Bool, b: Bool, c: Bool) Int ->
     runs := 0
-    result := count_and_give(%runs, a) and (count_and_give(%runs, b) or count_and_give(%runs, c))
+    result := count_and_give(@runs, a) and (count_and_give(@runs, b) or count_and_give(@runs, c))
     if result ->
         return runs * 10 + 1
     return runs * 10

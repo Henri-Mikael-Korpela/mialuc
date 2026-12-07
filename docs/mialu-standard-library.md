@@ -62,7 +62,7 @@ answer :: proc() Int ->
     memory := make([]Byte, 4096)
     defer destroy(memory)
     arena := Arena_Allocator { memory = memory, used = 0 }
-    line, is_given := mu.arena_allocate(%arena, 80)
+    line, is_given := mu.arena_allocate(@arena, 80)
     if not is_given ->
         return 1
     line[0] = 72

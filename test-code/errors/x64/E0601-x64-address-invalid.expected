@@ -3,7 +3,7 @@ error[E0601]: 'n' has no address
   |
 2 |
 3 | f :: proc(n: Int) ->
-4 |     p := %n
+4 |     p := @n
   |           ^ no address
 5 |
 6 | main :: proc() Int ->

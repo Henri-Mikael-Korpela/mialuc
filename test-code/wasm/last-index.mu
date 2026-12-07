@@ -18,9 +18,9 @@ of_slice :: proc() Int ->
 /// Of a dynamic array, whose last index grows with it.
 of_dynamic_array :: proc() Int ->
     grown := [dynamic]Int
-    append(%grown, 4)
+    append(@grown, 4)
     first := last_index_of(grown)
-    append(%grown, 5, 6)
+    append(@grown, 5, 6)
     return first * 10 + last_index_of(grown)
 
 /// Of the elements that `make` makes.
@@ -48,7 +48,7 @@ give :: proc(numbers: []Int, calls: ^Int) []Int ->
 argument_evaluated_once :: proc() Int ->
     numbers := [const]Int { 1, 2, 3, 4 }
     calls := 0
-    index := last_index_of(give(numbers, %calls))
+    index := last_index_of(give(numbers, @calls))
     return index * 10 + calls
 
 double :: proc(number: Int) Int ->

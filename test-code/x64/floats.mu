@@ -90,7 +90,7 @@ array_of_floats :: proc() F32 ->
 
 pointer_to_float :: proc() F32 ->
     f : F32 = 3.5
-    p := %f
+    p := @f
     p^ += 1.0
     p^ = p^ * 2.0
     return f

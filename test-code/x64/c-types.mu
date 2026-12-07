@@ -40,60 +40,60 @@ main :: proc() Int ->
 
     // C writes the 4 bytes of an `int`, and Mialu reads those 4 bytes.
     number : C_Int
-    sscanf("-1", "%d", %number)
-    check(%wrong, cast(Int)number, -1)
+    sscanf("-1", "%d", @number)
+    check(@wrong, cast(Int)number, -1)
 
     // The elements of an array are next to each other, as in C, so writing one leaves the others.
     numbers := [3]C_Int { c_int(10), c_int(20), c_int(30) }
-    sscanf("-7", "%d", %numbers[1])
-    check(%wrong, cast(Int)numbers[0], 10)
-    check(%wrong, cast(Int)numbers[1], -7)
-    check(%wrong, cast(Int)numbers[2], 30)
+    sscanf("-7", "%d", @numbers[1])
+    check(@wrong, cast(Int)numbers[0], 10)
+    check(@wrong, cast(Int)numbers[1], -7)
+    check(@wrong, cast(Int)numbers[2], 30)
 
-    check(%wrong, cast(Int)atoi("-42"), -42)
-    check(%wrong, cast(Int)(cast(U64)strtoul("4294967295", nil, c_int(10))), 4294967295)
+    check(@wrong, cast(Int)atoi("-42"), -42)
+    check(@wrong, cast(Int)(cast(U64)strtoul("4294967295", nil, c_int(10))), 4294967295)
 
     // Floats: the elements of an array of `C_Float` are copied to another.
     source := [3]C_Float { cast(C_Float)1.5, cast(C_Float)2.5, cast(C_Float)3.5 }
     target : [3]C_Float = [3]C_Float { .. = cast(C_Float)0.0 }
     target[:] = source
-    check(%wrong, cast(Int)(target[0] + target[1] + target[2] == cast(C_Float)7.5), 1)
-    check(%wrong, cast(Int)(sqrtf(cast(C_Float)9.0) == cast(C_Float)3.0), 1)
-    check(%wrong, cast(Int)(sqrt(cast(C_Double)16.0) == cast(C_Double)4.0), 1)
+    check(@wrong, cast(Int)(target[0] + target[1] + target[2] == cast(C_Float)7.5), 1)
+    check(@wrong, cast(Int)(sqrtf(cast(C_Float)9.0) == cast(C_Float)3.0), 1)
+    check(@wrong, cast(Int)(sqrt(cast(C_Double)16.0) == cast(C_Double)4.0), 1)
     exponent : C_Int
-    fraction := frexp(cast(C_Double)8.0, %exponent)
-    check(%wrong, cast(Int)exponent, 4)
-    check(%wrong, cast(Int)(fraction == cast(C_Double)0.5), 1)
+    fraction := frexp(cast(C_Double)8.0, @exponent)
+    check(@wrong, cast(Int)exponent, 4)
+    check(@wrong, cast(Int)(fraction == cast(C_Double)0.5), 1)
 
     // A field of a struct is read as the 4 bytes that C writes.
     size := Size { width = c_int(0), height = c_int(0) }
-    sscanf("640", "%d", %size.width)
-    sscanf("-480", "%d", %size.height)
-    check(%wrong, cast(Int)(size.width + size.height), 160)
+    sscanf("640", "%d", @size.width)
+    sscanf("-480", "%d", @size.height)
+    check(@wrong, cast(Int)(size.width + size.height), 160)
 
     // A dynamic array, a range copy and a for statement go over elements of 4 bytes.
     grown := [dynamic]C_Int
     for i in 1..<=6 ->
-        append(%grown, c_int(i))
+        append(@grown, c_int(i))
     grown[0:2] = grown[4:6]
     total : C_Int
     for value in grown ->
         total += value
-    check(%wrong, cast(Int)total, 29)
-    check(%wrong, cast(Int)last_of(grown[:]), 6)
+    check(@wrong, cast(Int)total, 29)
+    check(@wrong, cast(Int)last_of(grown[:]), 6)
 
     allocated := make([]C_UInt, 4)
     allocated[3] = strtoul("3000000000", nil, c_int(10))
-    check(%wrong, cast(Int)(cast(U64)allocated[3]), 3000000000)
-    check(%wrong, cast(Int)(cast(U64)allocated[2]), 0)
+    check(@wrong, cast(Int)(cast(U64)allocated[3]), 3000000000)
+    check(@wrong, cast(Int)(cast(U64)allocated[2]), 0)
     destroy(allocated)
 
     // The arithmetic is that of `I32` and `U32`: it wraps around.
     largest := atoi("2147483647")
-    check(%wrong, cast(Int)(largest + c_int(1)), -2147483648)
+    check(@wrong, cast(Int)(largest + c_int(1)), -2147483648)
     zero : C_UInt
     one := cast(C_UInt)'\x01'
-    check(%wrong, cast(Int)(cast(U64)(zero - one)), 4294967295)
+    check(@wrong, cast(Int)(cast(U64)(zero - one)), 4294967295)
 
     if wrong == 0 ->
         puts("the types of C: every result is right")

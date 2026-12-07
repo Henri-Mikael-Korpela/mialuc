@@ -3052,8 +3052,8 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
         case TOKEN_KIND_PARENTHESIS_RIGHT:
             printf("PARENTHESIS_RIGHT\n");
             break;
-        case TOKEN_KIND_PERCENT:
-            printf("PERCENT\n");
+        case TOKEN_KIND_AT:
+            printf("AT\n");
             break;
         case TOKEN_KIND_PIPE:
             printf("PIPE\n");

@@ -35,42 +35,42 @@ main :: proc() Int ->
     // The upper half of the variable is zero, which a number that is not negative leaves as it is
     // and a negative one does not, since C does not extend the sign.
     number : I32 = 0
-    sscanf("-1", "%d", %number)
-    check(%wrong, cast(Int)number, -1)
-    check(%wrong, read_through(%number), -1)
+    sscanf("-1", "%d", @number)
+    check(@wrong, cast(Int)number, -1)
+    check(@wrong, read_through(@number), -1)
 
     // The upper half is the sign of the number that was there, which C does not change.
     exponent : I32 = -1
-    mantissa := frexp(8.0, %exponent)
-    check(%wrong, cast(Int)exponent, 4)
+    mantissa := frexp(8.0, @exponent)
+    check(@wrong, cast(Int)exponent, 4)
     if mantissa not= 0.5 ->
         wrong += 1
 
     positive : I32 = -1
-    sscanf("300", "%d", %positive)
-    check(%wrong, cast(Int)positive, 300)
+    sscanf("300", "%d", @positive)
+    check(@wrong, cast(Int)positive, 300)
     if positive < 0 or positive > 300 ->
         wrong += 1
 
     // A number of 32 bits in the field of a struct and in an element of an array.
     size := Size { width = -1, height = -1, scale = 1.0 }
-    sscanf("640", "%d", %size.width)
-    frexp(1024.0, %size.height)
-    fraction := modff(3.25, %size.scale)
-    check(%wrong, cast(Int)size.width, 640)
-    check(%wrong, cast(Int)size.height, 11)
+    sscanf("640", "%d", @size.width)
+    frexp(1024.0, @size.height)
+    fraction := modff(3.25, @size.scale)
+    check(@wrong, cast(Int)size.width, 640)
+    check(@wrong, cast(Int)size.height, 11)
     if size.scale not= 3.0 or fraction not= 0.25 ->
         wrong += 1
 
     numbers := [3]I32 { -5, -1, -9 }
-    sscanf("7", "%d", %numbers[1])
-    check(%wrong, cast(Int)numbers[0], -5)
-    check(%wrong, cast(Int)numbers[1], 7)
-    check(%wrong, cast(Int)numbers[2], -9)
+    sscanf("7", "%d", @numbers[1])
+    check(@wrong, cast(Int)numbers[0], -5)
+    check(@wrong, cast(Int)numbers[1], 7)
+    check(@wrong, cast(Int)numbers[2], -9)
 
     // An `F32` that C wrote is the number, and not the number and the bits that were there.
     whole : F32 = -2.5
-    modff(-7.75, %whole)
+    modff(-7.75, @whole)
     if whole not= -7.0 ->
         wrong += 1
 

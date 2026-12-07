@@ -71,7 +71,7 @@ change_through_pointer :: proc(target: ^^proc(Int, Int) Int) ->
 
 pointer_to_pointer :: proc() Int ->
     f : ^proc(Int, Int) Int = add
-    change_through_pointer(%f)
+    change_through_pointer(@f)
     return f(10, 4)
 
 main :: proc() Int ->

@@ -119,7 +119,7 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
         return closed, .ADDRESS_INVALID
 
     data := [WSADATA_BYTES]Byte { .. = 0 }
-    if WSAStartup(WINSOCK_VERSION, %data[0]) not= 0 ->
+    if WSAStartup(WINSOCK_VERSION, @data[0]) not= 0 ->
         return closed, .START_FAILED
 
     handle := socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
@@ -134,7 +134,7 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
     address[SOCKADDR_IN_PORT + 1] = port_low
     for index in 0..<IPV4_ADDRESS_BYTES ->
         address[SOCKADDR_IN_ADDRESS + index] = host[index]
-    if bind(handle, %address[0], int_to_i32(SOCKADDR_IN_BYTES)) not= 0 ->
+    if bind(handle, @address[0], int_to_i32(SOCKADDR_IN_BYTES)) not= 0 ->
         error := net_error_from(WSAGetLastError())
         closesocket(handle)
         return closed, error
@@ -175,7 +175,7 @@ net_set_receive_timeout :: proc(connection: Socket, milliseconds: Int) Net_Error
             return .TIMEOUT_INVALID
         timeout[index] = low
         rest = rest >> 8
-    if setsockopt(connection.handle, SOL_SOCKET, SO_RCVTIMEO, %timeout[0], 4) not= 0 ->
+    if setsockopt(connection.handle, SOL_SOCKET, SO_RCVTIMEO, @timeout[0], 4) not= 0 ->
         return net_error_from(WSAGetLastError())
     return .NONE
 
@@ -188,7 +188,7 @@ net_receive :: proc(connection: Socket, buffer: []Byte) (Int, Net_Error) ->
         return 0, .SOCKET_INVALID
     if length_of(buffer) == 0 ->
         return 0, .NONE
-    count := recv(connection.handle, %buffer[0], int_to_i32(length_of(buffer)), 0)
+    count := recv(connection.handle, @buffer[0], int_to_i32(length_of(buffer)), 0)
     if count < 0 ->
         return 0, net_error_from(WSAGetLastError())
     return cast(Int)count, .NONE
@@ -201,7 +201,7 @@ net_send :: proc(connection: Socket, buffer: []Byte) (Int, Net_Error) ->
         return 0, .SOCKET_INVALID
     if length_of(buffer) == 0 ->
         return 0, .NONE
-    count := send(connection.handle, %buffer[0], int_to_i32(length_of(buffer)), 0)
+    count := send(connection.handle, @buffer[0], int_to_i32(length_of(buffer)), 0)
     if count < 0 ->
         return 0, net_error_from(WSAGetLastError())
     return cast(Int)count, .NONE
