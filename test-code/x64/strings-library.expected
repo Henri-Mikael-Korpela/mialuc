@@ -13,4 +13,8 @@ uppercase Unicode
 to lowercase ASCII
 to lowercase Unicode
 no memory
+split at every separator
+a long separator
+an empty separator gives one part
+the parts are of the context allocator
 exit code: 0

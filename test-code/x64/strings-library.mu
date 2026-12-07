@@ -64,4 +64,24 @@ main :: proc() Int ->
     context.allocator = previous
     wrong += check("no memory", not is_given and too_large == "")
 
+    parts := mu.str_split_many("a,bö,,c,", ",")
+    wrong += check("split at every separator", length_of(parts) == 5 and parts[0] == "a" and parts[1] == "bö" and parts[2] == "" and parts[3] == "c" and parts[4] == "")
+    destroy(parts)
+    lines := mu.str_split_many("one\r\ntwo", "\r\n")
+    wrong += check("a long separator", length_of(lines) == 2 and lines[0] == "one" and lines[1] == "two")
+    destroy(lines)
+    unsplit := mu.str_split_many("abc", "")
+    wrong += check("an empty separator gives one part", length_of(unsplit) == 1 and unsplit[0] == "abc")
+    destroy(unsplit)
+
+    room := make([]Byte, 128)
+    parts_arena := Arena_Allocator { memory = room, used = 0 }
+    parts_allocator := Allocator { arena = @parts_arena, general_purpose = nil }
+    kept := context.allocator
+    context.allocator = @parts_allocator
+    from_arena := mu.str_split_many("x y", " ")
+    context.allocator = kept
+    wrong += check("the parts are of the context allocator", parts_arena.used > 0 and from_arena[1] == "y")
+    destroy(room)
+
     return wrong

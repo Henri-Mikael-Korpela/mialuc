@@ -38,3 +38,9 @@ test_to_unicode :: proc() Bool ->
     result := is_lower and lower == "äω ⱥ k 𐐨"
     mu.deallocate(context.allocator, transmute([]Byte)lower)
     return result
+
+test_split_many :: proc() Bool ->
+    parts := mu.str_split_many("a,bö,", ",")
+    result := length_of(parts) == 3 and parts[1] == "bö" and parts[2] == ""
+    destroy(parts)
+    return result

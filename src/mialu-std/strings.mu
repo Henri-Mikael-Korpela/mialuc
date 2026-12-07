@@ -129,6 +129,29 @@ str_is_lowercase_unicode :: proc(text: Str) Bool ->
             return false
     return true
 
+/// Splits `text` at every place where `separator` is, and gives the parts, in order. A separator at
+/// the start or the end, or two next to each other, give an empty part, and an empty separator gives
+/// `text` as the only part. The parts are slices of `text`, so no text is copied. The array slice of
+/// them is of `context.allocator`: `destroy` gives it back when the allocator is a general purpose
+/// one, and an arena gives it back when it is reset. The program stops when an arena has no room.
+str_split_many :: proc(text: Str, separator: Str) []Str ->
+    // The parts are counted first, so that the slice is made once.
+    count := 1
+    rest := text
+    for ->
+        _, after, found := str_split_once(rest, separator)
+        if not found ->
+            break
+        rest = after
+        count += 1
+    parts := make([]Str, count, context.allocator)
+    rest = text
+    for index in 0..<count ->
+        part, after, _ := str_split_once(rest, separator)
+        parts[index] = part
+        rest = after
+    return parts
+
 /// Splits `text` at the first place where `separator` is: gives what is before it, what is after it,
 /// and `true`. Both are slices of `text`, so nothing is copied. When `text` does not have the
 /// separator, or the separator is empty, it is `text`, `""` and `false`.
