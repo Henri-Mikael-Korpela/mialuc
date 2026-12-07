@@ -2201,9 +2201,28 @@ sum_of_squares :: proc(count: Int) Int ->
 
 `dynamic` is a [keyword](#reserved-words). The elements can be the values that the elements of an array can be. The variable can be given its type, as in `numbers : [dynamic]Int`, which is the same as `numbers := [dynamic]Int`, and a dynamic array has no other value than the empty one: it cannot be given the elements of an array literal, and it cannot be assigned to as a whole, or copied.
 
-A dynamic array is its elements, how many there are, and how many there is room for. The elements are in the [temporary storage](#str_to_c_str) of the program, which a procedure gives back when it returns. When `append` finds that there is no room for the values that are given to it, it makes room for twice as many elements as there will be, in the temporary storage, and copies the elements that there are to it, and the place that the elements had stays used until the procedure returns. So the elements of a dynamic array are good until the procedure that defines it returns, and a dynamic array must not leave it: it cannot be a parameter or the type of a returned value, of a global variable or of a field of a struct, which are an error as the type of an array is. Temporary storage has a fixed size, and a program that makes more room than fits in it is stopped. Elements that outlive the procedure are made with [`make`](#make), which gives an array slice of them.
+A dynamic array is its elements, how many there are, and how many there is room for. The elements are in the [temporary storage](#str_to_c_str) of the program, which a procedure gives back when it returns. When `append` finds that there is no room for the values that are given to it, it makes room for twice as many elements as there will be, in the temporary storage, and copies the elements that there are to it, and the place that the elements had stays used until the procedure returns. So the elements of a dynamic array are good until the procedure that defines it returns, and a dynamic array of a variable must not leave it: it cannot be a parameter or the type of a returned value or of a global variable, which are an error as the type of an array is. It can be a field of a struct, see below. Temporary storage has a fixed size, and a program that makes more room than fits in it is stopped. Elements that outlive the procedure are made with [`make`](#make), which gives an array slice of them.
 
 An element is read and assigned with an index, as for an array, `squares[2]`, which traps when the index is not below the number of elements, and a `for` statement goes through the elements, see [For statements](#for-statements). A slice of a dynamic array, `squares[1:3]` and `squares[:]`, is a view of its elements as it is of an array, see [Array slices](#array-slices), and it is what a procedure that is given some of the elements takes, because a dynamic array is not itself a parameter. The slice has the elements that there are when it is made, so elements that `append` adds after that are not in it, and when `append` has moved the elements to another place the slice views the place that they were at, which is still there until the procedure returns, so a slice should be made again after an `append`. An index is checked against the number of elements, and not against the room, so the elements that `append` has not added are not there. The number of elements is `length_of(squares)`, see [length_of](#length_of).
+
+A field of a struct can be a dynamic array:
+
+```mialu
+List :: struct ->
+    items: [dynamic]Int
+
+push :: proc(list: ^List, value: Int) ->
+    append(@list.items, value)
+
+use_list :: proc() Int ->
+    list := List {}
+    push(@list, 7)
+    result := list.items[0]
+    destroy(list.items[:])
+    return result
+```
+
+The elements of a field are on the heap, as those that [`make`](#make) makes are, and not in the temporary storage, because the struct can be appended to by a procedure that returns before the elements are used. So they are there until the program gives them back with [`destroy`](#destroy) of a slice of all of them, `destroy(list.items[:])`. When `append` makes room, the old place is given back, so a slice that was made before is no longer good. The allocator of the [context](#the-context) is not used. The only value that a field can be given is the empty one, `[dynamic]Int`, and it cannot be assigned to as a whole. A copy of the struct views the same elements, so only one of the copies should be appended to or destroyed.
 
 ## Custom data types
 

@@ -696,6 +696,8 @@ static bool         x64_call_is_append           (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static bool         x64_call_is_built_in         (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
+static bool         x64_call_is_field_append     (X64_Builder const *builder,
+                                                  Ast_Node_Index expression);
 static bool         x64_call_is_destroy          (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static bool         x64_call_is_make             (X64_Builder const *builder,
@@ -1275,12 +1277,13 @@ static char const X64_EXIT_NAME[] = "exit";
 // They are imported right after `exit`, and only by a program that calls `make` or `destroy`, so
 // that every other program is built as it was before. The import of each is in the slot of the
 // import table that the enum below says.
-static char const *const X64_MEMORY_IMPORT_NAMES[] = {"malloc", "free", "memset"};
+static char const *const X64_MEMORY_IMPORT_NAMES[] = {"malloc", "free", "memset", "realloc"};
 enum {
-    X64_MEMORY_IMPORT_COUNT = 3,
+    X64_MEMORY_IMPORT_COUNT = 4,
     X64_IMPORT_SLOT_MALLOC = 1,
     X64_IMPORT_SLOT_FREE = 2,
     X64_IMPORT_SLOT_MEMSET = 3,
+    X64_IMPORT_SLOT_REALLOC = 4,
 };
 STATIC_ASSERT(sizeof(X64_MEMORY_IMPORT_NAMES) / sizeof(X64_MEMORY_IMPORT_NAMES[0]) ==
                   X64_MEMORY_IMPORT_COUNT,
@@ -1493,7 +1496,8 @@ static bool x64_constants_collect(X64_Builder *builder) {
     builder->library_stems[0] = STR("msvcrt");
     builder->library_count = 1;
     for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
-        if (x64_call_is_make(builder, node) || x64_call_is_destroy(builder, node)) {
+        if (x64_call_is_make(builder, node) || x64_call_is_destroy(builder, node) ||
+            x64_call_is_field_append(builder, node)) {
             builder->has_memory_imports = true;
         }
     }
@@ -3877,6 +3881,11 @@ static bool x64_assignment_write(X64_Builder *builder, Ast_Node_Index statement)
         return x64_fail_unsupported(builder);
     }
 
+    if (type.kind == X64_TYPE_KIND_DYNAMIC) {
+        // A dynamic array is not assigned to as a whole, in a variable or in a field.
+        return x64_fail(builder, X64_BUILD_STATUS_ARRAY_INITIALIZER_INVALID, subject);
+    }
+
     // The address of the place, which the checks of the place report about, comes first.
     if (not x64_expression_write(builder, target, type, X64_MODE_TARGET, true)) {
         return false;
@@ -4720,8 +4729,17 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
         X64_Type type = builder->layouts[node].type;
         Ast_Node_Index type_node = expression->first_child;
         if (type.kind == X64_TYPE_KIND_DYNAMIC) {
-            // An empty dynamic array is a value only where a variable is defined.
-            return x64_fail_unsupported(builder);
+            // An empty dynamic array is a value only where a variable is defined and for a field of
+            // a struct literal, whose third word, the room, is zero already.
+            if (frame->wanted.kind != X64_TYPE_KIND_DYNAMIC) {
+                return x64_fail_unsupported(builder);
+            }
+            int32_t empty = x64_stack_push(builder, 2);
+            x64_write_load_integer(builder, X64_REGISTER_RAX, 0);
+            x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, empty);
+            x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                             empty + (int32_t)X64_WORD_SIZE_BYTES);
+            return true;
         }
         if (type.kind == X64_TYPE_KIND_NONE) {
             return x64_fail(builder, X64_BUILD_STATUS_TYPE_UNSUPPORTED,
@@ -7235,20 +7253,30 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
         return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
     }
 
-    // The first argument is `@a`, where `a` is a variable of the procedure that is a dynamic
-    // array, which is the only place that has the three words.
+    // The first argument is `@a`, where `a` is a variable of the procedure or a field of a struct
+    // that is a dynamic array, which are the places that have the three words.
     Ast_Node_Index target = builder->nodes[pointer].first_child;
-    if (builder->nodes[pointer].node_type != AST_NODE_TYPE_ADDRESS_OF ||
-        builder->nodes[target].node_type != AST_NODE_TYPE_IDENTIFIER ||
-        builder->bindings[target].kind != SEMANTIC_BINDING_KIND_VARIABLE) {
+    bool is_field = x64_call_is_field_append(builder, call);
+    if (not is_field && (builder->nodes[pointer].node_type != AST_NODE_TYPE_ADDRESS_OF ||
+                         builder->nodes[target].node_type != AST_NODE_TYPE_IDENTIFIER ||
+                         builder->bindings[target].kind != SEMANTIC_BINDING_KIND_VARIABLE)) {
         return x64_fail(builder, X64_BUILD_STATUS_APPEND_TARGET_INVALID, name);
     }
     X64_Type type = x64_expression_type(builder, target);
     if (type.kind != X64_TYPE_KIND_DYNAMIC) {
         return x64_fail(builder, X64_BUILD_STATUS_APPEND_TARGET_INVALID, name);
     }
+    // The three words of a field are not in the frame, so they are worked on in a copy on the stack
+    // of values, below the values, which is stored back at the address of the field at the end.
     int32_t place = 0;
-    if (not x64_identifier_place(builder, target, &place)) {
+    int32_t address_place = 0;
+    if (is_field) {
+        if (not x64_expression_write(builder, target, type, X64_MODE_ADDRESS, true)) {
+            return false;
+        }
+        address_place = x64_stack_displacement(builder, builder->stack_words - 1, 1);
+        place = x64_stack_push(builder, 3);
+    } else if (not x64_identifier_place(builder, target, &place)) {
         return false;
     }
     X64_Type element = x64_type_element(type);
@@ -7277,6 +7305,17 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
     }
     int32_t count_place = place + X64_WORD_SIZE_BYTES;
     int32_t capacity_place = place + 2 * (int32_t)X64_WORD_SIZE_BYTES;
+    // The words are copied after the values are worked out, as they may append to the field too.
+    if (is_field) {
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                         address_place);
+        for (int32_t i = 0; i < 3; i += 1) {
+            x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RAX,
+                             i * (int32_t)X64_WORD_SIZE_BYTES);
+            x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                             place + i * (int32_t)X64_WORD_SIZE_BYTES);
+        }
+    }
 
     // `rax` is how many elements are needed, and `rcx` the room: `jae` over the growing when the
     // room is enough.
@@ -7288,39 +7327,56 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
     x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RAX, X64_REGISTER_RCX);
     x64_jump_write(builder, X64_CONDITION_ABOVE_EQUAL, &enough_jumps);
 
-    // The new room is twice what is needed, in `rdx`, and its size in bytes, rounded up to 8, in
-    // `r9`: `(room * stride + 7) & -8`.
-    x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RDX);
-    x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_RDX);
-    x64_write_load_integer(builder, X64_REGISTER_R8, (int64_t)stride);
-    x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RDX, X64_REGISTER_R9);
-    x64_write_multiply(builder, X64_REGISTER_R9, X64_REGISTER_R8);
-    x64_write_add_immediate(builder, X64_REGISTER_R9, X64_TEMPORARY_ALIGNMENT_BYTES - 1);
-    x64_write_and_immediate(builder, X64_REGISTER_R9, -X64_TEMPORARY_ALIGNMENT_BYTES);
-    // `rax` is how much of the storage is in use, and `r8` is that with the new room, which must
-    // not be more than the storage.
-    x64_write_rip_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, builder->data_rva);
-    x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R8);
-    x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_R9, X64_REGISTER_R8);
-    x64_write_load_integer(builder, X64_REGISTER_R10, X64_TEMPORARY_STORAGE_SIZE_BYTES);
-    x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_R10, X64_REGISTER_R8);
-    x64_write_trap_unless(builder, X64_CONDITION_BELOW_EQUAL);
-    x64_write_rip_memory(builder, X64_OPCODE_STORE, X64_REGISTER_R8, builder->data_rva);
-    // `r8` is the new place of the elements: the storage and what was in use.
-    x64_write_rip_memory(builder, X64_OPCODE_LEA, X64_REGISTER_R8,
-                         builder->data_rva + X64_TEMPORARY_USED_SIZE_BYTES);
-    x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_R8);
-    // The elements that there are move there: `r11` is where they are, `r10` where they go, and
-    // `rcx` how many bytes they are.
-    x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_R8, X64_REGISTER_R10);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R11, X64_REGISTER_RBP, place);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, count_place);
-    x64_write_load_integer(builder, X64_REGISTER_RAX, (int64_t)stride);
-    x64_write_multiply(builder, X64_REGISTER_RCX, X64_REGISTER_RAX);
-    x64_copy_write(builder);
-    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_R8, X64_REGISTER_RBP, place);
-    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RDX, X64_REGISTER_RBP,
-                     capacity_place);
+    if (is_field) {
+        // The elements of a field are on the heap, so that they outlive the procedure: `realloc` of
+        // the C library gives room for twice what is needed, moves the elements there and gives the
+        // old place back.
+        x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_RAX);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                         capacity_place);
+        x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RDX);
+        x64_write_load_integer(builder, X64_REGISTER_R8, (int64_t)stride);
+        x64_write_multiply(builder, X64_REGISTER_RDX, X64_REGISTER_R8);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, place);
+        x64_write_call_import(builder, X64_IMPORT_SLOT_REALLOC);
+        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RAX, X64_REGISTER_RAX);
+        x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
+    } else {
+        // The new room is twice what is needed, in `rdx`, and its size in bytes, rounded up to 8, in
+        // `r9`: `(room * stride + 7) & -8`.
+        x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RDX);
+        x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_RDX);
+        x64_write_load_integer(builder, X64_REGISTER_R8, (int64_t)stride);
+        x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RDX, X64_REGISTER_R9);
+        x64_write_multiply(builder, X64_REGISTER_R9, X64_REGISTER_R8);
+        x64_write_add_immediate(builder, X64_REGISTER_R9, X64_TEMPORARY_ALIGNMENT_BYTES - 1);
+        x64_write_and_immediate(builder, X64_REGISTER_R9, -X64_TEMPORARY_ALIGNMENT_BYTES);
+        // `rax` is how much of the storage is in use, and `r8` is that with the new room, which must
+        // not be more than the storage.
+        x64_write_rip_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, builder->data_rva);
+        x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R8);
+        x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_R9, X64_REGISTER_R8);
+        x64_write_load_integer(builder, X64_REGISTER_R10, X64_TEMPORARY_STORAGE_SIZE_BYTES);
+        x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_R10, X64_REGISTER_R8);
+        x64_write_trap_unless(builder, X64_CONDITION_BELOW_EQUAL);
+        x64_write_rip_memory(builder, X64_OPCODE_STORE, X64_REGISTER_R8, builder->data_rva);
+        // `r8` is the new place of the elements: the storage and what was in use.
+        x64_write_rip_memory(builder, X64_OPCODE_LEA, X64_REGISTER_R8,
+                             builder->data_rva + X64_TEMPORARY_USED_SIZE_BYTES);
+        x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_R8);
+        // The elements that there are move there: `r11` is where they are, `r10` where they go, and
+        // `rcx` how many bytes they are.
+        x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_R8, X64_REGISTER_R10);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R11, X64_REGISTER_RBP, place);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, count_place);
+        x64_write_load_integer(builder, X64_REGISTER_RAX, (int64_t)stride);
+        x64_write_multiply(builder, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        x64_copy_write(builder);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_R8, X64_REGISTER_RBP, place);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RDX, X64_REGISTER_RBP,
+                         capacity_place);
+    }
     x64_jumps_resolve(builder, enough_jumps);
 
     // Each value goes to the element after the ones there are, and after the values before it:
@@ -7340,6 +7396,17 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
     x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, count_place);
     x64_write_add_immediate(builder, X64_REGISTER_RAX, (int8_t)value_count);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, count_place);
+    if (is_field) {
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                         address_place);
+        for (int32_t i = 0; i < 3; i += 1) {
+            x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                             place + i * (int32_t)X64_WORD_SIZE_BYTES);
+            x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RAX,
+                             i * (int32_t)X64_WORD_SIZE_BYTES);
+        }
+        x64_stack_pop(builder, 4);
+    }
     return true;
 }
 
@@ -7349,6 +7416,20 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
 static bool x64_call_is_append(X64_Builder const *builder, Ast_Node_Index expression) {
     return x64_call_is_built_in(builder, expression) &&
            str_equals(builder->nodes[expression].payload.call.name, STR("append"));
+}
+
+/**
+ * Returns whether `expression` is an `append` to a field of a struct, whose elements are on the heap.
+ */
+static bool x64_call_is_field_append(X64_Builder const *builder, Ast_Node_Index expression) {
+    if (not x64_call_is_append(builder, expression)) {
+        return false;
+    }
+    Ast_Node_Index pointer = builder->nodes[expression].first_child;
+    return pointer != AST_NODE_INDEX_NONE &&
+           builder->nodes[pointer].node_type == AST_NODE_TYPE_ADDRESS_OF &&
+           builder->nodes[builder->nodes[pointer].first_child].node_type ==
+               AST_NODE_TYPE_FIELD_ACCESS;
 }
 
 /**
@@ -8466,6 +8547,11 @@ static size_t x64_struct_word_count(X64_Builder const *builder, Ast_Node_Index s
                        AST_ARRAY_LENGTH_OMITTED) {
             // An array slice is the address of its first element and the number of them.
             leaf_words = 2;
+        } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_ARRAY_TYPE &&
+                   builder->nodes[type_node].payload.array_type.length_kind ==
+                       AST_ARRAY_LENGTH_DYNAMIC) {
+            // A dynamic array has the room that it has as well.
+            leaf_words = 3;
         }
         if (nested == AST_NODE_INDEX_NONE) {
             count += leaf_words;
@@ -8519,7 +8605,10 @@ static bool x64_struct_field_find(X64_Builder const *builder, Ast_Node_Index str
             *type = field_type;
             return true;
         }
-        offset += x64_type_word_count(builder, field_type);
+        // A value of a dynamic array is two words, but a field has the room too.
+        offset += field_type.kind == X64_TYPE_KIND_DYNAMIC
+                      ? 3
+                      : x64_type_word_count(builder, field_type);
         field = builder->nodes[field].next_sibling;
     }
     return false;
@@ -8860,8 +8949,10 @@ static bool x64_structs_check(X64_Builder *builder) {
             Ast_Node_Index type_node = builder->nodes[field].first_child;
             X64_Type type = x64_type_of_node(builder, type_node);
             // An array slice is the address and the number of its elements, which is a value that
-            // can be kept anywhere, and an array or a dynamic array is not, see `Arrays`.
+            // can be kept anywhere, as is a dynamic array, whose elements in a field are on the
+            // heap, and an array is not, see `Arrays`.
             bool is_valid = type.kind == X64_TYPE_KIND_BOOL || type.kind == X64_TYPE_KIND_BYTE ||
+                            type.kind == X64_TYPE_KIND_DYNAMIC ||
                             type.kind == X64_TYPE_KIND_SLICE ||
                             type.kind == X64_TYPE_KIND_ENUM || type.kind == X64_TYPE_KIND_F32 ||
                             type.kind == X64_TYPE_KIND_F64 || type.kind == X64_TYPE_KIND_I32 ||

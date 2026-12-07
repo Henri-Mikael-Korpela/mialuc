@@ -243,7 +243,7 @@ typedef struct {
 
 // The locals that a procedure with arrays has after its parameters and variables, for the code that
 // is written for subscripts, slices and the like to hold values in. The order is the order of the
-// locals: the first three are 64-bit, then seven are 32-bit, and the last two are a 32-bit float and
+// locals: the first three are 64-bit, then eight are 32-bit, and the last two are a 32-bit float and
 // a 64-bit float. A scratch local is only used between
 // two instructions that follow each other, never while an expression is evaluated in between, so
 // that one is enough for any nesting of expressions. The exception is the address of the element
@@ -275,6 +275,10 @@ typedef enum {
      * `wasm_build_code_section_body_utf8_decode`.
      */
     WASM_SCRATCH_BYTES,
+    /**
+     * The address of the field that `append` adds to.
+     */
+    WASM_SCRATCH_APPEND,
     /**
      * The only scratch locals that are not integers:
      * they hold an `F32` and an `F64` between instructions.
@@ -606,6 +610,11 @@ static size_t          wasm_function_count                    (Wasm_Builder cons
                                                                bool is_foreign);
 static size_t          wasm_function_index                    (Wasm_Builder const *builder,
                                                                Ast_Node_Index definition);
+static bool            wasm_call_is_field_append              (Wasm_Builder const *builder,
+                                                               Ast_Node_Index call);
+static bool            wasm_place_address_write               (Wasm_Builder *builder,
+                                                               Ast_Node_Index definition,
+                                                               Ast_Node_Index operand);
 static bool            wasm_pointer_calls_context_resolve     (Wasm_Builder *builder);
 static bool            wasm_constant_is_foreign               (Wasm_Builder const *builder,
                                                                Ast_Node_Index definition);
@@ -1308,7 +1317,8 @@ static bool wasm_data_measure(Wasm_Builder *builder) {
             reflection_bytes += wasm_type_info_region_bytes(builder, (Ast_Node_Index)i);
         }
         if (wasm_call_is_make(builder, (Ast_Node_Index)i) ||
-            wasm_call_is_destroy(builder, (Ast_Node_Index)i)) {
+            wasm_call_is_destroy(builder, (Ast_Node_Index)i) ||
+            wasm_call_is_field_append(builder, (Ast_Node_Index)i)) {
             has_heap = true;
         }
         if (builder->nodes[i].node_type == AST_NODE_TYPE_PROCEDURE_TYPE) {
@@ -4390,6 +4400,10 @@ static bool wasm_build_code_section_body_field_assignment(Wasm_Builder *builder,
         return wasm_fail(builder, path.status, path.subject);
     }
     Str field_name = builder->nodes[target].payload.field_access.name;
+    if (path.type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+        // A dynamic array is not assigned to as a whole.
+        return wasm_fail(builder, WASM_BUILD_STATUS_ARRAY_INITIALIZER_INVALID, field_name);
+    }
 
     // The field is of what a pointer points to, as in `p.age = 31` and `p^.age = 31`, which is in
     // memory at the address that the pointer is, plus the offset of the field. The pointer is not
@@ -5001,12 +5015,12 @@ static void wasm_variables_write_locals(Wasm_Builder *builder, Ast_Node_Index pr
         }
     }
 
-    // The order of `Wasm_Scratch`: three 64-bit locals, seven 32-bit ones, a 32-bit float and a
+    // The order of `Wasm_Scratch`: three 64-bit locals, eight 32-bit ones, a 32-bit float and a
     // 64-bit float.
     if (uses_arrays) {
         wasm_write_unsigned(&builder->writer, 3);
         wasm_write_byte(&builder->writer, WASM_TYPE_I64);
-        wasm_write_unsigned(&builder->writer, 7);
+        wasm_write_unsigned(&builder->writer, 8);
         wasm_write_byte(&builder->writer, WASM_TYPE_I32);
         wasm_write_unsigned(&builder->writer, 1);
         wasm_write_byte(&builder->writer, WASM_TYPE_F32);
@@ -8965,7 +8979,6 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
     assert(address_of < builder->node_count);
     assert(builder->nodes[address_of].node_type == AST_NODE_TYPE_ADDRESS_OF);
 
-    Ast_Node_Index procedure = wasm_procedure_of(builder, definition);
     Ast_Node_Index operand = builder->nodes[address_of].first_child;
     Str subject = wasm_expression_subject(builder, definition, operand);
 
@@ -8973,6 +8986,18 @@ static bool wasm_build_code_section_body_address_of(Wasm_Builder *builder,
         WASM_VALUE_TYPE_NONE) {
         return wasm_fail(builder, WASM_BUILD_STATUS_ADDRESS_INVALID, subject);
     }
+
+    return wasm_place_address_write(builder, definition, operand);
+}
+
+/**
+ * Writes the address of `operand`, a place in memory, to the stack. Returns false after it recorded
+ * an error.
+ */
+static bool wasm_place_address_write(Wasm_Builder *builder, Ast_Node_Index definition,
+                                     Ast_Node_Index operand) {
+    Ast_Node_Index procedure = wasm_procedure_of(builder, definition);
+    Str subject = wasm_expression_subject(builder, definition, operand);
 
     // `@p^` is the pointer, and following it is not needed to know where it points to.
     if (builder->nodes[operand].node_type == AST_NODE_TYPE_DEREFERENCE) {
@@ -10097,6 +10122,7 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
         // A field with a type that is not named here is one 32-bit value, which is what a pointer
         // is. The struct it points to is not walked, so a struct can have a pointer to itself.
         Wasm_Value_Type leaf = WASM_VALUE_TYPE_BOOL;
+        bool is_dynamic = false;
         if (builder->nodes[type_node].node_type == AST_NODE_TYPE_STRUCT_TYPE) {
             nested = type_node;
         } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_TYPE_NAME) {
@@ -10125,8 +10151,11 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
                 nested = wasm_struct_find(builder, name);
             }
         } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_ARRAY_TYPE) {
-            // An array slice is two 32-bit values, its address and its length, like a `Str`.
+            // An array slice is two 32-bit values, its address and its length, like a `Str`, and a
+            // dynamic array has the room that it has as a third.
             leaf = WASM_VALUE_TYPE_STR;
+            is_dynamic = builder->nodes[type_node].payload.array_type.length_kind ==
+                         AST_ARRAY_LENGTH_DYNAMIC;
         }
 
         if (nested != AST_NODE_INDEX_NONE) {
@@ -10140,7 +10169,7 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
 
         size_t leaf_slot_count = 1;
         if (leaf == WASM_VALUE_TYPE_STR) {
-            leaf_slot_count = 2;
+            leaf_slot_count = is_dynamic ? 3 : 2;
         }
         byte leaf_kind = WASM_TYPE_I32;
         if (leaf == WASM_VALUE_TYPE_INT) {
@@ -10932,7 +10961,10 @@ static bool wasm_struct_field_find(Wasm_Builder const *builder, Ast_Node_Index s
             *type = field_type;
             return true;
         }
-        offset += wasm_type_slot_count(builder, field_type);
+        // A value of a dynamic array is two slots, but a field has the room too.
+        offset += field_type.kind == WASM_VALUE_TYPE_DYNAMIC
+                      ? 3
+                      : wasm_type_slot_count(builder, field_type);
         field = builder->nodes[field].next_sibling;
     }
 
@@ -10951,10 +10983,12 @@ static bool wasm_check_structs(Wasm_Builder *builder) {
         }
 
         // An array slice is the address and the number of its elements, which is a value that can
-        // be kept anywhere, and an array or a dynamic array is not.
+        // be kept anywhere, as is a dynamic array, whose elements in a field are on the heap, and
+        // an array is not.
         Ast_Node_Index type = builder->nodes[i].first_child;
         if (builder->nodes[type].node_type == AST_NODE_TYPE_ARRAY_TYPE &&
-            builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_OMITTED) {
+            builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_OMITTED &&
+            builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_DYNAMIC) {
             return wasm_fail(builder, WASM_BUILD_STATUS_ARRAY_TYPE_MISPLACED,
                              wasm_type_subject(builder, type));
         }
@@ -12278,16 +12312,22 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     }
 
     // The first argument is `@a`, where `a` is a variable of the procedure that is a dynamic
-    // array, which is in the frame because of the `@`.
+    // array, which is in the frame because of the `@`, or a field of a struct that is one.
     Ast_Node_Index target = builder->nodes[pointer].first_child;
-    if (builder->nodes[pointer].node_type != AST_NODE_TYPE_ADDRESS_OF ||
-        builder->nodes[target].node_type != AST_NODE_TYPE_IDENTIFIER ||
-        builder->bindings[target].kind != SEMANTIC_BINDING_KIND_VARIABLE) {
+    bool is_field = wasm_call_is_field_append(builder, call);
+    if (not is_field && (builder->nodes[pointer].node_type != AST_NODE_TYPE_ADDRESS_OF ||
+                         builder->nodes[target].node_type != AST_NODE_TYPE_IDENTIFIER ||
+                         builder->bindings[target].kind != SEMANTIC_BINDING_KIND_VARIABLE)) {
         return wasm_fail(builder, WASM_BUILD_STATUS_APPEND_TARGET_INVALID, name);
     }
-    Ast_Node_Index variable = builder->bindings[target].target;
-    Wasm_Type type = wasm_variable_type(builder, variable);
-    if (type.kind != WASM_VALUE_TYPE_DYNAMIC || not wasm_variable_is_in_memory(builder, variable)) {
+    Ast_Node_Index variable = AST_NODE_INDEX_NONE;
+    Wasm_Type type = wasm_expression_type(builder, target);
+    if (not is_field) {
+        variable = builder->bindings[target].target;
+        type = wasm_variable_type(builder, variable);
+    }
+    if (type.kind != WASM_VALUE_TYPE_DYNAMIC ||
+        (not is_field && not wasm_variable_is_in_memory(builder, variable))) {
         return wasm_fail(builder, WASM_BUILD_STATUS_APPEND_TARGET_INVALID, name);
     }
     Wasm_Type element = wasm_type_element(type);
@@ -12298,11 +12338,35 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     size_t room = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_SECOND);
     size_t address = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_ADDRESS);
     size_t bytes = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
-    // The three values of the variable are in the frame, a slot of 8 bytes each.
-    size_t place = wasm_variable_frame_offset(builder, procedure, variable);
+    // The three values are in memory, a slot of 8 bytes each: those of a variable are in the frame,
+    // and those of a field at its address, which is kept in a local of its own.
+    size_t place = 0;
+    if (is_field) {
+        frame = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_APPEND);
+    } else {
+        place = wasm_variable_frame_offset(builder, procedure, variable);
+    }
     size_t count_place = place + WASM_ELEMENT_SIZE_BYTES;
     size_t room_place = place + 2 * WASM_ELEMENT_SIZE_BYTES;
     Wasm_Writer *writer = &builder->writer;
+
+    // The values of an append to a field are worked out first, and wait on the stack, as they may
+    // append to the field too. The address of the field is worked out after them.
+    if (is_field) {
+        for (Ast_Node_Index value = builder->nodes[pointer].next_sibling;
+             value != AST_NODE_INDEX_NONE; value = builder->nodes[value].next_sibling) {
+            if (not wasm_build_code_section_body_expression(builder, definition, value, false)) {
+                return false;
+            }
+            if (not wasm_value_is_accepted(builder, element, value)) {
+                return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+            }
+        }
+        if (not wasm_place_address_write(builder, definition, target)) {
+            return false;
+        }
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, frame);
+    }
 
     // `needed` is the number of elements there are and the values make, and when it is above the
     // room, which is compared as unsigned numbers, the elements move to a place that has room for
@@ -12329,19 +12393,29 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     wasm_write_i32_const(writer, -8);
     wasm_write_byte(writer, WASM_OPCODE_I32_AND);
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, bytes);
-    // The stack pointer moves down by that, unless it would pass the end of the stack, as it is
-    // checked for a frame, see `wasm_frame_enter`.
-    wasm_write_byte(writer, WASM_OPCODE_GLOBAL_GET);
-    wasm_write_unsigned(writer, wasm_stack_global_index(builder));
-    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, bytes);
-    wasm_write_byte(writer, WASM_OPCODE_I32_SUB);
-    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, address);
-    wasm_write_i32_const(writer, (int64_t)builder->stack_limit_bytes);
-    wasm_write_byte(writer, WASM_OPCODE_I32_LT_S);
-    wasm_structured_trap(builder);
-    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address);
-    wasm_write_byte(writer, WASM_OPCODE_GLOBAL_SET);
-    wasm_write_unsigned(writer, wasm_stack_global_index(builder));
+    // The elements of a field are on the heap, so that they outlive the procedure. The ones of a
+    // variable are in the temporary storage.
+    if (is_field) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, bytes);
+        wasm_write_byte(writer, WASM_OPCODE_CALL);
+        wasm_write_unsigned(writer,
+                            wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_ALLOCATE));
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, address);
+    } else {
+        // The stack pointer moves down by that, unless it would pass the end of the stack, as it is
+        // checked for a frame, see `wasm_frame_enter`.
+        wasm_write_byte(writer, WASM_OPCODE_GLOBAL_GET);
+        wasm_write_unsigned(writer, wasm_stack_global_index(builder));
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, bytes);
+        wasm_write_byte(writer, WASM_OPCODE_I32_SUB);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, address);
+        wasm_write_i32_const(writer, (int64_t)builder->stack_limit_bytes);
+        wasm_write_byte(writer, WASM_OPCODE_I32_LT_S);
+        wasm_structured_trap(builder);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address);
+        wasm_write_byte(writer, WASM_OPCODE_GLOBAL_SET);
+        wasm_write_unsigned(writer, wasm_stack_global_index(builder));
+    }
     // `memory.copy` of the elements there are, from where they are to the new place.
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address);
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
@@ -12354,6 +12428,17 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     wasm_write_unsigned(writer, WASM_OPCODE_MISC_MEMORY_COPY);
     wasm_write_byte(writer, 0x00);
     wasm_write_byte(writer, 0x00);
+    // The old place of the elements of a field is given back, if there is one.
+    if (is_field) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
+        wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
+        wasm_structured_begin(builder, WASM_OPCODE_IF);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
+        wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
+        wasm_write_byte(writer, WASM_OPCODE_CALL);
+        wasm_write_unsigned(writer, wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_FREE));
+        wasm_write_byte(writer, WASM_OPCODE_END);
+    }
     // The variable has the new place and the new room.
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address);
@@ -12363,10 +12448,26 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
     wasm_write_memory_instruction(writer, WASM_OPCODE_I32_STORE, room_place);
     wasm_write_byte(writer, WASM_OPCODE_END);
 
-    // Each value goes to the element after the ones there are, and after the values before it.
+    // Each value goes to the element after the ones there are, and after the values before it. The
+    // values of a field are on the stack, so the last one is stored first.
+    if (is_field) {
+        for (size_t i = value_count; i > 0; i -= 1) {
+            wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
+            wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, place);
+            wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, frame);
+            wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, count_place);
+            wasm_write_i32_const(writer, (int64_t)stride);
+            wasm_write_byte(writer, WASM_OPCODE_I32_MUL);
+            wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+            wasm_write_i32_const(writer, (int64_t)((i - 1) * stride));
+            wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+            wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, address);
+            wasm_slots_store(builder, procedure, element, address, 0);
+        }
+    }
     size_t index = 0;
     for (Ast_Node_Index value = builder->nodes[pointer].next_sibling;
-         value != AST_NODE_INDEX_NONE; value = builder->nodes[value].next_sibling) {
+         not is_field && value != AST_NODE_INDEX_NONE; value = builder->nodes[value].next_sibling) {
         if (not wasm_build_code_section_body_expression(builder, definition, value, false)) {
             return false;
         }
@@ -12409,6 +12510,20 @@ static bool wasm_call_is_append(Wasm_Builder const *builder, Ast_Node_Index call
     return builder->nodes[call].node_type == AST_NODE_TYPE_CALL &&
            wasm_call_is_built_in(builder, call) &&
            str_equals(builder->nodes[call].payload.call.name, STR("append"));
+}
+
+/**
+ * Returns whether `call` is an `append` to a field of a struct, whose elements are on the heap.
+ */
+static bool wasm_call_is_field_append(Wasm_Builder const *builder, Ast_Node_Index call) {
+    if (not wasm_call_is_append(builder, call)) {
+        return false;
+    }
+    Ast_Node_Index pointer = builder->nodes[call].first_child;
+    return pointer != AST_NODE_INDEX_NONE &&
+           builder->nodes[pointer].node_type == AST_NODE_TYPE_ADDRESS_OF &&
+           builder->nodes[builder->nodes[pointer].first_child].node_type ==
+               AST_NODE_TYPE_FIELD_ACCESS;
 }
 
 /**
@@ -12844,10 +12959,22 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
                 }
             }
             wasm_default_write(builder, field_type);
+            if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+                wasm_write_i32_const(&builder->writer, 0);
+            }
         } else {
             Ast_Node_Index value = builder->nodes[given].first_child;
             Str given_name = builder->nodes[given].payload.field_initializer.name;
-            if (builder->nodes[value].node_type == AST_NODE_TYPE_STRUCT_LITERAL &&
+            if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+                // The only value of a dynamic array is the empty one: no elements and no room.
+                if (builder->nodes[value].node_type != AST_NODE_TYPE_ARRAY_LITERAL ||
+                    not wasm_type_equals(wasm_expression_type(builder, value), field_type)) {
+                    return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_FIELD_TYPE_MISMATCH,
+                                     given_name);
+                }
+                wasm_default_write(builder, field_type);
+                wasm_write_i32_const(&builder->writer, 0);
+            } else if (builder->nodes[value].node_type == AST_NODE_TYPE_STRUCT_LITERAL &&
                 builder->nodes[value].payload.struct_literal.name.bytes == NULL) {
                 if (field_type.kind != WASM_VALUE_TYPE_STRUCT ||
                     not wasm_build_code_section_body_struct_literal(builder, definition, value,
