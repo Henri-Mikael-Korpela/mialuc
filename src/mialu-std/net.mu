@@ -13,17 +13,42 @@ import foreign ws2_32 "system:Ws2_32.lib"
 /// resolves when the program starts. A `SOCKET` is the size of an `Int`, an `int` is an `I32`, and
 /// the addresses and the buffers are `^Byte`, as the structures are bytes.
 foreign ws2_32 #(default_calling_convention("system")) ->
-    WSAGetLastError :: proc() I32 -> ...
-    WSAStartup      :: proc(version: U32, data: ^Byte) I32 -> ...
-    socket          :: proc(family: I32, kind: I32, protocol: I32) Int -> ...
-    setsockopt      :: proc(handle: Int, level: I32, name: I32, value: ^Byte, length: I32) I32 -> ...
-    bind            :: proc(handle: Int, address: ^Byte, length: I32) I32 -> ...
-    listen          :: proc(handle: Int, backlog: I32) I32 -> ...
     accept          :: proc(handle: Int, address: ^Byte, length: ^Byte) Int -> ...
+    bind            :: proc(handle: Int, address: ^Byte, length: I32) I32 -> ...
+    closesocket     :: proc(handle: Int) I32 -> ...
+    listen          :: proc(handle: Int, backlog: I32) I32 -> ...
     recv            :: proc(handle: Int, buffer: ^Byte, length: I32, flags: I32) I32 -> ...
     send            :: proc(handle: Int, buffer: ^Byte, length: I32, flags: I32) I32 -> ...
+    setsockopt      :: proc(handle: Int, level: I32, name: I32, value: ^Byte, length: I32) I32 -> ...
     shutdown        :: proc(handle: Int, how: I32) I32 -> ...
-    closesocket     :: proc(handle: Int) I32 -> ...
+    socket          :: proc(family: I32, kind: I32, protocol: I32) Int -> ...
+    WSAGetLastError :: proc() I32 -> ...
+    WSAStartup      :: proc(version: U32, data: ^Byte) I32 -> ...
+
+/// The family of IPv4, which is untyped, as it is both the `int` that `socket` takes and a byte of
+/// `sockaddr_in`.
+AF_INET :: 2
+
+/// What the system gives for a socket that could not be made or accepted. The handle is -1, which is
+/// not a handle that a socket has.
+INVALID_SOCKET_VALUE :: -1
+
+IPPROTO_TCP : I32 : 6
+
+/// The bytes of an IPv4 address, such as the 4 of 127.0.0.1.
+IPV4_ADDRESS_BYTES :: 4
+
+SD_SEND : I32 : 1
+SO_RCVTIMEO : I32 : 0x1006
+SOCK_STREAM : I32 : 1
+
+/// `sockaddr_in` is 16 bytes: the family in 2 bytes, the port in 2 bytes with the high one first,
+/// the address in 4 bytes, and 8 bytes that are not used.
+SOCKADDR_IN_ADDRESS :: 4
+SOCKADDR_IN_BYTES :: 16
+SOCKADDR_IN_PORT :: 2
+
+SOL_SOCKET : I32 : 0xFFFF
 
 /// The version of Winsock that is asked for, 2.2, as the `WORD` that `MAKEWORD(2, 2)` makes.
 WINSOCK_VERSION : U32 : 0x0202
@@ -31,33 +56,11 @@ WINSOCK_VERSION : U32 : 0x0202
 /// `WSADATA` is 408 bytes on x64. 512 is enough, and the system writes it.
 WSADATA_BYTES :: 512
 
-/// `sockaddr_in` is 16 bytes: the family in 2 bytes, the port in 2 bytes with the high one first,
-/// the address in 4 bytes, and 8 bytes that are not used.
-SOCKADDR_IN_BYTES :: 16
-SOCKADDR_IN_PORT :: 2
-SOCKADDR_IN_ADDRESS :: 4
-
-/// The bytes of an IPv4 address, such as the 4 of 127.0.0.1.
-IPV4_ADDRESS_BYTES :: 4
-
-/// The family of IPv4, which is untyped, as it is both the `int` that `socket` takes and a byte of
-/// `sockaddr_in`.
-AF_INET :: 2
-SOCK_STREAM : I32 : 1
-IPPROTO_TCP : I32 : 6
-SOL_SOCKET : I32 : 0xFFFF
-SO_RCVTIMEO : I32 : 0x1006
-SD_SEND : I32 : 1
-
-/// What the system gives for a socket that could not be made or accepted. The handle is -1, which is
-/// not a handle that a socket has.
-INVALID_SOCKET_VALUE :: -1
-
 WSAEACCES : I32 : 10013
 WSAEADDRINUSE : I32 : 10048
 WSAECONNRESET : I32 : 10054
-WSAETIMEDOUT : I32 : 10060
 WSAENOTSOCK : I32 : 10038
+WSAETIMEDOUT : I32 : 10060
 
 /// An open socket: the handle of the system. A socket that is not open has the handle -1. It is
 /// copied by copying the handle, so a copy is the same socket, and the socket is closed once. A
@@ -87,6 +90,31 @@ Net_Error :: enum Int ->
     TIMEOUT_INVALID
     /// Anything else that the system says.
     OTHER
+
+/// Waits for a client to connect to `listener`, and gives the socket that is connected to it with
+/// `Net_Error.NONE`, or a socket that is not open with the error. The socket is closed with
+/// `net_close`.
+net_accept :: proc(listener: Socket) (Socket, Net_Error) ->
+    closed := Socket { handle = INVALID_SOCKET_VALUE }
+    if listener.handle == INVALID_SOCKET_VALUE ->
+        return closed, .SOCKET_INVALID
+    handle := accept(listener.handle, nil, nil)
+    if handle == INVALID_SOCKET_VALUE ->
+        return closed, net_error_from(WSAGetLastError())
+    return Socket { handle = handle }, .NONE
+
+/// Closes `connection`, which gives its handle back to the system, after the bytes that it sent
+/// were told to the other end as the end of what it sends. A socket is closed once, and the one
+/// that was given is not usable after: `Net_Error.SOCKET_INVALID` is the answer for a socket that
+/// is not open, such as one that `net_accept` could not give.
+net_close :: proc(connection: Socket) Net_Error ->
+    if connection.handle == INVALID_SOCKET_VALUE ->
+        return .SOCKET_INVALID
+    // A socket that listens has nothing to shut down, and that is not an error here.
+    shutdown(connection.handle, SD_SEND)
+    if closesocket(connection.handle) not= 0 ->
+        return net_error_from(WSAGetLastError())
+    return .NONE
 
 /// Gives the error that the code of Winsock, which `WSAGetLastError` gives, is.
 net_error_from :: proc(code: I32) Net_Error ->
@@ -144,41 +172,6 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
         return closed, error
     return Socket { handle = handle }, .NONE
 
-/// Waits for a client to connect to `listener`, and gives the socket that is connected to it with
-/// `Net_Error.NONE`, or a socket that is not open with the error. The socket is closed with
-/// `net_close`.
-net_accept :: proc(listener: Socket) (Socket, Net_Error) ->
-    closed := Socket { handle = INVALID_SOCKET_VALUE }
-    if listener.handle == INVALID_SOCKET_VALUE ->
-        return closed, .SOCKET_INVALID
-    handle := accept(listener.handle, nil, nil)
-    if handle == INVALID_SOCKET_VALUE ->
-        return closed, net_error_from(WSAGetLastError())
-    return Socket { handle = handle }, .NONE
-
-/// Sets how long a receive of `connection` waits for the other end to send, in milliseconds, so
-/// that a client that does not send does not hold the program. A receive that waited that long
-/// without a byte is `Net_Error.TIMED_OUT`. Zero is to wait without end, which is what a socket does
-/// when it is made, and a negative time is `Net_Error.TIMEOUT_INVALID`.
-net_set_receive_timeout :: proc(connection: Socket, milliseconds: Int) Net_Error ->
-    if connection.handle == INVALID_SOCKET_VALUE ->
-        return .SOCKET_INVALID
-    if milliseconds < 0 ->
-        return .TIMEOUT_INVALID
-    // The timeout is a `DWORD` of 4 bytes, the lowest first. MISSING: the sizes of integers in
-    // memory, so that a pointer to an `I32` or a `U32` is a pointer to an `int`.
-    timeout := [4]Byte { .. = 0 }
-    rest := milliseconds
-    for index in 0..<4 ->
-        low, is_low := try_int_to_byte(rest & 0xFF)
-        if not is_low ->
-            return .TIMEOUT_INVALID
-        timeout[index] = low
-        rest = rest >> 8
-    if setsockopt(connection.handle, SOL_SOCKET, SO_RCVTIMEO, @timeout[0], 4) not= 0 ->
-        return net_error_from(WSAGetLastError())
-    return .NONE
-
 /// Receives from `connection` into `buffer`, which the caller owns, as many bytes as the system
 /// gives at once, which is at most as many as the buffer has, and gives how many with
 /// `Net_Error.NONE`. Zero bytes is that the other end closed the connection. A buffer with no bytes
@@ -219,15 +212,25 @@ net_send_all :: proc(connection: Socket, buffer: []Byte) Net_Error ->
         sent += count
     return .NONE
 
-/// Closes `connection`, which gives its handle back to the system, after the bytes that it sent
-/// were told to the other end as the end of what it sends. A socket is closed once, and the one
-/// that was given is not usable after: `Net_Error.SOCKET_INVALID` is the answer for a socket that
-/// is not open, such as one that `net_accept` could not give.
-net_close :: proc(connection: Socket) Net_Error ->
+/// Sets how long a receive of `connection` waits for the other end to send, in milliseconds, so
+/// that a client that does not send does not hold the program. A receive that waited that long
+/// without a byte is `Net_Error.TIMED_OUT`. Zero is to wait without end, which is what a socket does
+/// when it is made, and a negative time is `Net_Error.TIMEOUT_INVALID`.
+net_set_receive_timeout :: proc(connection: Socket, milliseconds: Int) Net_Error ->
     if connection.handle == INVALID_SOCKET_VALUE ->
         return .SOCKET_INVALID
-    // A socket that listens has nothing to shut down, and that is not an error here.
-    shutdown(connection.handle, SD_SEND)
-    if closesocket(connection.handle) not= 0 ->
+    if milliseconds < 0 ->
+        return .TIMEOUT_INVALID
+    // The timeout is a `DWORD` of 4 bytes, the lowest first. MISSING: the sizes of integers in
+    // memory, so that a pointer to an `I32` or a `U32` is a pointer to an `int`.
+    timeout := [4]Byte { .. = 0 }
+    rest := milliseconds
+    for index in 0..<4 ->
+        low, is_low := try_int_to_byte(rest & 0xFF)
+        if not is_low ->
+            return .TIMEOUT_INVALID
+        timeout[index] = low
+        rest = rest >> 8
+    if setsockopt(connection.handle, SOL_SOCKET, SO_RCVTIMEO, @timeout[0], 4) not= 0 ->
         return net_error_from(WSAGetLastError())
     return .NONE

@@ -4,11 +4,6 @@
 /// when nothing uses the allocator any more.
 package mu
 
-/// The alignment of the pieces that an arena gives out, in bytes. A piece starts at a multiple of
-/// it from the start of the memory, which `make` gives at an address that is a multiple of it, so
-/// that a piece can hold values of any type.
-ARENA_ALIGNMENT_BYTES :: 8
-
 /// `Arena_Allocator` is built in, as the hidden `context` of every procedure can use one, see
 /// `Allocator`. It is an arena: memory that is given out from its start to its end, one piece after
 /// the other, and that is given back all at once, with `arena_reset`, and never one piece at a
@@ -18,6 +13,33 @@ ARENA_ALIGNMENT_BYTES :: 8
 /// out: `Arena_Allocator { memory = buffer, used = 0 }`. Its fields are `memory: []Byte`, the memory
 /// that the pieces are given out of, and `used: Int`, how many bytes of the memory are given out,
 /// from its start, which is where the next piece starts once it is rounded up to the alignment.
+
+/// The alignment of the pieces that an arena gives out, in bytes. A piece starts at a multiple of
+/// it from the start of the memory, which `make` gives at an address that is a multiple of it, so
+/// that a piece can hold values of any type.
+ARENA_ALIGNMENT_BYTES :: 8
+
+/// `Allocator` is built in. It is what `context.allocator` points to, and it is an arena or a
+/// general purpose allocator: the kind whose pointer is not nil. It has `arena: ^Arena_Allocator` and
+/// `general_purpose: ^General_Purpose_Allocator`. A program starts with a general purpose one.
+///
+/// Gives out `size` bytes of `allocator`, which are zero, and whether it could: from its arena, as
+/// `arena_allocate` does, or else as `general_purpose_allocate` does. An allocator that is nil, or of
+/// no kind, gives no bytes and `false`.
+allocate :: proc(allocator: ^Allocator, size: Int) ([]Byte, Bool) ->
+    if not (allocator == nil) ->
+        if not (allocator.arena == nil) ->
+            piece, is_given := arena_allocate(allocator.arena, size)
+            return piece, is_given
+        if not (allocator.general_purpose == nil) ->
+            piece, is_given := general_purpose_allocate(allocator.general_purpose, size)
+            return piece, is_given
+    none: []Byte
+    return none, false
+
+/// Gives `offset` rounded up to the next multiple of the alignment of an arena.
+arena_aligned :: proc(offset: Int) Int ->
+    return (offset + ARENA_ALIGNMENT_BYTES - 1) / ARENA_ALIGNMENT_BYTES * ARENA_ALIGNMENT_BYTES
 
 /// Gives out `size` bytes of `arena`, which are zero, at the next multiple of the alignment, and
 /// whether there was room for them. When there is no room, or `size` is below zero, the bytes are
@@ -35,11 +57,6 @@ arena_allocate :: proc(arena: ^Arena_Allocator, size: Int) ([]Byte, Bool) ->
     arena.used = start + size
     return piece, true
 
-/// Gives back everything that `arena` gave out, so that the memory is given out again from its
-/// start. What was given out must not be used any more.
-arena_reset :: proc(arena: ^Arena_Allocator) ->
-    arena.used = 0
-
 /// Gives the number of bytes that `arena` can still give out in one piece.
 arena_remaining :: proc(arena: ^Arena_Allocator) Int ->
     start := arena_aligned(arena.used)
@@ -47,9 +64,16 @@ arena_remaining :: proc(arena: ^Arena_Allocator) Int ->
         return 0
     return length_of(arena.memory) - start
 
-/// Gives `offset` rounded up to the next multiple of the alignment of an arena.
-arena_aligned :: proc(offset: Int) Int ->
-    return (offset + ARENA_ALIGNMENT_BYTES - 1) / ARENA_ALIGNMENT_BYTES * ARENA_ALIGNMENT_BYTES
+/// Gives back everything that `arena` gave out, so that the memory is given out again from its
+/// start. What was given out must not be used any more.
+arena_reset :: proc(arena: ^Arena_Allocator) ->
+    arena.used = 0
+
+/// Gives back `piece`, which `allocate` of the same allocator gave out. A general purpose allocator
+/// gives it back to the system, with `destroy`. An arena keeps it until it is reset.
+deallocate :: proc(allocator: ^Allocator, piece: []Byte) ->
+    if not (allocator == nil) and allocator.arena == nil and not (allocator.general_purpose == nil) ->
+        destroy(piece)
 
 /// `General_Purpose_Allocator` is built in. It is an allocator without memory of its own: each piece is
 /// memory that the system gives, as `malloc` of C does, so it grows as long as the system has memory,
@@ -66,27 +90,3 @@ general_purpose_allocate :: proc(allocator: ^General_Purpose_Allocator, size: In
     piece := make([]Byte, size)
     allocator.allocation_count += 1
     return piece, true
-
-/// `Allocator` is built in. It is what `context.allocator` points to, and it is of one of the two
-/// kinds above: the kind whose pointer is not nil. It has `arena: ^Arena_Allocator` and
-/// `general_purpose: ^General_Purpose_Allocator`. A program starts with a general purpose one.
-///
-/// Gives out `size` bytes of `allocator`, which are zero, and whether it could: from its arena, as
-/// `arena_allocate` does, or else as `general_purpose_allocate` does. An allocator that is nil, or of
-/// no kind, gives no bytes and `false`.
-allocate :: proc(allocator: ^Allocator, size: Int) ([]Byte, Bool) ->
-    if not (allocator == nil) ->
-        if not (allocator.arena == nil) ->
-            piece, is_given := arena_allocate(allocator.arena, size)
-            return piece, is_given
-        if not (allocator.general_purpose == nil) ->
-            piece, is_given := general_purpose_allocate(allocator.general_purpose, size)
-            return piece, is_given
-    none: []Byte
-    return none, false
-
-/// Gives back `piece`, which `allocate` of the same allocator gave out. A general purpose allocator
-/// gives it back to the system, with `destroy`. An arena keeps it until it is reset.
-deallocate :: proc(allocator: ^Allocator, piece: []Byte) ->
-    if not (allocator == nil) and allocator.arena == nil and not (allocator.general_purpose == nil) ->
-        destroy(piece)

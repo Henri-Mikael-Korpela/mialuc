@@ -2,11 +2,10 @@
 /// on every target, as they only use the language itself.
 package mu
 
-/// Gives the smaller of `a` and `b`.
-min :: proc(a: Int, b: Int) Int ->
-    if a < b ->
-        return a
-    return b
+/// Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is
+/// not above `highest`.
+clamp :: proc(number: Int, lowest: Int, highest: Int) Int ->
+    return min(max(number, lowest), highest)
 
 /// Gives the larger of `a` and `b`.
 max :: proc(a: Int, b: Int) Int ->
@@ -14,7 +13,8 @@ max :: proc(a: Int, b: Int) Int ->
         return a
     return b
 
-/// Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is
-/// not above `highest`.
-clamp :: proc(number: Int, lowest: Int, highest: Int) Int ->
-    return min(max(number, lowest), highest)
+/// Gives the smaller of `a` and `b`.
+min :: proc(a: Int, b: Int) Int ->
+    if a < b ->
+        return a
+    return b

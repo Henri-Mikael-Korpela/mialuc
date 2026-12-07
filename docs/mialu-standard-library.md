@@ -2,6 +2,10 @@
 
 The standard library of Mialu is source code: a few files of Mialu that the compiler reads when a program imports them, and that are part of the program that is built. It is small on purpose, and it is as thin as the system under it: nothing in it allocates, every procedure takes the memory that it needs from its caller, and nothing is shared between threads unless the caller shares it. What Mialu itself does not have yet, such as sockets, is written in the program that needs it, and the missing features are noted there, see the comments at the start of [mialudoc.mu](../src/mialudoc/mialudoc.mu) for a program that has many of them.
 
+## Programming conventions
+
+- Each constant and procedure should be in alphabetical order unless proper compilation necessitates a different order.
+
 ## Using the library
 
 A program imports a file of the library with the vendor `mu` and the name of the file, and uses its definitions with the name of their package, which is `mu` for every file of the library, see [Imports](mialu-programming-language.md#imports) and [Packages](mialu-programming-language.md#packages):

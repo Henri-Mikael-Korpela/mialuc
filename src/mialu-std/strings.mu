@@ -19,6 +19,9 @@ str_builder_append_str :: proc(builder: ^Str_Builder, text: Str) ->
     for character in text ->
         str_builder_append_rune(builder, character)
 
+str_builder_make :: proc() Str_Builder ->
+    return Str_Builder{}
+
 /// The `Str` of the bytes of `builder`, which views them without a copy, so it is only good until
 /// the next append, as that can move the bytes.
 str_builder_to_str :: proc(builder: ^Str_Builder) Str ->
@@ -27,9 +30,6 @@ str_builder_to_str :: proc(builder: ^Str_Builder) Str ->
     if not is_valid ->
         return ""
     return text
-
-str_builder_make :: proc() Str_Builder ->
-    return Str_Builder{}
 
 /// Makes a `Str` of `bytes`, which is a text of the ASCII range only, and says whether it could: the
 /// second value is `false`, and the `Str` is empty, when a byte is 128 or more, which is not a
