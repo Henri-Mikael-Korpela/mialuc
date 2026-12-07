@@ -37,6 +37,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
 | [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |
 | [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making a `Str` of bytes, such as of the bytes of a file name that are ASCII text. |
+| [unicode.mu](../src/mialu-std/unicode.mu) | `import "mu:unicode"` | all | The lowercase letters of the characters of Unicode. |
 | [version.mu](../src/mialu-std/version.mu) | `import "mu:version"` | all | Whether a text is a version of the form `MAJOR.MINOR.PATCH`. |
 | [filesystem.mu](../src/mialu-std/filesystem.mu) | `import "mu:filesystem"` | `x64-win32` | Files: opening, reading, writing and closing them, the standard input, and finding an entry of a directory by its name. |
 | [net.mu](../src/mialu-std/net.mu) | `import "mu:net"` | `x64-win32` | TCP sockets over IPv4: listening on a port, accepting connections, and receiving and sending bytes. |
@@ -157,6 +158,7 @@ A `Str_Builder` makes a text a part at a time. `str_builder_make` gives an empty
 | `str_find_first_substring(text: Str, substring: Str) (Str, Bool)` | Gives the slice of `text` from the first place where `substring` is to its end, and whether there is one. Nothing is copied. |
 | `str_split_once(text: Str, separator: Str) (Str, Str, Bool)` | Gives what is before and after the first `separator`, and whether there is one. Without one, or with an empty separator, it is `text`, `""` and `false`. Nothing is copied. |
 | `str_is_lowercase_ascii(text: Str) Bool` | Whether `text` has no letter from `A` to `Z`. Other characters do not count. |
+| `str_is_lowercase_unicode(text: Str) Bool` | Whether no character of `text` has a lowercase letter in Unicode. A text without letters is lowercase. |
 | `try_bytes_to_str_ascii(bytes: []Byte) (Str, Bool)` | Gives the `Str` of `bytes`, and whether it could be made: when a byte is 128 or more, which is not a character of the ASCII range, the `Str` is empty and the second value is `false`. |
 
 ```
@@ -168,6 +170,12 @@ if is_ascii ->
         case "html" ->
             return "text/html"
 ```
+
+## unicode
+
+| Procedure | What it does |
+|---|---|
+| `unicode_lowercase(code: Int) Int` | Gives the code point of the lowercase letter of a code point, or the code point itself. It is the simple mapping of Unicode 14.0.0. |
 
 ## version
 

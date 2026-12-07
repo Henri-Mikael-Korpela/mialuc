@@ -8,4 +8,6 @@ no separator
 an empty separator
 lowercase ASCII
 uppercase ASCII
+lowercase Unicode
+uppercase Unicode
 exit code: 0

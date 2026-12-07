@@ -2,6 +2,7 @@
 package mu
 
 import "mu:encoding"
+import "mu:unicode"
 
 Str_Builder :: struct ->
     data: [dynamic]Byte
@@ -115,6 +116,15 @@ str_find_first_substring :: proc(text: Str, substring: Str) (Str, Bool) ->
 str_is_lowercase_ascii :: proc(text: Str) Bool ->
     for value in transmute([]Byte)text ->
         if value >= 'A' and value <= 'Z' ->
+            return false
+    return true
+
+/// Whether `text` has no character that has a lowercase letter in Unicode, see `unicode_lowercase`,
+/// so that `str_to_lowercase_unicode` would not change it. A text without letters is lowercase.
+str_is_lowercase_unicode :: proc(text: Str) Bool ->
+    for character in text ->
+        code := cast(Int)character
+        if mu.unicode_lowercase(code) not= code ->
             return false
     return true
 

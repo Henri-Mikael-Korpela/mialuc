@@ -44,4 +44,7 @@ main :: proc() Int ->
     wrong += check("lowercase ASCII", mu.str_is_lowercase_ascii("abc 123 @[ Ä") and mu.str_is_lowercase_ascii(""))
     wrong += check("uppercase ASCII", not mu.str_is_lowercase_ascii("abZ") and not mu.str_is_lowercase_ascii("A"))
 
+    wrong += check("lowercase Unicode", mu.str_is_lowercase_unicode("abc ä ω я ß 1"))
+    wrong += check("uppercase Unicode", not mu.str_is_lowercase_unicode("Ä") and not mu.str_is_lowercase_unicode("aΩ") and not mu.str_is_lowercase_unicode("𐐀"))
+
     return wrong

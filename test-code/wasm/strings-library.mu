@@ -23,3 +23,6 @@ test_once :: proc() Bool ->
 
 test_is_ascii :: proc() Bool ->
     return mu.str_is_lowercase_ascii("abc Ä") and not mu.str_is_lowercase_ascii("abZ")
+
+test_is_unicode :: proc() Bool ->
+    return mu.str_is_lowercase_unicode("ä ω я") and not mu.str_is_lowercase_unicode("aΩ")
