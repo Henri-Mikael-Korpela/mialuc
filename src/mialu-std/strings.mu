@@ -6,6 +6,11 @@ import "mu:encoding"
 Str_Builder :: struct ->
     data: [dynamic]Byte
 
+/// Adds the byte `value` to the end of the bytes of `builder`, as it is. It is not checked, see
+/// `str_builder_to_str`.
+str_builder_append_byte :: proc(builder: ^Str_Builder, value: Byte) ->
+    append(@builder.data, value)
+
 /// Adds `bytes` to the end of the bytes of `builder`, as they are. They are not checked, see
 /// `str_builder_to_str`.
 str_builder_append_bytes :: proc(builder: ^Str_Builder, bytes: []Byte) ->

@@ -53,4 +53,9 @@ main :: proc() Int ->
     mu.str_builder_append_bytes(@invalid, not_text)
     wrong += check("bytes that are not UTF-8 give an empty text", @invalid, "")
 
+    single := mu.str_builder_make()
+    mu.str_builder_append_byte(@single, '\r')
+    mu.str_builder_append_byte(@single, '\n')
+    wrong += check("single bytes", @single, "\r\n")
+
     return wrong

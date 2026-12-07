@@ -4,4 +4,5 @@ the largest number
 the smallest number
 bytes
 bytes that are not UTF-8 give an empty text
+single bytes
 exit code: 0

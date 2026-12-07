@@ -24,3 +24,9 @@ appends_bytes :: proc() Bool ->
     mu.str_builder_append_bytes(@builder, bytes)
     mu.str_builder_append_bytes(@builder, bytes[1:])
     return has_text(@builder, "abcbc")
+
+appends_single_bytes :: proc() Bool ->
+    builder := mu.str_builder_make()
+    mu.str_builder_append_byte(@builder, '\r')
+    mu.str_builder_append_byte(@builder, '\n')
+    return has_text(@builder, "\r\n")
