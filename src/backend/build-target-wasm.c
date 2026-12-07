@@ -83,7 +83,7 @@ enum {
      * The size is a multiple of 8, so that the elements of every block are aligned like the
      * elements of the stack.
      */
-    WASM_HEAP_FUNCTION_COUNT = 2,
+    WASM_HEAP_FUNCTION_COUNT = 3,
     WASM_HEAP_GLOBAL_COUNT = 2,
     // The size of the context of the program in the memory: the 4 bytes of its pointer, and the
     // rest so that what comes after is aligned.
@@ -119,6 +119,11 @@ typedef enum {
      * Takes an address that the first gave, or 0, and makes its block free.
      */
     WASM_HEAP_FUNCTION_FREE,
+    /**
+     * Takes the address of an `Allocator` and a size in bytes, and gives the address of that many
+     * bytes that are zero, of its arena or else of the heap, see `make` with an allocator.
+     */
+    WASM_HEAP_FUNCTION_ALLOCATE_FROM,
 } Wasm_Heap_Function;
 
 STATIC_ASSERT(WASM_MEMORY_PAGE_SIZE_BYTES == 1 << WASM_MEMORY_PAGE_SHIFT,
@@ -629,6 +634,8 @@ static void            wasm_build_code_section_body_make      (Wasm_Builder *bui
 static void            wasm_build_heap_functions              (Wasm_Builder *builder);
 static bool            wasm_call_is_destroy                   (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
+static bool            wasm_type_is_allocator_pointer         (Wasm_Builder const *builder,
+                                                               Wasm_Type type);
 static bool            wasm_call_is_make                      (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static size_t          wasm_heap_function_index               (Wasm_Builder const *builder,
@@ -2055,6 +2062,10 @@ static void wasm_build_type_section(Wasm_Builder *builder, Ast_Node_Index module
         static byte const FREE_TYPE[] = {WASM_TYPE_FUNCTION, 1, WASM_TYPE_I32, 0};
         wasm_write_bytes(&builder->writer, ALLOCATE_TYPE, sizeof(ALLOCATE_TYPE));
         wasm_write_bytes(&builder->writer, FREE_TYPE, sizeof(FREE_TYPE));
+        // `allocate_from` takes the address of an allocator and a size, and gives an address.
+        static byte const ALLOCATE_FROM_TYPE[] = {WASM_TYPE_FUNCTION, 2, WASM_TYPE_I32,
+                                                  WASM_TYPE_I32, 1, WASM_TYPE_I32};
+        wasm_write_bytes(&builder->writer, ALLOCATE_FROM_TYPE, sizeof(ALLOCATE_FROM_TYPE));
     }
 
     // The types of the exported wrappers are the last, see `wasm_wrapper_is_needed`.
@@ -2801,6 +2812,81 @@ static void wasm_build_heap_functions(Wasm_Builder *builder) {
     wasm_write_byte(writer, WASM_OPCODE_GLOBAL_SET);
     wasm_write_unsigned(writer, free_global);
     wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_block_end(writer, body);
+
+    // `allocate_from`: the parameters are the allocator, local 0, and the size, local 1, and the
+    // two locals after them are the arena or the general purpose allocator, and where the piece
+    // starts in the arena. The allocator has the addresses of the two, each in 8 bytes, an arena
+    // the address and the length of its memory and how much is used, and a general purpose
+    // allocator the number of its pieces.
+    size_t const allocator = 0;
+    size_t const wanted = 1;
+    size_t const kind = 2;
+    size_t const start = 3;
+    body = wasm_block_begin(writer);
+    wasm_write_unsigned(writer, 1);
+    wasm_write_unsigned(writer, 2);
+    wasm_write_byte(writer, WASM_TYPE_I32);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, allocator);
+    wasm_write_byte(writer, WASM_OPCODE_I32_EQZ);
+    wasm_heap_trap_write(writer);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, allocator);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, kind);
+    wasm_write_byte(writer, WASM_OPCODE_IF);
+    wasm_write_byte(writer, WASM_BLOCK_TYPE_EMPTY);
+    // The start is `used` rounded up to the alignment.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, kind);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, 2 * WASM_ELEMENT_SIZE_BYTES);
+    wasm_write_i32_const(writer, WASM_HEAP_ALIGNMENT_BYTES - 1);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_i32_const(writer, -WASM_HEAP_ALIGNMENT_BYTES);
+    wasm_write_byte(writer, WASM_OPCODE_I32_AND);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, start);
+    // It must not be after the length less the size, which is negative for a size that is larger
+    // than the memory.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, kind);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, WASM_ELEMENT_SIZE_BYTES);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, wanted);
+    wasm_write_byte(writer, WASM_OPCODE_I32_SUB);
+    wasm_write_byte(writer, WASM_OPCODE_I32_GT_S);
+    wasm_heap_trap_write(writer);
+    // `used` is an `Int`, whose upper 4 bytes stay zero.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, kind);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, start);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, wanted);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_STORE, 2 * WASM_ELEMENT_SIZE_BYTES);
+    // The piece may have been given out before, so it is made zero.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, kind);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, start);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, start);
+    wasm_write_i32_const(writer, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, wanted);
+    wasm_write_byte(writer, WASM_OPCODE_PREFIX_MISC);
+    wasm_write_unsigned(writer, WASM_OPCODE_MISC_MEMORY_FILL);
+    wasm_write_byte(writer, 0x00);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, start);
+    wasm_write_byte(writer, WASM_OPCODE_RETURN);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    // A general purpose allocator counts the piece, which the heap gives.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, allocator);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, WASM_ELEMENT_SIZE_BYTES);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, kind);
+    wasm_write_byte(writer, WASM_OPCODE_I32_EQZ);
+    wasm_heap_trap_write(writer);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, kind);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, kind);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD, 0);
+    wasm_write_i32_const(writer, 1);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_STORE, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, wanted);
+    wasm_write_byte(writer, WASM_OPCODE_CALL);
+    wasm_write_unsigned(writer, wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_ALLOCATE));
     wasm_write_byte(writer, WASM_OPCODE_END);
     wasm_block_end(writer, body);
 }
@@ -4051,8 +4137,17 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
     // `destroy` takes an array slice and gives nothing.
     if (wasm_call_is_make(builder, call)) {
         Ast_Node_Index type_node = builder->nodes[call].first_child;
-        if (wasm_children_count(builder, call) != 2) {
+        size_t children = wasm_children_count(builder, call);
+        if (children != 2 && children != 3) {
             return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
+        }
+        if (children == 3) {
+            Ast_Node_Index allocator =
+                builder->nodes[builder->nodes[type_node].next_sibling].next_sibling;
+            if (not wasm_type_is_allocator_pointer(builder,
+                                                   wasm_expression_type(builder, allocator))) {
+                return wasm_fail(builder, WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
+            }
         }
         if (wasm_type_of_node(builder, type_node).kind != WASM_VALUE_TYPE_SLICE) {
             return wasm_fail(builder, WASM_BUILD_STATUS_MAKE_TYPE_INVALID,
@@ -12328,6 +12423,28 @@ static bool wasm_call_is_make(Wasm_Builder const *builder, Ast_Node_Index call) 
 }
 
 /**
+ * Returns whether `type` is `^Allocator`, a pointer to the allocator that the language has built
+ * in, which `make` can be given.
+ */
+static bool wasm_type_is_allocator_pointer(Wasm_Builder const *builder, Wasm_Type type) {
+    if (type.kind != WASM_VALUE_TYPE_POINTER || type.depth != 1 ||
+        type.pointee_kind != WASM_VALUE_TYPE_STRUCT) {
+        return false;
+    }
+    // The definition is the struct, or the constant that names it.
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        Ast_Node const *definition = &builder->nodes[node];
+        if (definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+            (node == type.definition || definition->first_child == type.definition)) {
+            return ast_definition_is_context_type(definition) &&
+                   str_equals(definition->payload.constant_definition.name,
+                              ast_allocator_type_name());
+        }
+    }
+    return false;
+}
+
+/**
  * Returns whether `call` is a call of the built-in procedure `destroy`.
  */
 static bool wasm_call_is_destroy(Wasm_Builder const *builder, Ast_Node_Index call) {
@@ -12357,17 +12474,31 @@ static void wasm_build_code_section_body_make(Wasm_Builder *builder, Ast_Node_In
     size_t count = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_64);
     Wasm_Writer *writer = &builder->writer;
 
+    // The address of the allocator, when there is one, is above the count, so it is put aside.
+    Ast_Node_Index count_node = builder->nodes[builder->nodes[call].first_child].next_sibling;
+    bool has_allocator = builder->nodes[count_node].next_sibling != AST_NODE_INDEX_NONE;
+    size_t allocator = 0;
+    if (has_allocator) {
+        allocator = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, allocator);
+    }
+
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, count);
     wasm_write_byte(writer, WASM_OPCODE_I64_CONST);
     wasm_write_signed(writer, (int64_t)(INT32_MAX / stride));
     wasm_write_byte(writer, WASM_OPCODE_I64_GT_U);
     wasm_structured_trap(builder);
+    Wasm_Heap_Function function = WASM_HEAP_FUNCTION_ALLOCATE;
+    if (has_allocator) {
+        function = WASM_HEAP_FUNCTION_ALLOCATE_FROM;
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, allocator);
+    }
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
     wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
     wasm_write_i32_const(writer, (int64_t)stride);
     wasm_write_byte(writer, WASM_OPCODE_I32_MUL);
     wasm_write_byte(writer, WASM_OPCODE_CALL);
-    wasm_write_unsigned(writer, wasm_heap_function_index(builder, WASM_HEAP_FUNCTION_ALLOCATE));
+    wasm_write_unsigned(writer, wasm_heap_function_index(builder, function));
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, count);
     wasm_write_byte(writer, WASM_OPCODE_I32_WRAP_I64);
 }

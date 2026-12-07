@@ -130,8 +130,8 @@
        gives two values, the type of C after it and a `Bool`, so it is a call that is only accepted
        as the value of the definition of two names, `number, is_ok := try_i64_to_c_int(count)`.
      - `make` is a built-in procedure that takes the type of an array slice and an `Int`, the number
-       of its elements, and gives an array slice of that many elements that are zero, in memory that
-       outlives the procedure. `destroy` is a built-in procedure like `length_of` that takes such an
+       of its elements, and optionally a `^Allocator` that the memory is taken of, and gives an
+       array slice of that many elements that are zero, in memory that outlives the procedure. `destroy` is a built-in procedure like `length_of` that takes such an
        array slice and gives its memory back, and gives nothing, so it can only be a statement.
      - `cast(Type)` converts between the types that have a conversion: the type is `Int` and the
        value a `Byte`, a `Bool`, an `Int`, a `Rune` or a float, or the type is a float and the value

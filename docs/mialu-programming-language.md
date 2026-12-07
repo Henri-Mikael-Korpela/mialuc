@@ -2844,7 +2844,7 @@ Allocator :: struct ->
     general_purpose: ^General_Purpose_Allocator
 ```
 
-`Allocator`, `Arena_Allocator` and `General_Purpose_Allocator` are built in as well. The two kinds of [allocator](mialu-standard-library.md#allocator) are an arena, with the fields `memory: []Byte` and `used: Int`, and a general purpose allocator, with the field `allocation_count: Int`. An `Allocator` is of the kind whose pointer is not `nil`, and `mu.allocate` and `mu.deallocate` of `mu:allocator` work with either. A program starts with a general purpose allocator. A procedure can give the context another allocator, and the procedures that it calls use it, as the context is passed on to each of them, so it is how a part of a program changes what everything below it does, without a parameter for it. The built-in `make`, `destroy` and `append` do not use the allocator of the context: they get memory from the system.
+`Allocator`, `Arena_Allocator` and `General_Purpose_Allocator` are built in as well. The two kinds of [allocator](mialu-standard-library.md#allocator) are an arena, with the fields `memory: []Byte` and `used: Int`, and a general purpose allocator, with the field `allocation_count: Int`. An `Allocator` is of the kind whose pointer is not `nil`, and `mu.allocate` and `mu.deallocate` of `mu:allocator` work with either. A program starts with a general purpose allocator. A procedure can give the context another allocator, and the procedures that it calls use it, as the context is passed on to each of them, so it is how a part of a program changes what everything below it does, without a parameter for it. The built-in `make`, `destroy` and `append` do not use the allocator of the context by themselves: they get memory from the system, and `make` takes it of an allocator that it is [given](#make).
 
 ```mialu
 used_by_caller :: proc() Int ->
@@ -2969,7 +2969,7 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`try_int_to_byte`](#try_int_to_byte) | an `Int` | two values: the `Byte` that has its number, and whether there is one |
 | [`try_str_to_int`](#try_str_to_int) | a `Str` | two values: the `Int` that it is, and whether it is one |
 | [`bytes_to_str`](#bytes_to_str) | an array or an array slice of `Byte` | the `Str` of the same bytes, which are not checked |
-| [`make`](#make) | the type of an array slice, and an `Int` | an array slice of that many elements that are zero, in memory that outlives the procedure |
+| [`make`](#make) | the type of an array slice, an `Int`, and optionally a `^Allocator` | an array slice of that many elements that are zero, in memory that outlives the procedure |
 | [`destroy`](#destroy) | an array slice that `make` made | nothing: the memory of its elements is given back |
 
 ### append
@@ -3209,6 +3209,20 @@ bytes[0] = 255
 The difference from an array, and from a [dynamic array](#dynamic-arrays), is how long the elements live. The elements of an array are in the frame of the procedure that defines it, and the elements of a dynamic array in the temporary storage, and both are gone when the procedure returns. The elements that `make` makes are not: they are in memory of their own, and they live until [`destroy`](#destroy) gives them back, whichever procedure that is, so a slice of them can be passed on and kept. The memory is managed by hand, as in C: memory that is never destroyed is lost until the program ends, and the elements must not be used after they are destroyed.
 
 The type must be the type of an array slice, `[]T`, whose elements can be the types that the elements of an array can be: `make([4]Byte, 4)`, `make([dynamic]Byte, 4)` and `make(Byte, 4)` are errors. A count that is below zero, or so large that the size of the elements does not fit in the memory, stops the program, as an index that is out of bounds does, and so does memory that the system does not give. A count of zero makes an empty slice. The memory comes from `malloc` of the C library for the `x64-win32` target, and from a heap that the module keeps at the end of its memory for the `wasm` target, see [Compilation targets](#compilation-targets).
+
+`make` can be given an allocator as a third argument, a `^Allocator`, such as the one of the [context](#the-context):
+
+```mialu
+numbers := make([]Int, 3, context.allocator)
+
+memory := make([]Byte, 4096)
+defer destroy(memory)
+arena := Arena_Allocator { memory = memory, used = 0 }
+allocator := Allocator { arena = @arena, general_purpose = nil }
+words := make([]Str, 16, @allocator)
+```
+
+The elements are given out by the allocator, and are zero as without one. An arena gives them out of its memory, from the next multiple of 8, and they are given back with the rest of the arena, so `destroy` must not be given them. A general purpose allocator gets them from the system and counts them, and `destroy` gives them back. The program stops for an allocator that is `nil` or of neither kind, and for an arena that does not have room. Without the third argument the memory is of the system, whatever the allocator of the context is.
 
 ### destroy
 

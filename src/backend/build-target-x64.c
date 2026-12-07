@@ -700,6 +700,7 @@ static bool         x64_call_is_field_append     (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static bool         x64_call_is_destroy          (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
+static bool         x64_type_is_allocator_pointer(X64_Builder const *builder, X64_Type type);
 static bool         x64_call_is_make             (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
 static bool         x64_destroy_write            (X64_Builder *builder,
@@ -7316,6 +7317,28 @@ static bool x64_call_is_make(X64_Builder const *builder, Ast_Node_Index expressi
 }
 
 /**
+ * Returns whether `type` is `^Allocator`, a pointer to the allocator that the language has built
+ * in, which `make` can be given.
+ */
+static bool x64_type_is_allocator_pointer(X64_Builder const *builder, X64_Type type) {
+    if (type.kind != X64_TYPE_KIND_POINTER || type.depth != 1 ||
+        type.pointee_kind != X64_TYPE_KIND_STRUCT) {
+        return false;
+    }
+    // The definition is the struct, or the constant that names it.
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        Ast_Node const *definition = &builder->nodes[node];
+        if (definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+            (node == type.definition || definition->first_child == type.definition)) {
+            return ast_definition_is_context_type(definition) &&
+                   str_equals(definition->payload.constant_definition.name,
+                              ast_allocator_type_name());
+        }
+    }
+    return false;
+}
+
+/**
  * Returns whether `expression` is a call of the built-in procedure `destroy`.
  */
 static bool x64_call_is_destroy(X64_Builder const *builder, Ast_Node_Index expression) {
@@ -7324,8 +7347,9 @@ static bool x64_call_is_destroy(X64_Builder const *builder, Ast_Node_Index expre
 }
 
 /**
- * Writes `make([]T, count)` of `frame`, whose count, the one argument that is written, is on the
- * stack of values: the elements are made by `malloc` of the C library, and are made zero by
+ * Writes `make([]T, count)` or `make([]T, count, allocator)` of `frame`, whose arguments that are
+ * written are on the stack of values: the elements are made by `malloc` of the C library, or given
+ * out by the arena of the allocator, and are made zero by
  * `memset`, because zero is the default value of every type, and the value is the array slice of
  * them, their address and `count`. The count must be from 0 to the most elements whose size fits in
  * an `Int`, and `malloc` must give the memory, or the program stops with a breakpoint, as it does
@@ -7347,9 +7371,18 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
     if (type_node != AST_NODE_INDEX_NONE) {
         count = builder->nodes[type_node].next_sibling;
     }
+    Ast_Node_Index allocator = AST_NODE_INDEX_NONE;
+    if (count != AST_NODE_INDEX_NONE) {
+        allocator = builder->nodes[count].next_sibling;
+    }
     if (count == AST_NODE_INDEX_NONE ||
-        builder->nodes[count].next_sibling != AST_NODE_INDEX_NONE) {
+        (allocator != AST_NODE_INDEX_NONE &&
+         builder->nodes[allocator].next_sibling != AST_NODE_INDEX_NONE)) {
         return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
+    }
+    if (allocator != AST_NODE_INDEX_NONE &&
+        not x64_type_is_allocator_pointer(builder, x64_expression_type(builder, allocator))) {
+        return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
     }
     X64_Type type = x64_type_of_node(builder, type_node);
     if (type.kind != X64_TYPE_KIND_SLICE) {
@@ -7361,7 +7394,12 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
     }
     size_t stride = x64_type_stride_bytes(builder, x64_type_element(type));
     assert(stride > 0);
+    // The count is the first value of the call, and the allocator, when there is one, the second.
     int32_t count_place = x64_stack_displacement(builder, frame->stack_start, 1);
+    int32_t allocator_place = 0;
+    if (allocator != AST_NODE_INDEX_NONE) {
+        allocator_place = x64_stack_displacement(builder, frame->stack_start + 1, 1);
+    }
 
     // `rax` is the count and `rcx` the most, and `rax` becomes the size, which is kept.
     x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, count_place);
@@ -7373,6 +7411,53 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
     int32_t size_place = x64_stack_push(builder, 1);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, size_place);
 
+    // The memory of an arena is given out here, and jumps over the call of `malloc`, with the
+    // address in `rax`.
+    uint32_t from_arena = X64_JUMP_NONE;
+    if (allocator != AST_NODE_INDEX_NONE) {
+        // `rcx` is the allocator, which must not be `nil`, and `rdx` its arena.
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                         allocator_place);
+        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RCX, X64_REGISTER_RCX);
+        x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RCX, 0);
+        uint32_t general_purpose = X64_JUMP_NONE;
+        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RDX, X64_REGISTER_RDX);
+        x64_jump_write(builder, X64_CONDITION_EQUAL, &general_purpose);
+
+        // The arena is `memory`, its address and length, and `used`. The piece starts at `used`
+        // rounded up to 8, in `rax`, and must not start after the length less the size, in `r8`,
+        // which is negative for a size that is larger than the memory.
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RDX,
+                         2 * X64_WORD_SIZE_BYTES);
+        x64_write_add_immediate(builder, X64_REGISTER_RAX, 7);
+        x64_write_and_immediate(builder, X64_REGISTER_RAX, -8);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R8, X64_REGISTER_RDX,
+                         X64_WORD_SIZE_BYTES);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                         size_place);
+        x64_write_registers(builder, X64_OPCODE_SUB, X64_REGISTER_RCX, X64_REGISTER_R8);
+        x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RAX, X64_REGISTER_R8);
+        x64_write_trap_unless(builder, X64_CONDITION_GREATER_EQUAL);
+        x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_RCX);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RDX,
+                         2 * X64_WORD_SIZE_BYTES);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RDX, 0);
+        x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        x64_jump_write(builder, X64_CONDITION_ALWAYS, &from_arena);
+
+        // A general purpose allocator counts the piece, which `malloc` gives below.
+        x64_jumps_resolve(builder, general_purpose);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RCX,
+                         X64_WORD_SIZE_BYTES);
+        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RDX, X64_REGISTER_RDX);
+        x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RDX, 0);
+        x64_write_add_immediate(builder, X64_REGISTER_RCX, 1);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RDX, 0);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, size_place);
+    }
+
     // `malloc(size)` of at least one byte: `cmp rcx, 1` sets the carry for a size of 0, and
     // `adc rcx, 0` adds it. A result of `NULL` is a failure.
     x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RCX);
@@ -7381,6 +7466,10 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
     x64_write_call_import(builder, X64_IMPORT_SLOT_MALLOC);
     x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RAX, X64_REGISTER_RAX);
     x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
+
+    if (allocator != AST_NODE_INDEX_NONE) {
+        x64_jumps_resolve(builder, from_arena);
+    }
 
     // `memset(address, 0, size)`, which gives the address back in `rax`.
     x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RCX);

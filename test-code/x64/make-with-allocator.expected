@@ -1,0 +1,8 @@
+a general purpose allocator gives elements
+and counts them
+an arena gives elements that are zero
+at a multiple of 8
+strings too
+all of it
+and then nothing
+exit code: 0
