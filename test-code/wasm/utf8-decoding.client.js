@@ -1,4 +1,4 @@
-// utf8_decode makes a string of bytes, and says whether they are valid UTF-8. The string views the
+// mu.utf8_decode makes a string of bytes, and says whether they are valid UTF-8. The string views the
 // same bytes, so JavaScript reads it as any other, with Str(...).
 console.log("The bytes of aé€🚀z are a string of 5 characters:", Str(decode_mixed()), count_mixed(),
     Boolean(is_mixed_valid()));

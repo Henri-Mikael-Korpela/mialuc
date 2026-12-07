@@ -58,7 +58,7 @@
 ///   - MISSING: a way to see the bytes of a `Str`, see "Converting a string to bytes" in the
 ///     specification. Text is put in a buffer one character at a time with `put_text` and `emit_text`,
 ///     which make the UTF-8 of each character with a cast of the `Rune`, and a path is made of bytes
-///     that are turned into a `Str` with `utf8_decode`.
+///     that are turned into a `Str` with `mu.utf8_decode`.
 ///   - MISSING: joining strings when the program runs. `++` is for constants only, so a response is
 ///     built with the `put_` and `emit_` procedures.
 ///   - MISSING: the text of an integer when the program runs. `int_to_str` is for constants only, so
