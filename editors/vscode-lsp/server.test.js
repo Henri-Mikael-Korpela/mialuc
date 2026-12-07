@@ -900,6 +900,45 @@ test("a document is checked with the files of its package and the packages that 
     }
 });
 
+test("context has the type of the hidden parameter, and says what it is", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///context.mu";
+        const text = [
+            "package context_hover",
+            "",
+            "add :: proc(a: Int, b: Int) Int ->",
+            "    return a + b",
+            "",
+            "main :: proc() Int ->",
+            "    context.allocator = nil",
+            "    return add(1, 2)",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = async (line, character) =>
+            (await request("textDocument/hover", {
+                textDocument: { uri }, position: { line, character },
+            })).result.contents.value;
+
+        const keyword = await hover(6, 6);
+        assert.match(keyword, /context: \^Context/);
+        assert.match(keyword, /hidden first parameter/);
+        // The hidden parameter is not part of what the source writes, so the signature has none.
+        assert.match(await hover(7, 12), /add: proc\(a: Int, b: Int\) Int/);
+        assert.strictEqual((await request("shutdown", null)).result, null);
+    });
+});
+
 test("transmute says what it is, and the name that it is given has the type that it names", async () => {
     await withServer(async (request, notify) => {
         await request("initialize", {

@@ -1,0 +1,5 @@
+The caller has no allocator, -1n: -1n
+A procedure that is called by another sees the same, -1n: -1n
+The allocator that a procedure sets is seen by the procedures that it calls, 3 * 10 + 1, 31n: 31n
+Through a pointer to a procedure, 4 + 5, 9n: 9n
+exit code: 0

@@ -387,7 +387,7 @@ Output :: struct ->
 
 /// Makes the Output of a page for the client, whose buffer is taken from the arena of the request.
 /// An Output that got no buffer, as the arena had no room, drops what is put in it.
-output_make :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, size: Int) Output ->
+output_make :: proc(client: mu.Socket, arena: ^Arena_Allocator, size: Int) Output ->
     buffer, _ := mu.arena_allocate(arena, size)
     return Output { client = client, buffer = buffer, used = 0, is_open = true }
 
@@ -507,7 +507,7 @@ open_path :: proc(path: []Byte, wide_path: []Byte) (mu.File, mu.File_Error) ->
     return file, error
 
 /// Sends the file at `path` as it is, in chunks, and gives the code of the answer.
-send_file :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, path: []Byte, content_type: Str, with_body: Bool) Int ->
+send_file :: proc(client: mu.Socket, arena: ^Arena_Allocator, path: []Byte, content_type: Str, with_body: Bool) Int ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_path(path, wide_path)
     if open_error not= .NONE ->
@@ -945,7 +945,7 @@ Line_Reader :: struct ->
 
 /// Makes a reader of the lines of `file`, whose chunk is taken from the arena. A reader that got no
 /// chunk, as the arena had no room, reads no lines.
-line_reader_make :: proc(file: mu.File, arena: ^mu.Arena_Allocator) Line_Reader ->
+line_reader_make :: proc(file: mu.File, arena: ^Arena_Allocator) Line_Reader ->
     chunk, _ := mu.arena_allocate(arena, CHUNK_BYTES)
     return Line_Reader { file = file, chunk = chunk, position = 0, count = 0 }
 
@@ -977,7 +977,7 @@ read_line :: proc(reader: ^Line_Reader, line: []Byte) (Int, Bool) ->
     return length, true
 
 /// Reads the whole file and puts it in the page as HTML.
-render_document :: proc(out: ^Output, arena: ^mu.Arena_Allocator, file: mu.File) ->
+render_document :: proc(out: ^Output, arena: ^Arena_Allocator, file: mu.File) ->
     // What is taken from the arena is given back when this returns, for what the page puts next.
     mark := arena.used
     defer arena.used = mark
@@ -1006,7 +1006,7 @@ make_path :: proc(path: []Byte, directory: []Byte, before: Str, name: []Byte, af
 
 /// Puts the title of the document at `path` in `title`, which is the text of its first heading, and
 /// gives how long it is. It is `fallback` when there is no heading.
-read_title :: proc(arena: ^mu.Arena_Allocator, path: []Byte, title: []Byte, fallback: []Byte) Int ->
+read_title :: proc(arena: ^Arena_Allocator, path: []Byte, title: []Byte, fallback: []Byte) Int ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_path(path, wide_path)
     if open_error not= .NONE ->
@@ -1025,7 +1025,7 @@ read_title :: proc(arena: ^mu.Arena_Allocator, path: []Byte, title: []Byte, fall
 /// Puts a card for each document of the directory `docs`, which is a link to its page and has its
 /// title. The files are found with `FindFirstFileA`, and are in the order that the system gives them,
 /// which is the one of their names.
-emit_document_cards :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
+emit_document_cards :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     pattern_bytes := [PATH_BYTES]Byte { .. = 0 }
     pattern_length := make_path(pattern_bytes, directory, "/docs/", pattern_bytes[0:0], "*.md")
     pattern, is_text := utf8_decode(pattern_bytes[0:pattern_length])
@@ -1061,7 +1061,7 @@ emit_document_cards :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory:
     FindClose(handle)
 
 /// Sends the index page: the logo, and the list of the documents.
-send_index :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
+send_index :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
     if not send_head(client, STATUS_OK, "OK", "text/html; charset=utf-8", -1) or not with_body ->
         return STATUS_OK
     out := output_make(client, arena, OUTPUT_BYTES)
@@ -1076,7 +1076,7 @@ send_index :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []B
     return STATUS_OK
 
 /// Sends the document `docs/<name>.md` as a page of HTML.
-send_document :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, name: []Byte, with_body: Bool) Int ->
+send_document :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, name: []Byte, with_body: Bool) Int ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := make_path(path, directory, "/docs/", name, ".md")
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
@@ -1185,7 +1185,7 @@ content_type_of :: proc(name: []Byte) Str ->
 
 /// Sends the file `name` of the directory `folder` of the project, which has a path that starts and
 /// ends with a slash, such as `/tests/wasm/`, and gives the code of the answer.
-send_static :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, folder: Str, name: []Byte, with_body: Bool) Int ->
+send_static :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, folder: Str, name: []Byte, with_body: Bool) Int ->
     if not is_file_name(name) ->
         return send_error(client, STATUS_NOT_FOUND, "Not Found", with_body)
     path := [PATH_BYTES]Byte { .. = 0 }
@@ -1193,7 +1193,7 @@ send_static :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []
     return send_file(client, arena, path[0:path_length], content_type_of(name), with_body)
 
 /// Sends a page of the project that is a file, such as `/tests/wasm/playground.html`.
-send_page :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, folder: Str, file_name: Str, with_body: Bool) Int ->
+send_page :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, folder: Str, file_name: Str, with_body: Bool) Int ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := make_path(path, directory, folder, path[0:0], file_name)
     return send_file(client, arena, path[0:path_length], "text/html; charset=utf-8", with_body)
@@ -1259,7 +1259,7 @@ emit_json_byte :: proc(out: ^Output, value: Byte) ->
 
 /// Puts the file `name` of the directory of the playground in the page as a JSON string, or `null`
 /// when it cannot be read, a chunk at a time, so that it can be larger than any buffer.
-emit_json_work_file :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, name: Str) ->
+emit_json_work_file :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, name: Str) ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := work_path(path, directory, name)
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
@@ -1335,7 +1335,7 @@ has_lower_case :: proc(word: []Byte) Bool ->
 /// for a literal word and `t` for a type, which starts with a letter in upper case and is not all of
 /// them. It is empty for a word that has no style, such as the name of a variable.
 word_kind :: proc(word: []Byte) Str ->
-    if list_has("and attr break case cast const continue defer dynamic else enum for foreign if import in match mod not or package proc rem return struct type_id type_info_of type_of union", word) ->
+    if list_has("and attr break case cast const context continue defer dynamic else enum for foreign if import in match mod not or package proc rem return struct transmute type_id type_info_of type_of union", word) ->
         return "k"
     if list_has("false nil true", word) ->
         return "n"
@@ -1469,7 +1469,7 @@ open_project_file :: proc(directory: []Byte, below: Str, wide_path: []Byte) (mu.
 
 /// The members of the enum `Token_Kind` of the tokenizer, each with the comment above it as its
 /// description. A comment about a group of members is not about the next one.
-emit_tokens :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
+emit_tokens :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/src/frontend/tokenizer.h", wide_path)
     if open_error not= .NONE ->
@@ -1592,7 +1592,7 @@ AST_CONTINUATION :: " *   "
 
 /// Puts in `description` what the big comment of `ast.h` says of the node `name`, which is an entry
 /// ` * - `AST_NODE_TYPE_NAME`: text` and the lines that go on with it, and gives how long it is.
-find_ast_description :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, name: []Byte, description: []Byte) Int ->
+find_ast_description :: proc(arena: ^Arena_Allocator, directory: []Byte, name: []Byte, description: []Byte) Int ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/src/frontend/ast.h", wide_path)
     if open_error not= .NONE ->
@@ -1637,7 +1637,7 @@ find_ast_description :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, name
 
 /// The members of the enum `Ast_Node_Type` of `ast.h`, which is the first enum of the file, each
 /// with its group and its entry of the big comment.
-emit_ast_nodes :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
+emit_ast_nodes :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/src/frontend/ast.h", wide_path)
     if open_error not= .NONE ->
@@ -1731,7 +1731,7 @@ keyword_category :: proc(word: []Byte, is_unused: Bool) Str ->
 
 /// The reserved words of the specification, which has them in three blocks of code below the heading
 /// "Reserved words": the keywords in use, the literal words and the unused keywords.
-emit_reserved_words :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
+emit_reserved_words :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/docs/mialu-programming-language.md", wide_path)
     if open_error not= .NONE ->
@@ -1826,7 +1826,7 @@ OPERATOR_PRECEDENCE_MAX :: 15
 
 /// Puts the rows of the table of operators that have the precedence, which are the rows of the
 /// section "Operators" of the specification that have four cells and a number in the third.
-emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, wanted: Int, is_first: ^Bool) ->
+emit_operators_of :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, wanted: Int, is_first: ^Bool) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/docs/mialu-programming-language.md", wide_path)
     if open_error not= .NONE ->
@@ -1914,14 +1914,14 @@ emit_operators_of :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: [
 
 /// Puts the operators, from the one that binds loosest to the one that binds tightest, with the
 /// operators that are not in expressions, whose precedence is 0, last.
-emit_operators :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte) ->
+emit_operators :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     is_first := true
     for wanted in 1..<=OPERATOR_PRECEDENCE_MAX ->
         emit_operators_of(out, arena, directory, wanted, %is_first)
     emit_operators_of(out, arena, directory, 0, %is_first)
 
 /// Sends the answer of /api/internals.
-send_internals :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
+send_internals :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_project_file(directory, "/docs/mialu-programming-language.md", wide_path)
     if open_error not= .NONE ->
@@ -2081,7 +2081,7 @@ line_defines_procedure :: proc(text: []Byte) Bool ->
 
 /// Counts the lines of the file at `path` in `count`. A file that cannot be opened is not counted.
 /// The memory that it takes from the arena is given back after it.
-count_file :: proc(arena: ^mu.Arena_Allocator, path: []Byte, is_c: Bool, count: ^Line_Count) ->
+count_file :: proc(arena: ^Arena_Allocator, path: []Byte, is_c: Bool, count: ^Line_Count) ->
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
     file, open_error := open_path(path, wide_path)
     if open_error not= .NONE ->
@@ -2141,7 +2141,7 @@ emit_count_field :: proc(out: ^Output, name: Str, number: Int) ->
 /// Counts the files of the directory `folder` of the project whose names end with `extension`, and
 /// puts the part of the project that they are in the page, as an object of the answer. Parts of
 /// the same name are one part for the page. `is_first` is false after the first part.
-emit_stats_group :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, name: Str, language: Str, folder: Str, extension: Str, is_first: ^Bool) ->
+emit_stats_group :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, name: Str, language: Str, folder: Str, extension: Str, is_first: ^Bool) ->
     count := Line_Count { files = 0, lines = 0, code = 0, comments = 0, blanks = 0, functions = 0, structs = 0, enums = 0 }
     is_c := language == "C"
 
@@ -2200,7 +2200,7 @@ emit_stats_part :: proc(out: ^Output, name: Str, language: Str, count: ^Line_Cou
 
 /// Counts the file `name` with the extension `extension` of the directory `folder` of the project in
 /// `count`. A file that is not there is not counted.
-count_c_file :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, folder: Str, name: []Byte, extension: Str, count: ^Line_Count) ->
+count_c_file :: proc(arena: ^Arena_Allocator, directory: []Byte, folder: Str, name: []Byte, extension: Str, count: ^Line_Count) ->
     path := [PATH_BYTES]Byte { .. = 0 }
     at := put_bytes(path, 0, directory)
     at = put_text(path, at, folder)
@@ -2213,7 +2213,7 @@ count_c_file :: proc(arena: ^mu.Arena_Allocator, directory: []Byte, folder: Str,
 /// files of the `units`, which are names separated by spaces, of the directory `folder`. Each unit is
 /// a `.c` file and the `.h` file that goes with it, and a unit that has no header, such as `main`,
 /// has the one file.
-emit_c_part :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, name: Str, folder: Str, units: Str, is_first: ^Bool) ->
+emit_c_part :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, name: Str, folder: Str, units: Str, is_first: ^Bool) ->
     count := Line_Count { files = 0, lines = 0, code = 0, comments = 0, blanks = 0, functions = 0, structs = 0, enums = 0 }
     list := [UNITS_BYTES]Byte { .. = 0 }
     list_length := put_text(list, 0, units)
@@ -2227,7 +2227,7 @@ emit_c_part :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte,
     emit_stats_part(out, name, "C", %count, is_first)
 
 /// Sends the answer of /api/stats.
-send_stats :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
+send_stats :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, with_body: Bool) Int ->
     if not send_head(client, STATUS_OK, "OK", "application/json", -1) or not with_body ->
         return STATUS_OK
     out := output_make(client, arena, OUTPUT_BYTES)
@@ -2456,7 +2456,7 @@ compiler_message :: proc(directory: []Byte, status: Int, errors_name: Str, outpu
 /// Goes through what `dump-ast` printed, which is the tokens, an empty line and then the tree, which starts with
 /// its root, the line `MODULE`. It says whether the tree is there. With `is_emitting` it puts the tree in the
 /// page as a JSON string, without the empty lines that end it, a line at a time so it can be of any size.
-walk_tree :: proc(out: ^Output, arena: ^mu.Arena_Allocator, directory: []Byte, is_emitting: Bool) Bool ->
+walk_tree :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte, is_emitting: Bool) Bool ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := work_path(path, directory, "ast.txt")
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
@@ -2545,7 +2545,7 @@ write_all :: proc(file: mu.File, bytes: []Byte) Bool ->
 
 /// Writes the source of a request to `playground.mu`: first what came with the head, and then what the client
 /// still sends, until it has sent `length` bytes. It says whether all of it was written.
-receive_source :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, first: []Byte, length: Int) Bool ->
+receive_source :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, first: []Byte, length: Int) Bool ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := work_path(path, directory, "playground.mu")
     text, is_text := utf8_decode(path[0:path_length])
@@ -2579,7 +2579,7 @@ receive_source :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory:
     return true
 
 /// Sends an answer of /compile that has an error and nothing else.
-send_compile_failure :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, message: []Byte) Int ->
+send_compile_failure :: proc(client: mu.Socket, arena: ^Arena_Allocator, message: []Byte) Int ->
     if not send_head(client, STATUS_OK, "OK", "application/json", -1) ->
         return STATUS_OK
     out := output_make(client, arena, BODY_BYTES * 8)
@@ -2593,7 +2593,7 @@ send_compile_failure :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, mess
 /// built for both targets of WebAssembly, and for the one of x64, to show its assembly.
 /// The syntax tree, the text of the module and the assembly are sent from their files, so they can be
 /// of any size. The module in base64 is read into memory that is made for its size, so it can be too.
-send_compile :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte, request: []Byte, head_end: Int) Int ->
+send_compile :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, request: []Byte, head_end: Int) Int ->
     length := content_length_of(request[0:head_end])
     if length < 0 ->
         return send_error(client, STATUS_BAD_REQUEST, "Bad Request", true)
@@ -2697,7 +2697,7 @@ split_request_line :: proc(line: []Byte) ([]Byte, []Byte, []Byte, Bool) ->
     return line[0:first], line[first + 1:second], line[second + 1:], true
 
 /// Answers the request that is in `request`, and gives the code of the answer.
-answer :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, request: []Byte, directory: []Byte) Int ->
+answer :: proc(client: mu.Socket, arena: ^Arena_Allocator, request: []Byte, directory: []Byte) Int ->
     line_end := 0
     for line_end < length_of(request) ->
         if request[line_end] == '\r' or request[line_end] == '\n' ->
@@ -2760,7 +2760,7 @@ answer :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, request: []Byte, d
 
 /// Reads the request of a client, answers it, and closes the connection. Everything that the answer
 /// takes from the arena is given back after it.
-serve_client :: proc(client: mu.Socket, arena: ^mu.Arena_Allocator, directory: []Byte) ->
+serve_client :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte) ->
     defer mu.arena_reset(arena)
     // A client that does not send its request is cut off, so it does not hold the server.
     mu.net_set_receive_timeout(client, RECEIVE_TIMEOUT_MILLISECONDS)
@@ -2879,7 +2879,7 @@ main :: proc() Int ->
     // arena, which is given back all at once after the answer.
     memory := make([]Byte, REQUEST_ARENA_BYTES)
     defer destroy(memory)
-    arena := mu.Arena_Allocator { memory = memory, used = 0 }
+    arena := Arena_Allocator { memory = memory, used = 0 }
 
     for ->
         client, accept_error := mu.net_accept(listener)

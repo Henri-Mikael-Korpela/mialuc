@@ -988,6 +988,7 @@ static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_r
         if (current < first_node || node->file != 0 ||
             node->node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
             nodes[node->first_child].node_type != AST_NODE_TYPE_STRUCT_TYPE ||
+            ast_definition_is_context_type(node) ||
             ast_definition_is_polymorphic(nodes, current)) {
             continue;
         }
@@ -1312,6 +1313,10 @@ static bool main_procedure_text_write(Ast_Node const *nodes, Ast_Node_Index proc
         // The parameters are the first children, and the statements of the body follow them.
         if (nodes[child].node_type != AST_NODE_TYPE_PARAMETER) {
             break;
+        }
+        // The hidden context is not written in the source, so it is not part of the signature.
+        if (ast_parameter_is_context(&nodes[child])) {
+            continue;
         }
         // A type parameter that is given as a type, `$T: type_id`, has the `$` that declares it,
         // which is not part of its name.
@@ -2934,6 +2939,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_KEYWORD_CONST:
             printf("KEYWORD_CONST\n");
+            break;
+        case TOKEN_KIND_KEYWORD_CONTEXT:
+            printf("KEYWORD_CONTEXT\n");
             break;
         case TOKEN_KIND_KEYWORD_CONTINUE:
             printf("KEYWORD_CONTINUE\n");

@@ -85,6 +85,9 @@ enum {
      */
     WASM_HEAP_FUNCTION_COUNT = 2,
     WASM_HEAP_GLOBAL_COUNT = 2,
+    // The size of the context of the program in the memory: the 4 bytes of its pointer, and the
+    // rest so that what comes after is aligned.
+    WASM_CONTEXT_SIZE_BYTES = 8,
     WASM_HEAP_HEADER_SIZE_BYTES = 8,
     WASM_HEAP_HEADER_NEXT_OFFSET_BYTES = 4,
     WASM_HEAP_ALIGNMENT_BYTES = 8,
@@ -359,6 +362,11 @@ typedef struct {
     // starts. The stack grows down from the top, which is the end of the memory.
     size_t stack_limit_bytes;
     size_t stack_top_bytes;
+    // Where the context that the exported functions give the procedures is in the memory, which is
+    // 8 bytes of zeros before the stack, and how many exported functions are wrappers that give it,
+    // see `wasm_wrapper_is_needed`.
+    size_t context_address;
+    size_t wrapper_count;
     Wasm_Build_Status status;
     // Whether the module has a memory, which it has when there is a string literal to put in it, or
     // an array type, because arrays and array slices are in memory.
@@ -524,6 +532,18 @@ static void            wasm_build_data_section                (Wasm_Builder *bui
 static bool            wasm_build_export_section              (Wasm_Builder *builder,
                                                                Ast_Node_Index module,
                                                                size_t definition_count);
+static bool            wasm_wrapper_is_needed                 (Wasm_Builder const *builder,
+                                                               Ast_Node_Index definition);
+static void            wasm_wrapper_signature_write           (Wasm_Builder *builder,
+                                                               Ast_Node_Index definition);
+static void            wasm_wrapper_body_write                (Wasm_Builder *builder,
+                                                               Ast_Node_Index definition,
+                                                               size_t wrapper_index);
+static size_t          wasm_wrapper_function_index            (Wasm_Builder const *builder,
+                                                               size_t wrapper_index);
+static void            wasm_write_signature_from              (Wasm_Builder *builder,
+                                                               Ast_Node_Index signature,
+                                                               size_t first);
 static void            wasm_build_function_section            (Wasm_Builder *builder,
                                                                size_t definition_count);
 static void            wasm_build_memory_section              (Wasm_Builder *builder);
@@ -1112,6 +1132,8 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
         .has_table = false,
         .has_heap = false,
     };
+    builder.context_address = 0;
+    builder.wrapper_count = 0;
 
     // Only the constant definitions are functions. A global variable is a global of the module.
     // The foreign ones are imported, and the others are defined in the module and exported.
@@ -1119,6 +1141,8 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     size_t definition_count = wasm_function_count(&builder, root, false);
     builder.definition_count = definition_count;
     wasm_functions_number(&builder);
+    // The wrappers are counted once the memory is known, see `wasm_data_measure`, which is needed
+    // before the code is written.
     wasm_write_bytes(&builder.writer, WASM_MODULE_HEADER, sizeof(WASM_MODULE_HEADER));
 
     // The types are checked first, so that the sections below can rely on every type being known.
@@ -1143,6 +1167,15 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     }
     if (is_ok) {
         wasm_globals_number(&builder);
+        // The exported procedures are wrapped, see `wasm_wrapper_is_needed`.
+        Ast_Node_Index wrapped = wasm_function_find(&builder, builder.nodes[root].first_child, false);
+        for (size_t i = 0; i < definition_count; i += 1) {
+            assert(wrapped != AST_NODE_INDEX_NONE);
+            if (wasm_wrapper_is_needed(&builder, wrapped)) {
+                builder.wrapper_count += 1;
+            }
+            wrapped = wasm_function_find(&builder, builder.nodes[wrapped].next_sibling, false);
+        }
     }
 
     // The sections must come in this order, and each function refers to its type and to its body
@@ -1317,6 +1350,14 @@ static bool wasm_data_measure(Wasm_Builder *builder) {
     // it. The stack and the rounding up to a whole page are counted too.
     size_t stack_limit_bytes = (size_bytes + WASM_ELEMENT_SIZE_BYTES - 1) /
                                WASM_ELEMENT_SIZE_BYTES * WASM_ELEMENT_SIZE_BYTES;
+    // The context that the exported functions give is 8 bytes of zeros, as the memory starts, which
+    // are before the stack. The address 0 is `nil`, so when the data is empty the context is not at
+    // the start of the memory but after 8 bytes that nothing uses.
+    if (stack_limit_bytes == 0) {
+        stack_limit_bytes = WASM_CONTEXT_SIZE_BYTES;
+    }
+    builder->context_address = stack_limit_bytes;
+    stack_limit_bytes += WASM_CONTEXT_SIZE_BYTES;
     size_t stack_top_bytes = stack_limit_bytes + WASM_STACK_SIZE_BYTES;
     stack_top_bytes = (stack_top_bytes + WASM_MEMORY_PAGE_SIZE_BYTES - 1) /
                       WASM_MEMORY_PAGE_SIZE_BYTES * WASM_MEMORY_PAGE_SIZE_BYTES;
@@ -1334,6 +1375,8 @@ static bool wasm_data_measure(Wasm_Builder *builder) {
     // needs a memory, also when it has no array of its own. A pointer points into the memory, so a
     // module that has a pointer type or follows a pointer needs one as well, also when it takes no
     // address itself, because a caller from JavaScript can pass the address of something it wrote.
+    // Every procedure has the pointer to the context as its first parameter, so every module that
+    // has a procedure has one, see `wasm_wrapper_is_needed`.
     builder->has_memory = has_literal || has_array_type || has_array_literal || has_address_of ||
                           has_pointer || reflection_bytes > 0 || has_heap;
     // The elements that `make` makes are in the memory, after everything else, see
@@ -1936,7 +1979,8 @@ static void wasm_build_type_section(Wasm_Builder *builder, Ast_Node_Index module
 
     size_t section = wasm_section_begin(&builder->writer, WASM_SECTION_ID_TYPE);
     wasm_write_unsigned(&builder->writer, builder->foreign_count + definition_count +
-                                              signature_count + heap_function_count);
+                                              signature_count + heap_function_count +
+                                              builder->wrapper_count);
 
     // Every function is in one of the two passes, and the foreign ones are first.
     for (int pass = 0; pass < 2; pass += 1) {
@@ -1972,6 +2016,17 @@ static void wasm_build_type_section(Wasm_Builder *builder, Ast_Node_Index module
         static byte const FREE_TYPE[] = {WASM_TYPE_FUNCTION, 1, WASM_TYPE_I32, 0};
         wasm_write_bytes(&builder->writer, ALLOCATE_TYPE, sizeof(ALLOCATE_TYPE));
         wasm_write_bytes(&builder->writer, FREE_TYPE, sizeof(FREE_TYPE));
+    }
+
+    // The types of the exported wrappers are the last, see `wasm_wrapper_is_needed`.
+    Ast_Node_Index wrapped =
+        wasm_function_find(builder, builder->nodes[module].first_child, false);
+    for (size_t i = 0; i < definition_count; i += 1) {
+        assert(wrapped != AST_NODE_INDEX_NONE);
+        if (wasm_wrapper_is_needed(builder, wrapped)) {
+            wasm_wrapper_signature_write(builder, wrapped);
+        }
+        wrapped = wasm_function_find(builder, builder->nodes[wrapped].next_sibling, false);
     }
 
     wasm_block_end(&builder->writer, section);
@@ -2036,19 +2091,29 @@ static void wasm_build_function_type(Wasm_Builder *builder, Ast_Node_Index defin
  * checked.
  */
 static void wasm_write_signature(Wasm_Builder *builder, Ast_Node_Index signature) {
+    wasm_write_signature_from(builder, signature, 0);
+}
+
+/**
+ * Writes a function type like `wasm_write_signature`, without the parameters before the one at
+ * `first`, which is 1 for the type of a wrapper, whose procedure has the context first.
+ */
+static void wasm_write_signature_from(Wasm_Builder *builder, Ast_Node_Index signature,
+                                      size_t first) {
     assert(signature < builder->node_count);
 
     wasm_write_byte(&builder->writer, WASM_TYPE_FUNCTION);
 
     // A `Str` is two WebAssembly values, so the count is of values and not of parameters.
     size_t parameter_count = wasm_signature_parameter_count(builder, signature);
+    assert(first <= parameter_count);
     size_t slot_count = 0;
-    for (size_t i = 0; i < parameter_count; i += 1) {
+    for (size_t i = first; i < parameter_count; i += 1) {
         Ast_Node_Index type = wasm_signature_parameter_type(builder, signature, i);
         slot_count += wasm_type_slot_count(builder, wasm_type_of_node(builder, type));
     }
     wasm_write_unsigned(&builder->writer, slot_count);
-    for (size_t i = 0; i < parameter_count; i += 1) {
+    for (size_t i = first; i < parameter_count; i += 1) {
         Ast_Node_Index type = wasm_signature_parameter_type(builder, signature, i);
         wasm_write_type(builder, wasm_type_of_node(builder, type));
     }
@@ -2216,15 +2281,22 @@ static void wasm_build_function_section(Wasm_Builder *builder, size_t definition
         heap_function_count = WASM_HEAP_FUNCTION_COUNT;
     }
     size_t section = wasm_section_begin(&builder->writer, WASM_SECTION_ID_FUNCTION);
-    wasm_write_unsigned(&builder->writer, definition_count + heap_function_count);
+    wasm_write_unsigned(&builder->writer,
+                        definition_count + heap_function_count + builder->wrapper_count);
     for (size_t i = 0; i < definition_count; i += 1) {
         // The types of the imported functions come first.
         wasm_write_unsigned(&builder->writer, builder->foreign_count + i);
     }
-    // The types of the functions of the heap are the last of the type section.
+    // The types of the functions of the heap come after the ones of the pointers to procedures,
+    // and the types of the wrappers are the last of the type section.
     for (size_t i = 0; i < heap_function_count; i += 1) {
         wasm_write_unsigned(&builder->writer, builder->foreign_count + definition_count +
                                                   wasm_signature_count(builder) + i);
+    }
+    for (size_t i = 0; i < builder->wrapper_count; i += 1) {
+        wasm_write_unsigned(&builder->writer, builder->foreign_count + definition_count +
+                                                  wasm_signature_count(builder) +
+                                                  heap_function_count + i);
     }
     wasm_block_end(&builder->writer, section);
 }
@@ -2289,6 +2361,7 @@ static bool wasm_build_export_section(Wasm_Builder *builder, Ast_Node_Index modu
     }
 
     size_t function_export_count = 0;
+    size_t wrapper_index = 0;
     Ast_Node_Index counted =
         wasm_function_find(builder, builder->nodes[module].first_child, false);
     for (size_t i = 0; i < definition_count; i += 1) {
@@ -2321,9 +2394,16 @@ static bool wasm_build_export_section(Wasm_Builder *builder, Ast_Node_Index modu
         // Export names must be unique, which they are, because the names of constants are, as
         // `semantic_analyze` checked.
 
+        // A procedure is exported through its wrapper, which gives it the context, so that the
+        // caller passes the parameters that the source writes and no more.
+        size_t function_index = builder->foreign_count + i;
+        if (wasm_wrapper_is_needed(builder, definition)) {
+            function_index = wasm_wrapper_function_index(builder, wrapper_index);
+            wrapper_index += 1;
+        }
         wasm_write_text(&builder->writer, name);
         wasm_write_byte(&builder->writer, WASM_EXPORT_KIND_FUNCTION);
-        wasm_write_unsigned(&builder->writer, builder->foreign_count + i);
+        wasm_write_unsigned(&builder->writer, function_index);
 
         definition = wasm_function_find(builder, builder->nodes[definition].next_sibling, false);
     }
@@ -2339,6 +2419,78 @@ static bool wasm_build_export_section(Wasm_Builder *builder, Ast_Node_Index modu
 }
 
 /**
+ * Returns whether the exported function of the constant `definition` is a wrapper. A procedure of
+ * the program has the context as its hidden first parameter, which a caller from outside does not
+ * have, so what is exported under its name is a function that gives the context of the program,
+ * which is in the memory, see `Wasm_Builder.context_address`, and the parameters that it is given,
+ * to the procedure. The functions of the files that the program imports are not exported, and a
+ * constant that is a value is a function without parameters, which is exported as it is.
+ */
+static bool wasm_wrapper_is_needed(Wasm_Builder const *builder, Ast_Node_Index definition) {
+    assert(definition < builder->node_count);
+
+    if (definition < builder->module) {
+        return false;
+    }
+    Ast_Node_Index value = builder->nodes[definition].first_child;
+    return builder->nodes[value].node_type == AST_NODE_TYPE_PROCEDURE;
+}
+
+/**
+ * Returns the index of the function of the wrapper number `wrapper_index`, which is after the
+ * functions of the program and those of the heap.
+ */
+static size_t wasm_wrapper_function_index(Wasm_Builder const *builder, size_t wrapper_index) {
+    size_t heap_function_count = 0;
+    if (builder->has_heap) {
+        heap_function_count = WASM_HEAP_FUNCTION_COUNT;
+    }
+    return builder->foreign_count + builder->definition_count + heap_function_count +
+           wrapper_index;
+}
+
+/**
+ * Writes the function type of the wrapper of the procedure `definition`: the parameters of the
+ * procedure but the first, which is the context, and its results.
+ */
+static void wasm_wrapper_signature_write(Wasm_Builder *builder, Ast_Node_Index definition) {
+    Ast_Node_Index signature = builder->nodes[definition].first_child;
+    wasm_write_signature_from(builder, signature, 1);
+}
+
+/**
+ * Writes the body of the wrapper of the procedure `definition`: it puts the address of the context
+ * of the program, then the parameters that the wrapper has, which are the ones of the procedure but
+ * the first, and calls the procedure, whose results are its own.
+ */
+static void wasm_wrapper_body_write(Wasm_Builder *builder, Ast_Node_Index definition,
+                                    size_t wrapper_index) {
+    (void)wrapper_index;
+    Wasm_Writer *writer = &builder->writer;
+    Ast_Node_Index signature = builder->nodes[definition].first_child;
+
+    // A `Str` is two values, so the parameters are counted in values.
+    size_t slot_count = 0;
+    size_t parameter_count = wasm_signature_parameter_count(builder, signature);
+    for (size_t i = 1; i < parameter_count; i += 1) {
+        Ast_Node_Index type = wasm_signature_parameter_type(builder, signature, i);
+        slot_count += wasm_type_slot_count(builder, wasm_type_of_node(builder, type));
+    }
+
+    size_t body = wasm_block_begin(writer);
+    // No locals.
+    wasm_write_unsigned(writer, 0);
+    wasm_write_i32_const(writer, (int64_t)builder->context_address);
+    for (size_t i = 0; i < slot_count; i += 1) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, i);
+    }
+    wasm_write_byte(writer, WASM_OPCODE_CALL);
+    wasm_write_unsigned(writer, wasm_function_index(builder, definition));
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_block_end(writer, body);
+}
+
+/**
  * Writes the code section, which has the body of each function, in the order of the definitions.
  */
 static bool wasm_build_code_section(Wasm_Builder *builder, Ast_Node_Index module,
@@ -2351,7 +2503,8 @@ static bool wasm_build_code_section(Wasm_Builder *builder, Ast_Node_Index module
         heap_function_count = WASM_HEAP_FUNCTION_COUNT;
     }
     size_t section = wasm_section_begin(&builder->writer, WASM_SECTION_ID_CODE);
-    wasm_write_unsigned(&builder->writer, definition_count + heap_function_count);
+    wasm_write_unsigned(&builder->writer,
+                        definition_count + heap_function_count + builder->wrapper_count);
 
     Ast_Node_Index definition =
         wasm_function_find(builder, builder->nodes[module].first_child, false);
@@ -2366,6 +2519,19 @@ static bool wasm_build_code_section(Wasm_Builder *builder, Ast_Node_Index module
     if (builder->has_heap) {
         wasm_build_heap_functions(builder);
     }
+
+    // The wrappers are the last functions, in the order of the definitions that they wrap.
+    size_t wrapper_index = 0;
+    definition = wasm_function_find(builder, builder->nodes[module].first_child, false);
+    for (size_t i = 0; i < definition_count; i += 1) {
+        assert(definition != AST_NODE_INDEX_NONE);
+        if (wasm_wrapper_is_needed(builder, definition)) {
+            wasm_wrapper_body_write(builder, definition, wrapper_index);
+            wrapper_index += 1;
+        }
+        definition = wasm_function_find(builder, builder->nodes[definition].next_sibling, false);
+    }
+    assert(wrapper_index == builder->wrapper_count);
 
     wasm_block_end(&builder->writer, section);
     return true;

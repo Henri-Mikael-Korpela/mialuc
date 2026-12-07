@@ -70,6 +70,7 @@
 - [Procedures](#procedures)
   - [Calling procedures](#calling-procedures)
   - [Multiple return values](#multiple-return-values)
+  - [The context](#the-context)
   - [Pointers to procedures](#pointers-to-procedures)
 - [Built-in procedures](#built-in-procedures)
   - [append](#append)
@@ -186,7 +187,7 @@ Reserved words are categorized into used and unused keywords and literal words. 
 ```mialu
 and attr
 break
-case cast const continue
+case cast const context continue
 defer dynamic
 else enum
 for foreign
@@ -2812,6 +2813,38 @@ A pointer to a procedure that returns several values has them in parentheses in 
 
 > **Lessons learnt from C** In C, a function returns one value, so a function that has two results returns one of them through a pointer that the caller passes in, or makes a struct for the two of them, which has a name that nothing else uses. The pointer can be left unset, and then the result is lost without the compiler noticing. In Mialu each result is a value of the procedure, and it is taken with a name of its own where it is called.
 
+### The context
+
+Every procedure that has a body has a hidden first parameter, the context, which is a pointer to a `Context`, a struct that the language has built in, so that nothing is imported for it. The keyword `context` is the use of it, so a procedure reads and writes what is in the context, which it has from its caller:
+
+```mialu
+Context :: struct ->
+    allocator: ^Arena_Allocator
+```
+
+`Arena_Allocator` is built in as well: it is the [arena](mialu-standard-library.md#allocator) that `context.allocator` points to, with the fields `memory: []Byte` and `used: Int`. The allocator is the one that the code uses to get memory, and it is `nil` until something gives it one. A procedure can give the context another allocator, and the procedures that it calls use it, as the context is passed on to each of them, so it is how a part of a program changes what everything below it does, without a parameter for it:
+
+```mialu
+used_by_caller :: proc() Int ->
+    return context.allocator.used
+
+with_arena :: proc(memory: []Byte) Int ->
+    arena := Arena_Allocator { memory = memory, used = 0 }
+    previous := context.allocator
+    context.allocator = %arena
+    used := used_by_caller()
+    context.allocator = previous
+    return used
+```
+
+The context is the same one in all the procedures of a program that call each other, as it is passed by its address, so a change of `context.allocator` is seen after it by the caller as well, which is why the example puts the previous allocator back. The parameter is not written in the head of a procedure and is not an argument of a call: the call of a procedure gives it the context of the procedure that makes the call, and `main`, which is the start of a program, is given a context with no allocator. A pointer to a procedure has the context too, so `^proc(Int) Int` is a pointer to a procedure that takes the context and an `Int`, which is not written, and the call through it passes the context on like any other call. The parameter is also not counted in the number of arguments of a call, or shown in the type of a procedure by the tools of the language.
+
+A foreign procedure has no context, as the code that it calls does not know of it, so the call of one passes nothing, and a procedure of the language cannot be given to one as a callback, because a procedure of the language takes the context first, which C does not give. The names `context`, `Context` and `Arena_Allocator` are the language's, so a program cannot define another thing with the name of a type of them, and `context` is a keyword, so it cannot be the name of a parameter or a variable. Outside the body of a procedure there is no context, so `context` in a constant or a global variable is an error.
+
+> **Lessons learnt from Odin** The idea is Odin's: every procedure has an implicit `context`, which carries what code deep in a call chain needs, such as the allocator, without every procedure in the chain taking it as a parameter. In Mialu the context is a pointer to a struct that the language defines, so it has a fixed shape that every library can count on.
+
+On WebAssembly, the functions that a module exports under the names of its procedures give the procedure the context of the program, which has no allocator, so JavaScript calls them with the parameters that are written in the source and no more, see [WebAssembly](build-target-wasm.md#the-context).
+
 ### Pointers to procedures
 
 A procedure is not a value that can be stored, but a pointer to it is. The type of a pointer to a procedure is written with a caret, and then `proc`, the types of the parameters between parentheses, and the return type, like the head of a procedure without the names of its parameters: `^proc(Int, Int) Int` is a pointer to a procedure that takes two `Int` values and returns an `Int`, `^proc() Int` to one that takes nothing, and `^proc(^Int)` to one that returns nothing. A pointer to a procedure that returns several values has its return types in parentheses, `^proc(Int, Int) (Int, Int)`, as the head of a procedure does. The caret is always written, because what a variable holds is the pointer, so `proc(Int) Int` alone is not a type.
@@ -2856,6 +2889,7 @@ A pointer to a procedure does not point to a value, so it is not followed with `
 
 A few things cannot be done with a pointer to a procedure, which a later version of the language may allow:
 
+- A pointer to a foreign procedure cannot be called, as it has no [context](#the-context) and a call through a pointer passes one, so `show := puts` and then `show("text")` is an error, and a foreign procedure is only called by its name.
 - A procedure cannot return one, and it cannot be the return type of a procedure type, because a return type is a name with carets before it. A procedure can take one, and store it where a pointer can be stored.
 - The parameters of a type of a pointer to a procedure are not pointers to procedures themselves, so `^proc(^proc(Int) Int) Int` cannot be written.
 - A global variable cannot hold one, because its initial value is a constant expression, and no constant expression is a pointer to a procedure.

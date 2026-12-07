@@ -675,6 +675,8 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_CONST;
     } else if (str_equals(text, STR("continue"))) {
         return TOKEN_KIND_KEYWORD_CONTINUE;
+    } else if (str_equals(text, STR("context"))) {
+        return TOKEN_KIND_KEYWORD_CONTEXT;
     } else if (str_equals(text, STR("defer"))) {
         return TOKEN_KIND_KEYWORD_DEFER;
     } else if (str_equals(text, STR("dynamic"))) {

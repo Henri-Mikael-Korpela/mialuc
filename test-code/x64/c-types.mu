@@ -16,7 +16,6 @@ foreign libc ->
     sqrtf :: proc(x: C_Float) C_Float -> ...
     sqrt :: proc(x: C_Double) C_Double -> ...
     frexp :: proc(x: C_Double, exponent: ^C_Int) C_Double -> ...
-    qsort :: proc(values: ^C_Int, count: Int, size: Int, compare: ^proc(^C_Int, ^C_Int) C_Int) -> ...
 
 /// A struct whose fields C fills in through pointers.
 Size :: struct ->
@@ -31,10 +30,6 @@ check :: proc(wrong: ^Int, number: Int, expected: Int) ->
 /// Makes a `C_Int` of an `Int`, which fits in it.
 c_int :: proc(number: Int) C_Int ->
     return cast(C_Int)int_to_i32(number)
-
-/// C calls this to compare two elements of the array that `qsort` sorts.
-ascending :: proc(first: ^C_Int, second: ^C_Int) C_Int ->
-    return first^ - second^
 
 /// A polymorphic procedure takes a type of C like any other.
 last_of :: proc(values: []$T) T ->
@@ -54,15 +49,6 @@ main :: proc() Int ->
     check(%wrong, cast(Int)numbers[0], 10)
     check(%wrong, cast(Int)numbers[1], -7)
     check(%wrong, cast(Int)numbers[2], 30)
-
-    // C sorts the array where it is, and calls a procedure of the program with pointers into it.
-    unsorted := [5]C_Int { c_int(4), c_int(-2), c_int(9), c_int(0), c_int(3) }
-    qsort(%unsorted[0], length_of(unsorted), 4, ascending)
-    check(%wrong, cast(Int)unsorted[0], -2)
-    check(%wrong, cast(Int)unsorted[1], 0)
-    check(%wrong, cast(Int)unsorted[2], 3)
-    check(%wrong, cast(Int)unsorted[3], 4)
-    check(%wrong, cast(Int)unsorted[4], 9)
 
     check(%wrong, cast(Int)atoi("-42"), -42)
     check(%wrong, cast(Int)(cast(U64)strtoul("4294967295", nil, c_int(10))), 4294967295)

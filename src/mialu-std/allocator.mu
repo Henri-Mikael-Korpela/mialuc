@@ -9,18 +9,15 @@ package mu
 /// that a piece can hold values of any type.
 ARENA_ALIGNMENT_BYTES :: 8
 
-/// An arena: memory that is given out from its start to its end, one piece after the other, and
-/// that is given back all at once, with `arena_reset`, and never one piece at a time. Giving out a
-/// piece is a few instructions, and nothing needs to remember the pieces, so it suits memory that
-/// lives as long as one task, such as the answer to one request. It is made with a struct literal
-/// of the memory that it gives out, which it does not own, and nothing of it given out:
-/// `mu.Arena_Allocator { memory = buffer, used = 0 }`.
-Arena_Allocator :: struct ->
-    /// The memory that the pieces are given out of.
-    memory: []Byte
-    /// How many bytes of the memory are given out, from its start, which is where the next piece
-    /// starts once it is rounded up to the alignment.
-    used: Int
+/// `Arena_Allocator` is built in, as the hidden `context` of every procedure points to one, see
+/// `Context`. It is an arena: memory that is given out from its start to its end, one piece after
+/// the other, and that is given back all at once, with `arena_reset`, and never one piece at a
+/// time. Giving out a piece is a few instructions, and nothing needs to remember the pieces, so it
+/// suits memory that lives as long as one task, such as the answer to one request. It is made with
+/// a struct literal of the memory that it gives out, which it does not own, and nothing of it given
+/// out: `Arena_Allocator { memory = buffer, used = 0 }`. Its fields are `memory: []Byte`, the memory
+/// that the pieces are given out of, and `used: Int`, how many bytes of the memory are given out,
+/// from its start, which is where the next piece starts once it is rounded up to the alignment.
 
 /// Gives out `size` bytes of `arena`, which are zero, at the next multiple of the alignment, and
 /// whether there was room for them. When there is no room, or `size` is below zero, the bytes are

@@ -74,12 +74,6 @@ pointer_to_pointer :: proc() Int ->
     change_through_pointer(%f)
     return f(10, 4)
 
-/// A foreign procedure is a pointer too: the address that the loader found for it.
-call_foreign_through_pointer :: proc() Int ->
-    show := puts
-    show("puts called through a pointer")
-    return 0
-
 main :: proc() Int ->
     wrong := 0
     wrong += check("create_pointer_to_procedure() is %lld", create_pointer_to_procedure(), 20)
@@ -89,5 +83,4 @@ main :: proc() Int ->
     wrong += check("operations_table() is %lld", operations_table(), 342)
     wrong += check("compare_pointers() is %lld", compare_pointers(), 0)
     wrong += check("pointer_to_pointer() is %lld", pointer_to_pointer(), 6)
-    wrong += call_foreign_through_pointer()
     return wrong

@@ -507,6 +507,10 @@ async function hover(uri, position) {
         }
         const start = bytes.toString("utf8", 0, entry.column).length;
         let value = codeBlock(`${entry.name}: ${entry.type}`);
+        if (entry.name === "context") {
+            // The keyword is a name too, of the hidden parameter, so it has a type, and a meaning.
+            value += "\n" + KEYWORD_DESCRIPTIONS.get("context") + "\n";
+        }
         if (entry.doc !== "") {
             // The documentation comment of the item is its description, and is markdown.
             value += "\n" + entry.doc + "\n";
@@ -546,6 +550,10 @@ async function hover(uri, position) {
 const KEYWORD_DESCRIPTIONS = new Map([
     ["attr", "The word that starts the definition of an attribute, as in `key :: attr(name: Str)`: "
         + "metadata that is attached to a field of a struct, as in `#(key(\"id\"))`."],
+    ["context", "The context of the procedure: the hidden first parameter that every procedure of the "
+        + "language has, except for the foreign ones, a pointer to a `Context`, which has the current "
+        + "allocator, as in `context.allocator`, an `Arena_Allocator` that can be replaced. A call of "
+        + "a procedure gives it the context of the caller."],
     ["transmute", "The operator that reinterprets the memory of a value as another type, without a copy, "
         + "as in `transmute([]Byte)text`, which gives the bytes of a `Str`. It is written before its "
         + "operand like `cast`, and the slice views the memory of the string."],

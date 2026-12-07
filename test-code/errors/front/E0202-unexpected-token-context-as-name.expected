@@ -1,0 +1,9 @@
+error[E0202]: unexpected 'context'
+ --> test-code/errors/front/E0202-unexpected-token-context-as-name.mu:3:14
+  |
+1 | package e0202_context_as_name
+2 |
+3 | take :: proc(context: Int) Int ->
+  |              ^^^^^^^ expected a parameter name
+4 |     return context
+5 |

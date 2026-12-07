@@ -1796,7 +1796,8 @@ static bool x64_main_check(X64_Builder *builder) {
         if (builder->constants[i].kind != X64_CONSTANT_KIND_PROCEDURE) {
             return x64_fail(builder, X64_BUILD_STATUS_MAIN_INVALID, name);
         }
-        if (x64_parameter_count(builder, procedure) != 0 ||
+        // The only parameter is the hidden context, which the start of the program gives.
+        if (x64_parameter_count(builder, procedure) != 1 ||
             x64_return_type(builder, procedure).kind != X64_TYPE_KIND_INT) {
             return x64_fail(builder, X64_BUILD_STATUS_MAIN_INVALID, name);
         }
@@ -2248,8 +2249,8 @@ static bool x64_code_write(X64_Builder *builder) {
     // The program starts here. The system enters it with the stack 8 bytes past a multiple of 16,
     // because it was entered like a procedure is, and a call must be made with a multiple of 16.
     // So 8 bytes make it one, and 32 more are the space that `main` expects to be able to keep its
-    // arguments in, which is `sub rsp, 40`.
-    static byte const START_PROLOGUE[] = {0x48, 0x83, 0xEC, 0x28};
+    // arguments in, and 8 more are the context that `main` is given, which is `sub rsp, 56`.
+    static byte const START_PROLOGUE[] = {0x48, 0x83, 0xEC, 0x38};
     x64_write_bytes(writer, START_PROLOGUE, sizeof(START_PROLOGUE));
     x64_data_start_write(builder);
 
@@ -2262,6 +2263,14 @@ static bool x64_code_write(X64_Builder *builder) {
         }
     }
     assert(main_position < builder->constant_count);
+    // The context of the program is above the space for the arguments of the calls, at [rsp + 32]:
+    // its allocator is nil, and it is the first argument of `main`, as of every procedure.
+    static byte const START_CONTEXT[] = {
+        0x48, 0x31, 0xC0,                // xor rax, rax
+        0x48, 0x89, 0x44, 0x24, 0x20,    // mov [rsp + 32], rax
+        0x48, 0x8D, 0x4C, 0x24, 0x20,    // lea rcx, [rsp + 32]
+    };
+    x64_write_bytes(writer, START_CONTEXT, sizeof(START_CONTEXT));
     x64_write_call_local(builder, builder->constants[main_position].offset);
 
     // The result of `main` is the exit code. `exit` ends the process after it flushed what the

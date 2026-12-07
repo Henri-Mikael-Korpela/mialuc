@@ -275,6 +275,7 @@ void packages_merge(Packages const *packages, Ast_Node *nodes, Ast_Node_Index ro
     // error of the analysis.
     bool has_libc = false;
     bool has_reflection_types = false;
+    bool has_context_types = false;
     Str foreign_texts[PACKAGE_FOREIGN_IMPORT_COUNT_MAX] = {{0}};
     size_t foreign_text_count = 0;
 
@@ -288,6 +289,7 @@ void packages_merge(Packages const *packages, Ast_Node *nodes, Ast_Node_Index ro
         }
         bool is_libc_here = false;
         bool is_reflection_here = false;
+        bool is_context_here = false;
         size_t earlier_text_count = foreign_text_count;
         Ast_Node_Index child = nodes[module].first_child;
         // The children of the root of the program are the ones that the loop below links, so the
@@ -316,6 +318,11 @@ void packages_merge(Packages const *packages, Ast_Node *nodes, Ast_Node_Index ro
                        ast_definition_is_reflection_type(&nodes[child])) {
                 is_kept = not has_reflection_types;
                 is_reflection_here = true;
+            } else if (nodes[child].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+                       ast_definition_is_context_type(&nodes[child])) {
+                // The types of the hidden context are in every file, and the program has one.
+                is_kept = not has_context_types;
+                is_context_here = true;
             }
             if (is_kept) {
                 nodes[child].next_sibling = AST_NODE_INDEX_NONE;
@@ -330,6 +337,7 @@ void packages_merge(Packages const *packages, Ast_Node *nodes, Ast_Node_Index ro
         }
         has_libc = has_libc || is_libc_here;
         has_reflection_types = has_reflection_types || is_reflection_here;
+        has_context_types = has_context_types || is_context_here;
     }
 
     nodes[root].first_child = head;
@@ -909,7 +917,8 @@ static size_t package_definitions_count(Ast_Node const *nodes, Ast_Node_Index mo
          child = nodes[child].next_sibling) {
         if (nodes[child].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION ||
             (nodes[child].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-             not ast_definition_is_reflection_type(&nodes[child]))) {
+             not ast_definition_is_reflection_type(&nodes[child]) &&
+             not ast_definition_is_context_type(&nodes[child]))) {
             count += 1;
         }
     }
@@ -926,7 +935,8 @@ static void package_definitions_add(Name_Table *definitions, Ast_Node const *nod
          child = nodes[child].next_sibling) {
         if (nodes[child].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION ||
             (nodes[child].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
-             not ast_definition_is_reflection_type(&nodes[child]))) {
+             not ast_definition_is_reflection_type(&nodes[child]) &&
+             not ast_definition_is_context_type(&nodes[child]))) {
             name_table_add(definitions, ast_definition_name(&nodes[child]), child, 0);
         }
     }
@@ -1312,7 +1322,8 @@ static Package_Status package_mangle(Package_Mangling *mangling, Ast_Node *nodes
         switch (node->node_type) {
         case AST_NODE_TYPE_CONSTANT_DEFINITION:
             // The types of `type_info_of` have the same names in every package.
-            if (not ast_definition_is_reflection_type(node)) {
+            if (not ast_definition_is_reflection_type(node) &&
+                not ast_definition_is_context_type(node)) {
                 node->payload.constant_definition.name =
                     package_mangle_name(mangling, node->payload.constant_definition.name);
             }

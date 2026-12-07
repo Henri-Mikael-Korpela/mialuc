@@ -93,6 +93,15 @@ typedef enum {
     AST_NODE_TYPE_VARIABLE_DEFINITION,
 } Ast_Node_Type;
 
+/**
+ * The `result_count` of the `AST_NODE_TYPE_IDENTIFIER` that the parser gives every call inside a
+ * procedure as its first argument, the use of `context`, which tells it from a use that the source
+ * wrote, as a call of a procedure that has no context has it taken out.
+ */
+enum {
+    AST_CONTEXT_ARGUMENT_MARK = 1,
+};
+
 // Alphabetical, because nothing depends on the order.
 typedef enum {
     AST_COMPARISON_OPERATOR_EQUAL,
@@ -577,7 +586,8 @@ typedef struct {
     // `SOURCE_SIZE_BYTES_MAX` in main.c.
     uint32_t source_offset;
     // Only for an `AST_NODE_TYPE_VARIABLE_DEFINITION` of several names, see there, which has at
-    // most 8. Both are 0 for every other node.
+    // most 8. Both are 0 for every other node, but for the `result_count` of the hidden argument
+    // of a call, which is `AST_CONTEXT_ARGUMENT_MARK`.
     uint8_t result_count;
     uint8_t result_index;
     // The file that the node is of: 0 for the file that is compiled, and otherwise one that
@@ -912,6 +922,32 @@ Str ast_import_path(Ast_Node const *import);
  * the parser adds to a file that uses it, `Enum_Member_Type_Info`.
  */
 Str ast_reflection_type_name(void);
+
+/**
+ * Returns the name of the hidden context, `context`, which the keyword of that name is a use of and
+ * which the first parameter of every procedure that is not foreign has, as `context: ^Context`. A
+ * parameter of the source cannot have the name of a keyword, so the name alone tells the hidden one.
+ */
+Str ast_context_name(void);
+
+/**
+ * Returns the names of the types that the parser adds to every file, `Context` and
+ * `Arena_Allocator`, see `ast_definition_is_context_type`.
+ */
+Str ast_context_type_name(void);
+Str ast_arena_allocator_type_name(void);
+
+/**
+ * Returns whether `definition`, an `AST_NODE_TYPE_CONSTANT_DEFINITION`, is one of the types of the
+ * hidden context that the parser adds to every file, which are the same in every package, and which
+ * the program has once.
+ */
+bool ast_definition_is_context_type(Ast_Node const *definition);
+
+/**
+ * Returns whether `parameter`, an `AST_NODE_TYPE_PARAMETER`, is the hidden context of a procedure.
+ */
+bool ast_parameter_is_context(Ast_Node const *parameter);
 
 /**
  * Returns whether `definition`, an `AST_NODE_TYPE_CONSTANT_DEFINITION`, is a type that the parser

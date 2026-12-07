@@ -423,6 +423,37 @@ bool ast_definition_is_reflection_type(Ast_Node const *definition) {
     return definition->payload.constant_definition.name.bytes == AST_REFLECTION_TYPE_NAME;
 }
 
+// The names that the parser gives the hidden context and its types, which are told from names of a
+// source by where their bytes are, like the one of the types of `type_info_of`.
+static char const AST_CONTEXT_NAME[] = "context";
+static char const AST_CONTEXT_TYPE_NAME[] = "Context";
+static char const AST_ARENA_ALLOCATOR_TYPE_NAME[] = "Arena_Allocator";
+
+Str ast_context_name(void) {
+    return str_make(AST_CONTEXT_NAME, sizeof(AST_CONTEXT_NAME) - 1);
+}
+
+Str ast_context_type_name(void) {
+    return str_make(AST_CONTEXT_TYPE_NAME, sizeof(AST_CONTEXT_TYPE_NAME) - 1);
+}
+
+Str ast_arena_allocator_type_name(void) {
+    return str_make(AST_ARENA_ALLOCATOR_TYPE_NAME, sizeof(AST_ARENA_ALLOCATOR_TYPE_NAME) - 1);
+}
+
+bool ast_definition_is_context_type(Ast_Node const *definition) {
+    assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION);
+
+    char const *bytes = definition->payload.constant_definition.name.bytes;
+    return bytes == AST_CONTEXT_TYPE_NAME || bytes == AST_ARENA_ALLOCATOR_TYPE_NAME;
+}
+
+bool ast_parameter_is_context(Ast_Node const *parameter) {
+    assert(parameter->node_type == AST_NODE_TYPE_PARAMETER);
+
+    return str_equals(parameter->payload.parameter.name, ast_context_name());
+}
+
 Str ast_definition_name(Ast_Node const *definition) {
     assert(definition != NULL);
     assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION ||

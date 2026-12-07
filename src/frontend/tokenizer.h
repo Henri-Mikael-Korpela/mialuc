@@ -110,6 +110,11 @@ typedef enum {
      */
     TOKEN_KIND_KEYWORD_CAST,
     TOKEN_KIND_KEYWORD_CONST,
+    /**
+     * The hidden context of a procedure, see `AST_NODE_TYPE_IDENTIFIER`: it is parsed as a use of
+     * the name `context`.
+     */
+    TOKEN_KIND_KEYWORD_CONTEXT,
     TOKEN_KIND_KEYWORD_CONTINUE,
     /**
      * Runs the statement after it when the block that it is in is left, see

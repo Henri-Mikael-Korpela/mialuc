@@ -10,7 +10,7 @@ import "mu:allocator"
 pieces_are_aligned_and_zero :: proc() Int ->
     memory := make([]Byte, 64)
     defer destroy(memory)
-    arena := mu.Arena_Allocator { memory = memory, used = 0 }
+    arena := Arena_Allocator { memory = memory, used = 0 }
     first, is_first := mu.arena_allocate(%arena, 3)
     second, is_second := mu.arena_allocate(%arena, 5)
     if not is_first or not is_second ->
@@ -25,7 +25,7 @@ pieces_are_aligned_and_zero :: proc() Int ->
 too_large :: proc() Int ->
     memory := make([]Byte, 16)
     defer destroy(memory)
-    arena := mu.Arena_Allocator { memory = memory, used = 0 }
+    arena := Arena_Allocator { memory = memory, used = 0 }
     _, is_fitting := mu.arena_allocate(%arena, 10)
     piece, is_too_large := mu.arena_allocate(%arena, 10)
     _, is_negative := mu.arena_allocate(%arena, -1)
@@ -37,7 +37,7 @@ too_large :: proc() Int ->
 reset_gives_back :: proc() Int ->
     memory := make([]Byte, 8)
     defer destroy(memory)
-    arena := mu.Arena_Allocator { memory = memory, used = 0 }
+    arena := Arena_Allocator { memory = memory, used = 0 }
     piece, _ := mu.arena_allocate(%arena, 8)
     piece[7] = 200
     mu.arena_reset(%arena)
@@ -49,7 +49,7 @@ reset_gives_back :: proc() Int ->
 /// The memory of an arena can be an array of a procedure too, which needs no `make`.
 array_memory :: proc() Int ->
     buffer := [32]Byte { .. = 0 }
-    arena := mu.Arena_Allocator { memory = buffer[:], used = 0 }
+    arena := Arena_Allocator { memory = buffer[:], used = 0 }
     for i in 0..<4 ->
         piece, is_given := mu.arena_allocate(%arena, 8)
         if not is_given ->

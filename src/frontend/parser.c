@@ -102,6 +102,9 @@ typedef struct {
     // Whether `type_info_of` was parsed, which makes the module get the types of the information,
     // see `parse_reflection_types_append`.
     bool has_type_info;
+    // Whether the parameters of a foreign procedure are being parsed: the procedure types in them
+    // are the ones of C, which have no context, see `parse_procedure_type`.
+    bool is_foreign_signature;
     // The libraries of the system that `import foreign name "text"` gave a name to so far: the
     // names, and the texts between the quotes, which the procedures of a `foreign name ->` block
     // take. They view the source text.
@@ -174,6 +177,10 @@ static bool           parse_procedure_body     (Parser *parser, Ast_Node_Index p
                                                  uint32_t indentation_level);
 static bool           parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure);
 static bool           parse_procedure_parameters(Parser *parser, Ast_Node_Index procedure);
+static bool           parse_context_types_append(Parser *parser, Ast_Node_Index module);
+static Ast_Node_Index parse_context_argument_make(Parser *parser);
+static Ast_Node_Index parse_context_parameter_make(Parser *parser);
+static Ast_Node_Index parse_context_pointer_type_make(Parser *parser);
 static bool           parse_reflection_types_append(Parser *parser, Ast_Node_Index module);
 static Ast_Node_Index parse_return_statement    (Parser *parser);
 static Ast_Node_Index parse_statement           (Parser *parser);
@@ -228,6 +235,7 @@ Parse_Result parse_at(Array_Slice tokens, Array_Slice node_buffer, size_t node_s
         .type_argument_depth = 0,
         .parenthesis_depth = 0,
         .has_type_info = false,
+        .is_foreign_signature = false,
         .procedure = AST_NODE_INDEX_NONE,
         .system_aliases = {{0}},
         .system_libraries = {{0}},
@@ -296,6 +304,9 @@ static Ast_Node_Index parse_module(Parser *parser) {
     if (parser->has_type_info && not parse_reflection_types_append(parser, module)) {
         return AST_NODE_INDEX_NONE;
     }
+    if (not parse_context_types_append(parser, module)) {
+        return AST_NODE_INDEX_NONE;
+    }
     return module;
 }
 
@@ -349,6 +360,156 @@ static bool parse_reflection_types_append(Parser *parser, Ast_Node_Index module)
     }
 
     return true;
+}
+
+/**
+ * Appends the definitions of the types of the hidden context to `module`, as if the program had
+ * them at its end:
+ *
+ *     Arena_Allocator :: struct ->
+ *         memory: []Byte
+ *         used: Int
+ *
+ *     Context :: struct ->
+ *         allocator: ^Arena_Allocator
+ *
+ * Every procedure besides the foreign ones has a parameter `context` of the type `^Context`, see
+ * `parse_context_parameter_make`, so every program needs them, and they are built in: no import
+ * brings them. Like the types of `type_info_of` they are ordinary structs from here on, whose names
+ * and fields are views of string literals, and the file that is put together after this one keeps
+ * only the first of them, see `packages_merge`. Returns false after it recorded an error.
+ */
+static bool parse_context_types_append(Parser *parser, Ast_Node_Index module) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(module < parser->node_count);
+
+    // The fields of a struct, in the order of the source: the name of the field, and the way that
+    // its type is written. 0 is a type name, 1 a pointer to one and 2 a slice of one.
+    struct Field {
+        Str name;
+        Str type_name;
+        int kind;
+    };
+    static struct Field const ARENA_FIELDS[] = {
+        {{"memory", 6}, {"Byte", 4}, 2},
+        {{"used", 4}, {"Int", 3}, 0},
+    };
+    static struct Field const CONTEXT_FIELDS[] = {
+        {{"allocator", 9}, {"Arena_Allocator", 15}, 1},
+    };
+    Str const names[] = {ast_arena_allocator_type_name(), ast_context_type_name()};
+    struct Field const *const fields[] = {ARENA_FIELDS, CONTEXT_FIELDS};
+    size_t const field_counts[] = {2, 1};
+
+    for (size_t definition_index = 0; definition_index < 2; definition_index += 1) {
+        Ast_Node_Index definition = parse_node_make(parser, AST_NODE_TYPE_CONSTANT_DEFINITION);
+        if (definition == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parser->nodes[definition].payload.constant_definition.name = names[definition_index];
+        parse_node_append_child(parser, module, definition);
+
+        Ast_Node_Index struct_type = parse_node_make(parser, AST_NODE_TYPE_STRUCT_TYPE);
+        if (struct_type == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parse_node_append_child(parser, definition, struct_type);
+
+        for (size_t i = 0; i < field_counts[definition_index]; i += 1) {
+            struct Field const *source = &fields[definition_index][i];
+            Ast_Node_Index field = parse_node_make(parser, AST_NODE_TYPE_FIELD);
+            if (field == AST_NODE_INDEX_NONE) {
+                return false;
+            }
+            parser->nodes[field].payload.field.name = source->name;
+            parse_node_append_child(parser, struct_type, field);
+
+            Ast_Node_Index outer = AST_NODE_INDEX_NONE;
+            if (source->kind == 1) {
+                outer = parse_node_make(parser, AST_NODE_TYPE_POINTER_TYPE);
+            } else if (source->kind == 2) {
+                outer = parse_node_make(parser, AST_NODE_TYPE_ARRAY_TYPE);
+                if (outer != AST_NODE_INDEX_NONE) {
+                    parser->nodes[outer].payload.array_type.length = 0;
+                    parser->nodes[outer].payload.array_type.length_kind = AST_ARRAY_LENGTH_OMITTED;
+                }
+            }
+            if (source->kind != 0) {
+                if (outer == AST_NODE_INDEX_NONE) {
+                    return false;
+                }
+                parse_node_append_child(parser, field, outer);
+            }
+            Ast_Node_Index type_name = parse_node_make(parser, AST_NODE_TYPE_TYPE_NAME);
+            if (type_name == AST_NODE_INDEX_NONE) {
+                return false;
+            }
+            parser->nodes[type_name].payload.type_name.name = source->type_name;
+            parse_node_append_child(parser, source->kind == 0 ? field : outer, type_name);
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Makes the type `^Context`: a pointer type, whose child is the name of the type of the hidden
+ * context. The name is a view of a string literal, so it is not in the source. Returns
+ * `AST_NODE_INDEX_NONE` after it recorded an error.
+ */
+static Ast_Node_Index parse_context_pointer_type_make(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+
+    Ast_Node_Index pointer = parse_node_make(parser, AST_NODE_TYPE_POINTER_TYPE);
+    if (pointer == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    Ast_Node_Index type_name = parse_node_make(parser, AST_NODE_TYPE_TYPE_NAME);
+    if (type_name == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parser->nodes[type_name].payload.type_name.name = ast_context_type_name();
+    parse_node_append_child(parser, pointer, type_name);
+    return pointer;
+}
+
+/**
+ * Makes the hidden first parameter of a procedure, `context: ^Context`. Its name is the keyword
+ * `context`, so no parameter of the source can have it, and the use of the keyword in the body is
+ * the use of this parameter. Returns `AST_NODE_INDEX_NONE` after it recorded an error.
+ */
+static Ast_Node_Index parse_context_parameter_make(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+
+    Ast_Node_Index parameter = parse_node_make(parser, AST_NODE_TYPE_PARAMETER);
+    if (parameter == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parser->nodes[parameter].payload.parameter.name = ast_context_name();
+    Ast_Node_Index type = parse_context_pointer_type_make(parser);
+    if (type == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parse_node_append_child(parser, parameter, type);
+    return parameter;
+}
+
+/**
+ * Makes the hidden first argument of a call, the use of the name `context`, which is the context of
+ * the procedure that makes the call. The analysis takes it out again of a call of a procedure that
+ * has no context, see `ast_call_hidden_context_take`. Returns `AST_NODE_INDEX_NONE` after it
+ * recorded an error.
+ */
+static Ast_Node_Index parse_context_argument_make(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+
+    Ast_Node_Index argument = parse_node_make(parser, AST_NODE_TYPE_IDENTIFIER);
+    if (argument == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parser->nodes[argument].payload.identifier.name = ast_context_name();
+    parser->nodes[argument].result_count = AST_CONTEXT_ARGUMENT_MARK;
+    return argument;
 }
 
 /**
@@ -1079,7 +1240,18 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
     if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
         return AST_NODE_INDEX_NONE;
     }
-    if (not parse_procedure_parameters(parser, procedure)) {
+    // Every procedure besides a foreign one has the context as its hidden first parameter.
+    if (not is_foreign) {
+        Ast_Node_Index context = parse_context_parameter_make(parser);
+        if (context == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        parse_node_append_child(parser, procedure, context);
+    }
+    parser->is_foreign_signature = is_foreign;
+    bool are_parameters_parsed = parse_procedure_parameters(parser, procedure);
+    parser->is_foreign_signature = false;
+    if (not are_parameters_parsed) {
         return AST_NODE_INDEX_NONE;
     }
     if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"))) {
@@ -1118,7 +1290,10 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
         }
         return procedure;
     }
-    if (not parse_procedure_body(parser, procedure, indentation_level)) {
+    bool is_body_parsed = parse_procedure_body(parser, procedure, indentation_level);
+    // What is outside the body has no procedure, so no context either, see `parse_call`.
+    parser->procedure = AST_NODE_INDEX_NONE;
+    if (not is_body_parsed) {
         return AST_NODE_INDEX_NONE;
     }
 
@@ -2202,6 +2377,9 @@ static Ast_Node_Index parse_statement(Parser *parser) {
     if (next == TOKEN_KIND_KEYWORD_BREAK || next == TOKEN_KIND_KEYWORD_CONTINUE) {
         return parse_jump_statement(parser);
     }
+    if (next == TOKEN_KIND_KEYWORD_CONTEXT) {
+        return parse_assignment(parser);
+    }
     if (next == TOKEN_KIND_IDENTIFIER) {
         // The name is not the last token, because the last one is `END`.
         assert(parser->token_index + 1 < parser->token_count);
@@ -2664,6 +2842,18 @@ static Ast_Node_Index parse_call(Parser *parser) {
         return AST_NODE_INDEX_NONE;
     }
 
+    // The context of the procedure is the first argument, which the analysis takes out again when
+    // the call is not of a procedure that has one. A call outside the body of a procedure, such as
+    // in a constant or in the arguments of an attribute, is evaluated when the program is
+    // compiled, has no context to give, and is of a built-in procedure.
+    if (parser->procedure != AST_NODE_INDEX_NONE) {
+        Ast_Node_Index context = parse_context_argument_make(parser);
+        if (context == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        parse_node_append_child(parser, call, context);
+    }
+
     // The built-in `make` takes the type of what it makes before its other arguments, as in
     // `make([]Byte, 16)`, and a type is not an expression, so it is parsed as one here, by the name
     // of the call. Whether the type is one that `make` makes is for the target to tell.
@@ -2866,6 +3056,13 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
     }
     if (next == TOKEN_KIND_MINUS) {
         return parse_negative_number_literal(parser);
+    }
+    if (next == TOKEN_KIND_KEYWORD_CONTEXT) {
+        Ast_Node_Index context = parse_identifier(parser);
+        if (context == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        return parse_subscripts(parser, context);
     }
     if (next == TOKEN_KIND_IDENTIFIER) {
         // The name is not the last token, because the last one is `END`.
@@ -3985,6 +4182,17 @@ static Ast_Node_Index parse_procedure_type(Parser *parser) {
     if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
         return AST_NODE_INDEX_NONE;
     }
+    // A pointer to a procedure is one to a procedure of the language, which has the context as its
+    // hidden first parameter, so its type has it too. The one in the parameter of a foreign
+    // procedure is what C calls, and C gives no context, so a procedure of the language does not
+    // fit it.
+    if (not parser->is_foreign_signature) {
+        Ast_Node_Index context = parse_context_pointer_type_make(parser);
+        if (context == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        parse_node_append_child(parser, procedure_type, context);
+    }
     if (parse_token_current(parser)->kind != TOKEN_KIND_PARENTHESIS_RIGHT) {
         // Every parameter consumes at least a token, so there are fewer parameters than tokens,
         // which bounds the loop. A comma means that another parameter has to follow.
@@ -4168,7 +4376,10 @@ static Ast_Node_Index parse_identifier(Parser *parser) {
     assert(parser->token_index < parser->token_count);
 
     Token const *identifier = parse_token_current(parser);
-    if (identifier->kind != TOKEN_KIND_IDENTIFIER) {
+    // The keyword `context` is the use of the hidden parameter of that name, see
+    // `parse_context_parameter_make`.
+    if (identifier->kind != TOKEN_KIND_IDENTIFIER &&
+        identifier->kind != TOKEN_KIND_KEYWORD_CONTEXT) {
         return parse_fail(parser, STR("a name"));
     }
 

@@ -737,7 +737,15 @@ results_definition =
    new value, as in `x = 2` or `p = Person { }`, assigns to an element or a field, as in
    `a[1] = 2` and `p.age = 2`, or copies to a range of elements, as in `a[0:3] = b`. The same
    operators and `=` change what a pointer points to: `p^ += 1`, `p^ = 2` and `p.age = 2`. *)
-assignment = name , { ws , postfix } , ws , ( "+=" | "-=" | "*=" | "/=" | "=" ) , ws , expression ;
+assignment =
+    ( name | context_use ) , { ws , postfix } , ws , ( "+=" | "-=" | "*=" | "/=" | "=" ) , ws ,
+    expression ;
+
+(* The use of the context of a procedure, the hidden pointer to a `Context` that each procedure
+   has, which is read as in `context.allocator`, and written as in `context.allocator = nil`. It
+   is a keyword, so it cannot be the name of a parameter or a variable. The compiler checks that
+   it is in the body of a procedure, which the grammar cannot tell. *)
+context_use = "context" ;
 
 (* `return` and its value must be separated, or `return0` would be one identifier. A procedure
    that returns several values gives one expression for each of them, separated by commas, in the
@@ -809,7 +817,8 @@ transmute_slice_type = "[" , ws , "]" , ws , qualified_name ;
 operand_value =
     float_literal | signed_float_literal | integer_literal | signed_integer_literal | rune_literal |
     string_literal | bool_literal | nil_literal | enum_literal | call | group |
-    ( name | array_literal | dynamic_array_type | struct_literal | type_info_of | type_of ) ,
+    ( name | context_use | array_literal | dynamic_array_type | struct_literal | type_info_of |
+      type_of ) ,
     { ws , postfix } ;
 
 (* An expression between parentheses, on one line, which groups it: `a * (b + c)`. Only an
@@ -963,8 +972,8 @@ keyword =
     "proc" | "return" | "if" | "else" | "for" | "in" | "break" | "const" | "continue" | "struct" |
     "enum" | "not" | "and" | "or" | "foreign" | "import" | "type_info_of" | "type_of" |
     "union" | "match" |
-    "case" | "defer" | "cast" | "transmute" | "package" | "dynamic" | "type_id" | "mod" |
-    "rem" | "attr" ;
+    "case" | "defer" | "cast" | "context" | "transmute" | "package" | "dynamic" | "type_id" |
+    "mod" | "rem" | "attr" ;
 
 (* The words that are literals: the two values of a `Bool` and the null pointer. *)
 literal_word = "true" | "false" | "nil" ;

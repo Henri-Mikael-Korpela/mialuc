@@ -41,7 +41,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 
 An allocator gives out memory in pieces. It does not own the memory: the program gives it a buffer, an array slice of bytes that it made, such as with [`make`](mialu-programming-language.md#make), or that is an array of a procedure, and gives the buffer back itself, after nothing uses the allocator any more. An allocator has no constructor and no destructor: it is a struct, made with a struct literal.
 
-`Arena_Allocator` is an arena: it gives out its memory from the start to the end, one piece after the other, at multiples of `ARENA_ALIGNMENT_BYTES`, which is 8, so that a piece can hold values of any type when the memory starts at such a multiple, as what `make` makes does. It never gives back one piece, only all of them at once, so giving out a piece is a few instructions, and nothing needs to remember the pieces. That suits memory that lives as long as one task, such as the answer to one request.
+`Arena_Allocator` is built in, so it is written without `mu.` and needs no import, because the [context](mialu-programming-language.md#the-context) of every procedure points to one. It is an arena: it gives out its memory from the start to the end, one piece after the other, at multiples of `ARENA_ALIGNMENT_BYTES`, which is 8, so that a piece can hold values of any type when the memory starts at such a multiple, as what `make` makes does. It never gives back one piece, only all of them at once, so giving out a piece is a few instructions, and nothing needs to remember the pieces. That suits memory that lives as long as one task, such as the answer to one request.
 
 | Field | What it is |
 |---|---|
@@ -61,7 +61,7 @@ import "mu:allocator"
 answer :: proc() Int ->
     memory := make([]Byte, 4096)
     defer destroy(memory)
-    arena := mu.Arena_Allocator { memory = memory, used = 0 }
+    arena := Arena_Allocator { memory = memory, used = 0 }
     line, is_given := mu.arena_allocate(%arena, 80)
     if not is_given ->
         return 1
