@@ -41,4 +41,7 @@ main :: proc() Int ->
     first, second, is_empty := mu.str_split_once("abc", "")
     wrong += check("an empty separator", not is_empty and first == "abc" and second == "")
 
+    wrong += check("lowercase ASCII", mu.str_is_lowercase_ascii("abc 123 @[ Ä") and mu.str_is_lowercase_ascii(""))
+    wrong += check("uppercase ASCII", not mu.str_is_lowercase_ascii("abZ") and not mu.str_is_lowercase_ascii("A"))
+
     return wrong

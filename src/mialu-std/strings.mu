@@ -110,6 +110,14 @@ str_find_first_substring :: proc(text: Str, substring: Str) (Str, Bool) ->
             return bytes_to_str(bytes[start:]), true
     return "", false
 
+/// Whether `text` has no uppercase letter of ASCII, `A` to `Z`, so that `str_to_lowercase_ascii`
+/// would not change it. Other characters are not looked at, so the empty text is lowercase.
+str_is_lowercase_ascii :: proc(text: Str) Bool ->
+    for value in transmute([]Byte)text ->
+        if value >= 'A' and value <= 'Z' ->
+            return false
+    return true
+
 /// Splits `text` at the first place where `separator` is: gives what is before it, what is after it,
 /// and `true`. Both are slices of `text`, so nothing is copied. When `text` does not have the
 /// separator, or the separator is empty, it is `text`, `""` and `false`.

@@ -156,6 +156,7 @@ A `Str_Builder` makes a text a part at a time. `str_builder_make` gives an empty
 | `str_builder_append_json_string(builder: ^Str_Builder, text: Str)` | Adds `text` as a string of JSON, with its double quotes and escapes. |
 | `str_find_first_substring(text: Str, substring: Str) (Str, Bool)` | Gives the slice of `text` from the first place where `substring` is to its end, and whether there is one. Nothing is copied. |
 | `str_split_once(text: Str, separator: Str) (Str, Str, Bool)` | Gives what is before and after the first `separator`, and whether there is one. Without one, or with an empty separator, it is `text`, `""` and `false`. Nothing is copied. |
+| `str_is_lowercase_ascii(text: Str) Bool` | Whether `text` has no letter from `A` to `Z`. Other characters do not count. |
 | `try_bytes_to_str_ascii(bytes: []Byte) (Str, Bool)` | Gives the `Str` of `bytes`, and whether it could be made: when a byte is 128 or more, which is not a character of the ASCII range, the `Str` is empty and the second value is `false`. |
 
 ```

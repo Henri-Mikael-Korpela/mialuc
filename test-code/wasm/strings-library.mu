@@ -20,3 +20,6 @@ test_find :: proc() Bool ->
 test_once :: proc() Bool ->
     key, value, is_split := mu.str_split_once("ä€=€ö", "=")
     return is_split and key == "ä€" and value == "€ö"
+
+test_is_ascii :: proc() Bool ->
+    return mu.str_is_lowercase_ascii("abc Ä") and not mu.str_is_lowercase_ascii("abZ")

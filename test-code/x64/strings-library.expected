@@ -6,4 +6,6 @@ a longer one is not found
 split at the first separator
 no separator
 an empty separator
+lowercase ASCII
+uppercase ASCII
 exit code: 0
