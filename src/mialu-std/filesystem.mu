@@ -5,6 +5,7 @@
 /// is built on top of a `File` by whoever needs one.
 package mu
 
+import "mu:encoding"
 import foreign kernel32 "system:Kernel32.lib"
 
 /// The procedures of `Kernel32.dll`, which the program imports by name and the loader of Windows
@@ -335,7 +336,7 @@ put_utf8 :: proc(buffer: []Byte, at: Int, text: Str) Int ->
     position := at
     for character in text ->
         encoded := cast([4]Byte)character
-        count := utf8_length(character)
+        count := mu.utf8_length(character)
         if position + count > length_of(buffer) ->
             return -1
         for index in 0..<count ->

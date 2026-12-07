@@ -1,26 +1,16 @@
 /// Strings: making a `Str` of bytes. They work on every target, as they only use the language itself.
 package mu
 
+import "mu:encoding"
+
 Str_Builder :: struct ->
     data: [dynamic]Byte
-
-/// The number of bytes that the UTF-8 of a character takes.
-utf8_length :: proc(character: Rune) Int ->
-    match character ->
-        case '\000'..<'\u0080' ->
-            return 1
-        case '\u0080'..<'ࠀ' ->
-            return 2
-        case 'ࠀ'..<'\U00010000' ->
-            return 3
-        case ->
-            return 4
 
 /// Adds the UTF-8 of `value` to the end of the bytes of `builder`.
 str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
     // Casting to 4 bytes gives the UTF-8 of the character, of which only the first `count` are used.
     encoded := cast([4]Byte)value
-    for index in 0..<utf8_length(value) ->
+    for index in 0..<mu.utf8_length(value) ->
         append(@builder.data, encoded[index])
 
 /// Adds the UTF-8 of `text` to the end of the bytes of `builder`. MISSING: reading the bytes of a
