@@ -154,6 +154,7 @@ A `Str_Builder` makes a text a part at a time. `str_builder_make` gives an empty
 | `str_builder_append_bytes(builder: ^Str_Builder, bytes: []Byte)` | Adds the bytes to the builder as they are. They are not checked: `str_builder_to_str` gives an empty `Str` when the bytes of the builder are not valid UTF-8. |
 | `str_builder_append_int(builder: ^Str_Builder, number: Int)` | Adds the decimal text of `number` to the builder, with a minus sign when it is negative. |
 | `str_builder_append_json_string(builder: ^Str_Builder, text: Str)` | Adds `text` as a string of JSON, with its double quotes and escapes. |
+| `str_find_first_substring(text: Str, substring: Str) (Str, Bool)` | Gives the slice of `text` from the first place where `substring` is to its end, and whether there is one. Nothing is copied. |
 | `try_bytes_to_str_ascii(bytes: []Byte) (Str, Bool)` | Gives the `Str` of `bytes`, and whether it could be made: when a byte is 128 or more, which is not a character of the ASCII range, the `Str` is empty and the second value is `false`. |
 
 ```

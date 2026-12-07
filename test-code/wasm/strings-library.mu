@@ -11,3 +11,8 @@ test_json :: proc() Bool ->
     result := mu.str_builder_to_str(@builder) == "\"a\\\"\\n\\u0001é\""
     destroy(builder.data[:])
     return result
+
+test_find :: proc() Bool ->
+    rest, found := mu.str_find_first_substring("päivä, päivä", "vä")
+    none, found_none := mu.str_find_first_substring("ab", "abc")
+    return found and rest == "vä, päivä" and not found_none and none == ""

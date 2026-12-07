@@ -25,4 +25,13 @@ main :: proc() Int ->
     wrong += check("a string of JSON", mu.str_builder_to_str(@json) == "\"a\\\"b\\\\c\\n\\r\\t\\u0001\\u001f é€\"")
     destroy(json.data[:])
 
+    rest, found := mu.str_find_first_substring("päivä, päivä", "vä")
+    wrong += check("a substring is found", found and rest == "vä, päivä")
+    whole, found_empty := mu.str_find_first_substring("abc", "")
+    wrong += check("the empty one is at the start", found_empty and whole == "abc")
+    at_end, found_end := mu.str_find_first_substring("abc", "c")
+    wrong += check("one at the end", found_end and at_end == "c")
+    none, found_none := mu.str_find_first_substring("abc", "abcd")
+    wrong += check("a longer one is not found", not found_none and none == "")
+
     return wrong

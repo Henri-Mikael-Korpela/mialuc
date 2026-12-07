@@ -98,6 +98,18 @@ str_builder_to_str :: proc(builder: ^Str_Builder) Str ->
         return ""
     return text
 
+/// Finds the first place where `substring` is in `text`, and gives the slice of `text` that starts
+/// there and goes to its end, and `true`. It is `""` and `false` when `text` does not have it. The
+/// slice views the bytes of `text`, so nothing is copied. The empty substring is at the start.
+str_find_first_substring :: proc(text: Str, substring: Str) (Str, Bool) ->
+    bytes := transmute([]Byte)text
+    wanted := transmute([]Byte)substring
+    for start in 0..<length_of(bytes) - length_of(wanted) + 1 ->
+        if bytes[start:start + length_of(wanted)] == wanted ->
+            // A match of valid UTF-8 starts at the start of a character.
+            return bytes_to_str(bytes[start:]), true
+    return "", false
+
 /// Makes a `Str` of `bytes`, which is a text of the ASCII range only, and says whether it could: the
 /// second value is `false`, and the `Str` is empty, when a byte is 128 or more, which is not a
 /// character of the ASCII range.

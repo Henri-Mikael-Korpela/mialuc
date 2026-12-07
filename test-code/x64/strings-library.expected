@@ -1,2 +1,6 @@
 a string of JSON
+a substring is found
+the empty one is at the start
+one at the end
+a longer one is not found
 exit code: 0
