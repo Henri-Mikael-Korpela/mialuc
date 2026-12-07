@@ -1,7 +1,10 @@
-the program starts with no allocator
-a procedure sees it too
+the program starts with a general purpose allocator
+a procedure sees no arena
+it gives out memory
+and counts it
 a procedure sees the allocator that the caller set
 the caller has the allocator back
 the allocator is passed down a call
 and through a pointer to a procedure
+an arena gives out memory in the same way
 exit code: 0

@@ -9,8 +9,8 @@ package mu
 /// that a piece can hold values of any type.
 ARENA_ALIGNMENT_BYTES :: 8
 
-/// `Arena_Allocator` is built in, as the hidden `context` of every procedure points to one, see
-/// `Context`. It is an arena: memory that is given out from its start to its end, one piece after
+/// `Arena_Allocator` is built in, as the hidden `context` of every procedure can use one, see
+/// `Allocator`. It is an arena: memory that is given out from its start to its end, one piece after
 /// the other, and that is given back all at once, with `arena_reset`, and never one piece at a
 /// time. Giving out a piece is a few instructions, and nothing needs to remember the pieces, so it
 /// suits memory that lives as long as one task, such as the answer to one request. It is made with
@@ -66,3 +66,27 @@ general_purpose_allocate :: proc(allocator: ^General_Purpose_Allocator, size: In
     piece := make([]Byte, size)
     allocator.allocation_count += 1
     return piece, true
+
+/// `Allocator` is built in. It is what `context.allocator` points to, and it is of one of the two
+/// kinds above: the kind whose pointer is not nil. It has `arena: ^Arena_Allocator` and
+/// `general_purpose: ^General_Purpose_Allocator`. A program starts with a general purpose one.
+///
+/// Gives out `size` bytes of `allocator`, which are zero, and whether it could: from its arena, as
+/// `arena_allocate` does, or else as `general_purpose_allocate` does. An allocator that is nil, or of
+/// no kind, gives no bytes and `false`.
+allocate :: proc(allocator: ^Allocator, size: Int) ([]Byte, Bool) ->
+    if not (allocator == nil) ->
+        if not (allocator.arena == nil) ->
+            piece, is_given := arena_allocate(allocator.arena, size)
+            return piece, is_given
+        if not (allocator.general_purpose == nil) ->
+            piece, is_given := general_purpose_allocate(allocator.general_purpose, size)
+            return piece, is_given
+    none: []Byte
+    return none, false
+
+/// Gives back `piece`, which `allocate` of the same allocator gave out. A general purpose allocator
+/// gives it back to the system, with `destroy`. An arena keeps it until it is reset.
+deallocate :: proc(allocator: ^Allocator, piece: []Byte) ->
+    if not (allocator == nil) and allocator.arena == nil and not (allocator.general_purpose == nil) ->
+        destroy(piece)

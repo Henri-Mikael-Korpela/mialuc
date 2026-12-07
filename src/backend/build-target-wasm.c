@@ -87,7 +87,7 @@ enum {
     WASM_HEAP_GLOBAL_COUNT = 2,
     // The size of the context of the program in the memory: the 4 bytes of its pointer, and the
     // rest so that what comes after is aligned.
-    WASM_CONTEXT_SIZE_BYTES = 8,
+    WASM_CONTEXT_SIZE_BYTES = 32,
     WASM_HEAP_HEADER_SIZE_BYTES = 8,
     WASM_HEAP_HEADER_NEXT_OFFSET_BYTES = 4,
     WASM_HEAP_ALIGNMENT_BYTES = 8,
@@ -529,6 +529,7 @@ static void            wasm_build_code_section_body_string    (Wasm_Builder *bui
                                                                Ast_Node_Index literal,
                                                                bool is_c_str);
 static void            wasm_build_data_section                (Wasm_Builder *builder);
+static void            wasm_context_data_write                (Wasm_Builder *builder);
 static bool            wasm_build_export_section              (Wasm_Builder *builder,
                                                                Ast_Node_Index module,
                                                                size_t definition_count);
@@ -1203,7 +1204,7 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     if (is_ok) {
         is_ok = wasm_build_code_section(&builder, root, definition_count);
     }
-    if (is_ok && builder.has_data) {
+    if (is_ok && builder.has_memory) {
         wasm_build_data_section(&builder);
     }
 
@@ -1350,11 +1351,11 @@ static bool wasm_data_measure(Wasm_Builder *builder) {
     // it. The stack and the rounding up to a whole page are counted too.
     size_t stack_limit_bytes = (size_bytes + WASM_ELEMENT_SIZE_BYTES - 1) /
                                WASM_ELEMENT_SIZE_BYTES * WASM_ELEMENT_SIZE_BYTES;
-    // The context that the exported functions give is 8 bytes of zeros, as the memory starts, which
-    // are before the stack. The address 0 is `nil`, so when the data is empty the context is not at
-    // the start of the memory but after 8 bytes that nothing uses.
+    // The context that the exported functions give, with its allocator, is before the stack, see
+    // `wasm_context_data_write`. The address 0 is `nil`, so when the data is empty the context is
+    // not at the start of the memory but after 8 bytes that nothing uses.
     if (stack_limit_bytes == 0) {
-        stack_limit_bytes = WASM_CONTEXT_SIZE_BYTES;
+        stack_limit_bytes = WASM_ELEMENT_SIZE_BYTES;
     }
     builder->context_address = stack_limit_bytes;
     stack_limit_bytes += WASM_CONTEXT_SIZE_BYTES;
@@ -2231,7 +2232,13 @@ static void wasm_build_data_section(Wasm_Builder *builder) {
     assert(builder->data_size_bytes <= INT32_MAX);
 
     size_t section = wasm_section_begin(&builder->writer, WASM_SECTION_ID_DATA);
-    wasm_write_unsigned(&builder->writer, 1);
+    // The segment of the strings and of the information about types, and the one of the context.
+    wasm_write_unsigned(&builder->writer, builder->has_data ? 2 : 1);
+    if (not builder->has_data) {
+        wasm_context_data_write(builder);
+        wasm_block_end(&builder->writer, section);
+        return;
+    }
     wasm_write_byte(&builder->writer, WASM_DATA_SEGMENT_ACTIVE);
     // The address of the segment is a constant expression: a constant, and the end of it.
     wasm_write_byte(&builder->writer, WASM_OPCODE_I32_CONST);
@@ -2264,7 +2271,39 @@ static void wasm_build_data_section(Wasm_Builder *builder) {
     }
 
     assert(written_bytes == builder->data_size_bytes);
+    wasm_context_data_write(builder);
     wasm_block_end(&builder->writer, section);
+}
+
+/**
+ * Writes the data segment of the context that the exported functions give, whose allocator is a
+ * general purpose one. It is four slots at `Wasm_Builder.context_address`: `Context.allocator`, the
+ * `arena` and the `general_purpose` of that `Allocator`, and the count of the pieces that the
+ * general purpose allocator gave out. It is data, and not something that a function writes, so that
+ * a call from JavaScript finds the allocator as the call before it left it.
+ */
+static void wasm_context_data_write(Wasm_Builder *builder) {
+    assert(builder->has_memory);
+    assert(builder->context_address > 0);
+    assert(builder->context_address <= INT32_MAX - WASM_CONTEXT_SIZE_BYTES);
+
+    wasm_write_byte(&builder->writer, WASM_DATA_SEGMENT_ACTIVE);
+    wasm_write_byte(&builder->writer, WASM_OPCODE_I32_CONST);
+    wasm_write_signed(&builder->writer, (int64_t)builder->context_address);
+    wasm_write_byte(&builder->writer, WASM_OPCODE_END);
+    wasm_write_unsigned(&builder->writer, WASM_CONTEXT_SIZE_BYTES);
+
+    uint64_t const slots[] = {
+        builder->context_address + WASM_ELEMENT_SIZE_BYTES,
+        0,
+        builder->context_address + 3 * WASM_ELEMENT_SIZE_BYTES,
+        0,
+    };
+    for (size_t i = 0; i < WASM_CONTEXT_SIZE_BYTES / WASM_ELEMENT_SIZE_BYTES; i += 1) {
+        for (size_t j = 0; j < WASM_ELEMENT_SIZE_BYTES; j += 1) {
+            wasm_write_byte(&builder->writer, (byte)(slots[i] >> (8 * j)));
+        }
+    }
 }
 
 /**

@@ -2249,8 +2249,9 @@ static bool x64_code_write(X64_Builder *builder) {
     // The program starts here. The system enters it with the stack 8 bytes past a multiple of 16,
     // because it was entered like a procedure is, and a call must be made with a multiple of 16.
     // So 8 bytes make it one, and 32 more are the space that `main` expects to be able to keep its
-    // arguments in, and 8 more are the context that `main` is given, which is `sub rsp, 56`.
-    static byte const START_PROLOGUE[] = {0x48, 0x83, 0xEC, 0x38};
+    // arguments in, and 32 more are the context that `main` is given with its allocator, and 8 more
+    // keep the multiple, which is `sub rsp, 72`.
+    static byte const START_PROLOGUE[] = {0x48, 0x83, 0xEC, 0x48};
     x64_write_bytes(writer, START_PROLOGUE, sizeof(START_PROLOGUE));
     x64_data_start_write(builder);
 
@@ -2263,11 +2264,20 @@ static bool x64_code_write(X64_Builder *builder) {
         }
     }
     assert(main_position < builder->constant_count);
-    // The context of the program is above the space for the arguments of the calls, at [rsp + 32]:
-    // its allocator is nil, and it is the first argument of `main`, as of every procedure.
+    // The context of the program is above the space for the arguments of the calls, and it is the
+    // first argument of `main`, as of every procedure. Its allocator is a general purpose one:
+    //     [rsp + 32]  Context.allocator, which is rsp + 40
+    //     [rsp + 40]  Allocator.arena, which is nil
+    //     [rsp + 48]  Allocator.general_purpose, which is rsp + 56
+    //     [rsp + 56]  General_Purpose_Allocator.allocation_count, which is 0
     static byte const START_CONTEXT[] = {
         0x48, 0x31, 0xC0,                // xor rax, rax
+        0x48, 0x89, 0x44, 0x24, 0x28,    // mov [rsp + 40], rax
+        0x48, 0x89, 0x44, 0x24, 0x38,    // mov [rsp + 56], rax
+        0x48, 0x8D, 0x44, 0x24, 0x28,    // lea rax, [rsp + 40]
         0x48, 0x89, 0x44, 0x24, 0x20,    // mov [rsp + 32], rax
+        0x48, 0x8D, 0x44, 0x24, 0x38,    // lea rax, [rsp + 56]
+        0x48, 0x89, 0x44, 0x24, 0x30,    // mov [rsp + 48], rax
         0x48, 0x8D, 0x4C, 0x24, 0x20,    // lea rcx, [rsp + 32]
     };
     x64_write_bytes(writer, START_CONTEXT, sizeof(START_CONTEXT));

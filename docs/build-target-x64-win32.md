@@ -31,7 +31,7 @@ main :: proc() Int ->
 
 ## Program
 
-The program starts at a few instructions of the compiler that give `main`, as the first argument in `rcx`, as to every procedure, the pointer to the [context](mialu-programming-language.md#the-context) of the program, which is 8 bytes of the stack of the start with no allocator, and call it. `main` has to be `main :: proc() Int ->`, and pass its result to the function `exit` of the C library, so that the output of the program is written out before it ends and its result is the exit code of the process. A foreign procedure of a `foreign libc` block is imported by name from `msvcrt.dll`, which is part of every installation of Windows, and a procedure of a `foreign js` block is an error.
+The program starts at a few instructions of the compiler that give `main`, as the first argument in `rcx`, as to every procedure, the pointer to the [context](mialu-programming-language.md#the-context) of the program, which is 32 bytes of the stack of the start: the context, its allocator and the general purpose allocator that the program starts with, and call it. `main` has to be `main :: proc() Int ->`, and pass its result to the function `exit` of the C library, so that the output of the program is written out before it ends and its result is the exit code of the process. A foreign procedure of a `foreign libc` block is imported by name from `msvcrt.dll`, which is part of every installation of Windows, and a procedure of a `foreign js` block is an error.
 
 ## Values
 

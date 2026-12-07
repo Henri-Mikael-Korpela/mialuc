@@ -41,7 +41,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 
 An allocator gives out memory in pieces. It does not own the memory: the program gives it a buffer, an array slice of bytes that it made, such as with [`make`](mialu-programming-language.md#make), or that is an array of a procedure, and gives the buffer back itself, after nothing uses the allocator any more. An allocator has no constructor and no destructor: it is a struct, made with a struct literal.
 
-`Arena_Allocator` is built in, so it is written without `mu.` and needs no import, because the [context](mialu-programming-language.md#the-context) of every procedure points to one. It is an arena: it gives out its memory from the start to the end, one piece after the other, at multiples of `ARENA_ALIGNMENT_BYTES`, which is 8, so that a piece can hold values of any type when the memory starts at such a multiple, as what `make` makes does. It never gives back one piece, only all of them at once, so giving out a piece is a few instructions, and nothing needs to remember the pieces. That suits memory that lives as long as one task, such as the answer to one request.
+`Arena_Allocator` is built in, so it is written without `mu.` and needs no import, because the [context](mialu-programming-language.md#the-context) of every procedure can use one. It is an arena: it gives out its memory from the start to the end, one piece after the other, at multiples of `ARENA_ALIGNMENT_BYTES`, which is 8, so that a piece can hold values of any type when the memory starts at such a multiple, as what `make` makes does. It never gives back one piece, only all of them at once, so giving out a piece is a few instructions, and nothing needs to remember the pieces. That suits memory that lives as long as one task, such as the answer to one request.
 
 | Field | What it is |
 |---|---|
@@ -82,6 +82,24 @@ answer :: proc() Int ->
     allocator := General_Purpose_Allocator { allocation_count = 0 }
     line, is_given := mu.general_purpose_allocate(@allocator, 80)
     defer destroy(line)
+    if not is_given ->
+        return 1
+    return length_of(line)
+```
+
+`Allocator` is built in too, and it is what `context.allocator` points to. It has the fields `arena: ^Arena_Allocator` and `general_purpose: ^General_Purpose_Allocator`, and it is of the kind whose pointer is not `nil`.
+
+| Procedure | What it does |
+|---|---|
+| `allocate(allocator: ^Allocator, size: Int) ([]Byte, Bool)` | Gives out `size` bytes, which are zero, with the allocator of either kind, and whether it could. An allocator that is `nil`, or of no kind, gives no bytes and `false`. |
+| `deallocate(allocator: ^Allocator, piece: []Byte)` | Gives back a piece that `allocate` of the same allocator gave out. An arena keeps it until it is reset. |
+
+```
+import "mu:allocator"
+
+answer :: proc() Int ->
+    line, is_given := mu.allocate(context.allocator, 80)
+    defer mu.deallocate(context.allocator, line)
     if not is_given ->
         return 1
     return length_of(line)

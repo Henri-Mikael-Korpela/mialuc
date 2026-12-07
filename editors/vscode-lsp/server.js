@@ -552,7 +552,8 @@ const KEYWORD_DESCRIPTIONS = new Map([
         + "metadata that is attached to a field of a struct, as in `#(key(\"id\"))`."],
     ["context", "The context of the procedure: the hidden first parameter that every procedure of the "
         + "language has, except for the foreign ones, a pointer to a `Context`, which has the current "
-        + "allocator, as in `context.allocator`, an `Arena_Allocator` that can be replaced. A call of "
+        + "allocator, as in `context.allocator`, an `Allocator` that is a general purpose one until it is "
+        + "replaced. A call of "
         + "a procedure gives it the context of the caller."],
     ["transmute", "The operator that reinterprets the memory of a value as another type, without a copy, "
         + "as in `transmute([]Byte)text`, which gives the bytes of a `Str`. It is written before its "

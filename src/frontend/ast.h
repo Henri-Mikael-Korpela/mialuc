@@ -932,11 +932,12 @@ Str ast_context_name(void);
 
 /**
  * Returns the names of the types that the parser adds to every file, `Context`,
- * `Arena_Allocator` and `General_Purpose_Allocator`, see `ast_definition_is_context_type`.
+ * `Arena_Allocator`, `General_Purpose_Allocator` and `Allocator`, see `ast_definition_is_context_type`.
  */
 Str ast_context_type_name(void);
 Str ast_arena_allocator_type_name(void);
 Str ast_general_purpose_allocator_type_name(void);
+Str ast_allocator_type_name(void);
 
 /**
  * Returns whether `definition`, an `AST_NODE_TYPE_CONSTANT_DEFINITION`, is one of the types of the

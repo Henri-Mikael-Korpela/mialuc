@@ -373,8 +373,14 @@ static bool parse_reflection_types_append(Parser *parser, Ast_Node_Index module)
  *     General_Purpose_Allocator :: struct ->
  *         allocation_count: Int
  *
+ *     Allocator :: struct ->
+ *         arena: ^Arena_Allocator
+ *         general_purpose: ^General_Purpose_Allocator
+ *
  *     Context :: struct ->
- *         allocator: ^Arena_Allocator
+ *         allocator: ^Allocator
+ *
+ * An `Allocator` is of the kind whose pointer is not nil, so that the context can hold either.
  *
  * Every procedure besides the foreign ones has a parameter `context` of the type `^Context`, see
  * `parse_context_parameter_make`, so every program needs them, and they are built in: no import
@@ -400,15 +406,21 @@ static bool parse_context_types_append(Parser *parser, Ast_Node_Index module) {
     static struct Field const GENERAL_FIELDS[] = {
         {{"allocation_count", 16}, {"Int", 3}, 0},
     };
+    static struct Field const ALLOCATOR_FIELDS[] = {
+        {{"arena", 5}, {"Arena_Allocator", 15}, 1},
+        {{"general_purpose", 15}, {"General_Purpose_Allocator", 25}, 1},
+    };
     static struct Field const CONTEXT_FIELDS[] = {
-        {{"allocator", 9}, {"Arena_Allocator", 15}, 1},
+        {{"allocator", 9}, {"Allocator", 9}, 1},
     };
     Str const names[] = {ast_arena_allocator_type_name(),
-                         ast_general_purpose_allocator_type_name(), ast_context_type_name()};
-    struct Field const *const fields[] = {ARENA_FIELDS, GENERAL_FIELDS, CONTEXT_FIELDS};
-    size_t const field_counts[] = {2, 1, 1};
+                         ast_general_purpose_allocator_type_name(), ast_allocator_type_name(),
+                         ast_context_type_name()};
+    struct Field const *const fields[] = {ARENA_FIELDS, GENERAL_FIELDS, ALLOCATOR_FIELDS,
+                                          CONTEXT_FIELDS};
+    size_t const field_counts[] = {2, 1, 2, 1};
 
-    for (size_t definition_index = 0; definition_index < 3; definition_index += 1) {
+    for (size_t definition_index = 0; definition_index < 4; definition_index += 1) {
         Ast_Node_Index definition = parse_node_make(parser, AST_NODE_TYPE_CONSTANT_DEFINITION);
         if (definition == AST_NODE_INDEX_NONE) {
             return false;
