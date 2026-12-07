@@ -146,8 +146,11 @@ if comma >= 0 ->
 
 A `Str` is always valid UTF-8, so a `Str` that is made of bytes has to be checked, with `mu.utf8_decode` of `mu:encoding`. The procedures work on every target.
 
+A `Str_Builder` makes a text a part at a time. `str_builder_make` gives an empty one, `str_builder_append_str` and `str_builder_append_rune` add to it, and `str_builder_to_str` gives the `Str` of its bytes, which is good until the next append. The bytes are on the heap, so give them back with `destroy(builder.data[:])`.
+
 | Procedure | What it does |
 |---|---|
+| `str_builder_append_int(builder: ^Str_Builder, number: Int)` | Adds the decimal text of `number` to the builder, with a minus sign when it is negative. |
 | `try_bytes_to_str_ascii(bytes: []Byte) (Str, Bool)` | Gives the `Str` of `bytes`, and whether it could be made: when a byte is 128 or more, which is not a character of the ASCII range, the `Str` is empty and the second value is `false`. |
 
 ```

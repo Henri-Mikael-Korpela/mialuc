@@ -6,6 +6,30 @@ import "mu:encoding"
 Str_Builder :: struct ->
     data: [dynamic]Byte
 
+/// Adds the decimal text of `number` to the end of the bytes of `builder`, with a minus sign before
+/// the digits of a negative number.
+str_builder_append_int :: proc(builder: ^Str_Builder, number: Int) ->
+    // The digits are found from the last one to the first. The smallest `Int` has no positive
+    // counterpart, so the number is not negated as a whole, only each digit of it.
+    digits := [20]Byte { .. = 0 }
+    count := 0
+    rest := number
+    for ->
+        digit := rest mod 10
+        if digit < 0 ->
+            digit = 0 - digit
+        // A digit is from 48 to 57, so it is always a `Byte`.
+        character, _ := try_int_to_byte(48 + digit)
+        digits[count] = character
+        count += 1
+        rest /= 10
+        if rest == 0 ->
+            break
+    if number < 0 ->
+        append(@builder.data, '-')
+    for index in 0..<count ->
+        append(@builder.data, digits[count - 1 - index])
+
 /// Adds the UTF-8 of `value` to the end of the bytes of `builder`.
 str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
     // Casting to 4 bytes gives the UTF-8 of the character, of which only the first `count` are used.
