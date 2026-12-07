@@ -26,7 +26,7 @@ The impact says how much the gap matters for production readiness: **Critical** 
 
 ### High
 
-- **Text at run time.** `++` and `int_to_str` work on constants only, there is no formatting, split, trim, find or builder, and no way to read the bytes of a `Str`. HTTP, JSON and logs are all text built at run time.
+- **Text at run time.** `++` and `int_to_str` work on constants only, there is no formatting, split, trim or find, and the builder of `mu:strings` only appends. HTTP, JSON and logs are all text built at run time.
 - **Standard library too small.** No collections, time, random numbers, sockets, process start, directory listing or file size. What exists works on Windows only.
 - **No package manager and no project file.** A package is a folder of a program or a file of the standard library, but there are no versioned dependencies, no visibility rules and no build description. Every build compiles the program and everything it imports.
 - **Integers.** `I8`, `I16` and `U16` are reserved, and an `I32` takes 8 bytes in a struct. Protocols and file formats need exact sizes and byte order.
@@ -159,7 +159,7 @@ Each milestone has an exit criterion that can be checked, and its steps are in t
 3. Make `[dynamic]` use an allocator, so that it can outlive a procedure.
 4. Allow arrays as parameters, as results and as fields of structs, and lift the restriction on the types of global variables.
 5. Enable `I8`, `I16` and `U16`, with the sizes in memory that their names say.
-6. Write the text tools: join and the text of a number at run time, a builder, find, split, trim, and the bytes of a `Str`.
+6. Write the text tools: join at run time, find, split and trim.
 
 ### M3: Reuse (0.8)
 

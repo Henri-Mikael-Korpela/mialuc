@@ -55,10 +55,6 @@
 ///     `FindFirstFileA` and the procedures with it are declared here, and the name of a file is read
 ///     from the bytes of `WIN32_FIND_DATAA`. `mu.find_entry_first` finds one entry by its name, and
 ///     does not take a pattern.
-///   - MISSING: a way to see the bytes of a `Str`, see "Converting a string to bytes" in the
-///     specification. Text is put in a buffer one character at a time with `put_text` and `emit_text`,
-///     which make the UTF-8 of each character with a cast of the `Rune`, and a path is made of bytes
-///     that are turned into a `Str` with `mu.utf8_decode`.
 ///   - MISSING: joining strings when the program runs. `++` is for constants only, so a response is
 ///     built with the `put_` and `emit_` procedures.
 ///   - MISSING: the text of an integer when the program runs. `int_to_str` is for constants only, so
@@ -198,7 +194,6 @@ byte_or :: proc(number: Int, fallback: Byte) Byte ->
     return value
 
 /// Puts the UTF-8 of `text` in `buffer` at `at`, and gives where the next byte goes.
-/// MISSING: reading the bytes of a `Str`, which would make this a copy.
 put_text :: proc(buffer: []Byte, at: Int, text: Str) Int ->
     position := at
     for character in text ->
