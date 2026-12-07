@@ -50,3 +50,19 @@ arena_remaining :: proc(arena: ^Arena_Allocator) Int ->
 /// Gives `offset` rounded up to the next multiple of the alignment of an arena.
 arena_aligned :: proc(offset: Int) Int ->
     return (offset + ARENA_ALIGNMENT_BYTES - 1) / ARENA_ALIGNMENT_BYTES * ARENA_ALIGNMENT_BYTES
+
+/// `General_Purpose_Allocator` is built in. It is an allocator without memory of its own: each piece is
+/// memory that the system gives, as `malloc` of C does, so it grows as long as the system has memory,
+/// and each piece is given back on its own with `destroy`, as `free` does. It counts the pieces that it
+/// gave out. It is made with `General_Purpose_Allocator { allocation_count = 0 }`.
+///
+/// Gives out `size` bytes, which are zero, and whether it could. The bytes are good until `destroy`
+/// gives them back, which the caller does once. A `size` below zero gives no bytes and `false`, and
+/// memory that the system does not give stops the program, as `make` does.
+general_purpose_allocate :: proc(allocator: ^General_Purpose_Allocator, size: Int) ([]Byte, Bool) ->
+    if size < 0 ->
+        none: []Byte
+        return none, false
+    piece := make([]Byte, size)
+    allocator.allocation_count += 1
+    return piece, true

@@ -428,6 +428,7 @@ bool ast_definition_is_reflection_type(Ast_Node const *definition) {
 static char const AST_CONTEXT_NAME[] = "context";
 static char const AST_CONTEXT_TYPE_NAME[] = "Context";
 static char const AST_ARENA_ALLOCATOR_TYPE_NAME[] = "Arena_Allocator";
+static char const AST_GENERAL_PURPOSE_ALLOCATOR_TYPE_NAME[] = "General_Purpose_Allocator";
 
 Str ast_context_name(void) {
     return str_make(AST_CONTEXT_NAME, sizeof(AST_CONTEXT_NAME) - 1);
@@ -441,11 +442,17 @@ Str ast_arena_allocator_type_name(void) {
     return str_make(AST_ARENA_ALLOCATOR_TYPE_NAME, sizeof(AST_ARENA_ALLOCATOR_TYPE_NAME) - 1);
 }
 
+Str ast_general_purpose_allocator_type_name(void) {
+    return str_make(AST_GENERAL_PURPOSE_ALLOCATOR_TYPE_NAME,
+                    sizeof(AST_GENERAL_PURPOSE_ALLOCATOR_TYPE_NAME) - 1);
+}
+
 bool ast_definition_is_context_type(Ast_Node const *definition) {
     assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION);
 
     char const *bytes = definition->payload.constant_definition.name.bytes;
-    return bytes == AST_CONTEXT_TYPE_NAME || bytes == AST_ARENA_ALLOCATOR_TYPE_NAME;
+    return bytes == AST_CONTEXT_TYPE_NAME || bytes == AST_ARENA_ALLOCATOR_TYPE_NAME ||
+           bytes == AST_GENERAL_PURPOSE_ALLOCATOR_TYPE_NAME;
 }
 
 bool ast_parameter_is_context(Ast_Node const *parameter) {

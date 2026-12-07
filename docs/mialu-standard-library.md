@@ -69,6 +69,24 @@ answer :: proc() Int ->
     return 0
 ```
 
+`General_Purpose_Allocator` is built in as well. It has no memory of its own: each piece is memory that the system gives when it is asked for, as `malloc` of C does, so nothing needs to be set aside for it, and it grows as long as there is memory. Each piece is given back on its own with the built-in [`destroy`](mialu-programming-language.md#destroy), as with `free`, in any order. It is made with `General_Purpose_Allocator { allocation_count = 0 }`, and its one field, `allocation_count: Int`, counts the pieces that it has given out.
+
+| Procedure | What it does |
+|---|---|
+| `general_purpose_allocate(allocator: ^General_Purpose_Allocator, size: Int) ([]Byte, Bool)` | Gives out `size` bytes, which are zero, and whether it could. A `size` below zero gives no bytes and `false`, and memory that the system does not give stops the program, as [`make`](mialu-programming-language.md#make) does. |
+
+```
+import "mu:allocator"
+
+answer :: proc() Int ->
+    allocator := General_Purpose_Allocator { allocation_count = 0 }
+    line, is_given := mu.general_purpose_allocate(@allocator, 80)
+    defer destroy(line)
+    if not is_given ->
+        return 1
+    return length_of(line)
+```
+
 ## math
 
 Numbers are `Int` values, and the procedures work on every target.

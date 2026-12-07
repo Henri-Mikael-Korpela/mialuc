@@ -370,6 +370,9 @@ static bool parse_reflection_types_append(Parser *parser, Ast_Node_Index module)
  *         memory: []Byte
  *         used: Int
  *
+ *     General_Purpose_Allocator :: struct ->
+ *         allocation_count: Int
+ *
  *     Context :: struct ->
  *         allocator: ^Arena_Allocator
  *
@@ -394,14 +397,18 @@ static bool parse_context_types_append(Parser *parser, Ast_Node_Index module) {
         {{"memory", 6}, {"Byte", 4}, 2},
         {{"used", 4}, {"Int", 3}, 0},
     };
+    static struct Field const GENERAL_FIELDS[] = {
+        {{"allocation_count", 16}, {"Int", 3}, 0},
+    };
     static struct Field const CONTEXT_FIELDS[] = {
         {{"allocator", 9}, {"Arena_Allocator", 15}, 1},
     };
-    Str const names[] = {ast_arena_allocator_type_name(), ast_context_type_name()};
-    struct Field const *const fields[] = {ARENA_FIELDS, CONTEXT_FIELDS};
-    size_t const field_counts[] = {2, 1};
+    Str const names[] = {ast_arena_allocator_type_name(),
+                         ast_general_purpose_allocator_type_name(), ast_context_type_name()};
+    struct Field const *const fields[] = {ARENA_FIELDS, GENERAL_FIELDS, CONTEXT_FIELDS};
+    size_t const field_counts[] = {2, 1, 1};
 
-    for (size_t definition_index = 0; definition_index < 2; definition_index += 1) {
+    for (size_t definition_index = 0; definition_index < 3; definition_index += 1) {
         Ast_Node_Index definition = parse_node_make(parser, AST_NODE_TYPE_CONSTANT_DEFINITION);
         if (definition == AST_NODE_INDEX_NONE) {
             return false;
