@@ -16,3 +16,7 @@ test_find :: proc() Bool ->
     rest, found := mu.str_find_first_substring("päivä, päivä", "vä")
     none, found_none := mu.str_find_first_substring("ab", "abc")
     return found and rest == "vä, päivä" and not found_none and none == ""
+
+test_once :: proc() Bool ->
+    key, value, is_split := mu.str_split_once("ä€=€ö", "=")
+    return is_split and key == "ä€" and value == "€ö"

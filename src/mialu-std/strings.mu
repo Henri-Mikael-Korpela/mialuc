@@ -110,6 +110,20 @@ str_find_first_substring :: proc(text: Str, substring: Str) (Str, Bool) ->
             return bytes_to_str(bytes[start:]), true
     return "", false
 
+/// Splits `text` at the first place where `separator` is: gives what is before it, what is after it,
+/// and `true`. Both are slices of `text`, so nothing is copied. When `text` does not have the
+/// separator, or the separator is empty, it is `text`, `""` and `false`.
+str_split_once :: proc(text: Str, separator: Str) (Str, Str, Bool) ->
+    if separator == "" ->
+        return text, "", false
+    rest, found := str_find_first_substring(text, separator)
+    if not found ->
+        return text, "", false
+    bytes := transmute([]Byte)text
+    before_count := length_of(bytes) - length_of(transmute([]Byte)rest)
+    after_start := before_count + length_of(transmute([]Byte)separator)
+    return bytes_to_str(bytes[:before_count]), bytes_to_str(bytes[after_start:]), true
+
 /// Makes a `Str` of `bytes`, which is a text of the ASCII range only, and says whether it could: the
 /// second value is `false`, and the `Str` is empty, when a byte is 128 or more, which is not a
 /// character of the ASCII range.

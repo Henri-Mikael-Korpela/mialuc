@@ -3,4 +3,7 @@ a substring is found
 the empty one is at the start
 one at the end
 a longer one is not found
+split at the first separator
+no separator
+an empty separator
 exit code: 0

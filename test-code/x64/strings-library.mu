@@ -34,4 +34,11 @@ main :: proc() Int ->
     none, found_none := mu.str_find_first_substring("abc", "abcd")
     wrong += check("a longer one is not found", not found_none and none == "")
 
+    key, value, is_split := mu.str_split_once("Host: localhost: 8000", ": ")
+    wrong += check("split at the first separator", is_split and key == "Host" and value == "localhost: 8000")
+    left, right, is_found := mu.str_split_once("abc", "=")
+    wrong += check("no separator", not is_found and left == "abc" and right == "")
+    first, second, is_empty := mu.str_split_once("abc", "")
+    wrong += check("an empty separator", not is_empty and first == "abc" and second == "")
+
     return wrong
