@@ -24,6 +24,8 @@ main :: proc() Int ->
     return count
 ```
 
+A file of the library that imports another one uses its definitions with their plain names, since both are of the package `mu`, see [Files of a library](mialu-programming-language.md#files-of-a-library). So `strings.mu` calls `utf8_length`, and not `mu.utf8_length`.
+
 A procedure of the library that takes memory takes an array slice, so a whole [array](mialu-programming-language.md#passing-arrays-to-procedures) is given to it by its name, as `buffer` and `wide_path` above, and a part of one as a slice, such as `buffer[0:count]`.
 
 The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `math`, `slices`, `strings` and `version` only use the language itself, and so they work on every target.

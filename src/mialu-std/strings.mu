@@ -81,7 +81,7 @@ str_builder_append_json_string :: proc(builder: ^Str_Builder, text: Str) ->
 str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
     // Casting to 4 bytes gives the UTF-8 of the character, of which only the first `count` are used.
     encoded := cast([4]Byte)value
-    for index in 0..<mu.utf8_length(value) ->
+    for index in 0..<utf8_length(value) ->
         append(@builder.data, encoded[index])
 
 /// Adds the UTF-8 of `text` to the end of the bytes of `builder`.
@@ -94,7 +94,7 @@ str_builder_make :: proc() Str_Builder ->
 /// The `Str` of the bytes of `builder`, which views them without a copy, so it is only good until
 /// the next append, as that can move the bytes. It is empty when the bytes are not valid UTF-8.
 str_builder_to_str :: proc(builder: ^Str_Builder) Str ->
-    text, is_valid := mu.utf8_decode(builder.data[:])
+    text, is_valid := utf8_decode(builder.data[:])
     // Bytes that were appended as they are may not be valid UTF-8, and then the `Str` is empty.
     if not is_valid ->
         return ""
@@ -125,7 +125,7 @@ str_is_lowercase_ascii :: proc(text: Str) Bool ->
 str_is_lowercase_unicode :: proc(text: Str) Bool ->
     for character in text ->
         code := cast(Int)character
-        if mu.unicode_lowercase(code) not= code ->
+        if unicode_lowercase(code) not= code ->
             return false
     return true
 
@@ -171,7 +171,7 @@ str_split_once :: proc(text: Str, separator: Str) (Str, Str, Bool) ->
 /// with `mu.deallocate(context.allocator, transmute([]Byte)lowercase)`.
 str_to_lowercase_ascii :: proc(text: Str) (Str, Bool) ->
     bytes := transmute([]Byte)text
-    copy, is_given := mu.allocate(context.allocator, length_of(bytes))
+    copy, is_given := allocate(context.allocator, length_of(bytes))
     if not is_given ->
         return "", false
     for index in 0..<length_of(bytes) ->
@@ -190,13 +190,13 @@ str_to_lowercase_ascii :: proc(text: Str) (Str, Bool) ->
 str_to_lowercase_unicode :: proc(text: Str) (Str, Bool) ->
     size := 0
     for character in text ->
-        size += mu.utf8_code_length(mu.unicode_lowercase(cast(Int)character))
-    copy, is_given := mu.allocate(context.allocator, size)
+        size += utf8_code_length(unicode_lowercase(cast(Int)character))
+    copy, is_given := allocate(context.allocator, size)
     if not is_given ->
         return "", false
     at := 0
     for character in text ->
-        at += mu.utf8_encode_code(mu.unicode_lowercase(cast(Int)character), copy[at:])
+        at += utf8_encode_code(unicode_lowercase(cast(Int)character), copy[at:])
     return bytes_to_str(copy), true
 
 /// Makes a `Str` of `bytes`, which is a text of the ASCII range only, and says whether it could: the
@@ -207,5 +207,5 @@ try_bytes_to_str_ascii :: proc(bytes: []Byte) (Str, Bool) ->
         if value > 127 ->
             return "", false
     // Every character of the ASCII range is one byte of UTF-8, so these bytes are valid.
-    text, is_valid := mu.utf8_decode(bytes)
+    text, is_valid := utf8_decode(bytes)
     return text, is_valid

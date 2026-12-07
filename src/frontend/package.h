@@ -27,7 +27,8 @@
  * their definitions are part of the program, but their names are the name of the package, a dot and
  * the name that the definition has, so that `height_at` of the package `terrain` is
  * `terrain.height_at` to the program. Inside the package that defines it, the name is written as it
- * is. The definitions of the package of the program keep their names. So a name of one package can
+ * is, and so is a name of a file of a library in another file of the same package that imports it.
+ * The definitions of the package of the program keep their names. So a name of one package can
  * never be taken for a name of another, and two packages cannot have the same name. The package
  * name is in the source as three tokens, the name, a dot and the name of the definition, which are
  * made one token in the files that import the package, so the parser and the stages after it see

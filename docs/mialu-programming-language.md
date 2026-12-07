@@ -336,7 +336,9 @@ The definitions of an imported package are part of the program that is built: a 
 
 `import "mu:filesystem"` is a file of a library. The text before the colon is the vendor, the library that the file is in: `mu` is the standard library of Mialu, and it is the only vendor for now. The text after it is the path of the file below the directory of the library, without `.mu`, with names and slashes, so `mu:filesystem` is the file `filesystem.mu` and `mu:text/ascii` would be `text/ascii.mu`. A path that has anything else, such as a dot, is an error, and so is a vendor that is not known and a file that is not there. The files that the vendor `mu` has are described in [Mialu Standard Library](mialu-standard-library.md).
 
-A file of a library is imported by itself, and not with the other files of its folder. Every file of the standard library has the package name `mu`, so the definitions of all of them are `mu.` something, and no two may have the same name:
+A file of a library is imported by itself, and not with the other files of its folder. Every file of the standard library has the package name `mu`, so the definitions of all of them are `mu.` something, and no two may have the same name.
+
+A file of a library that imports another file of the same package uses its definitions with their plain names, as they are of its own package: `strings.mu` imports `mu:encoding` and calls `utf8_length`. The package may still be written before the name, `mu.utf8_length`. The import is needed either way, and the plain names are those of the files that the file imports itself, not of the files that those import. A parameter, a variable or an iterator of the file cannot have one of these names. A program, which is of another package, writes the package:
 
 ```mialu
 package program

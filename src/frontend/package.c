@@ -76,12 +76,16 @@ static Package_Result package_import              (Packages *packages, Package_L
                                                    size_t depth);
 static void           package_imported_names      (Packages const *packages, Token const *tokens,
                                                    size_t count, Package_Names *names);
+static bool           package_imports_has         (Package_File const *file, Str import_text);
 static Package_Result package_imports_load        (Packages *packages, Package_Load const *load,
                                                    Token const *tokens, size_t count,
                                                    bool is_from_library, size_t depth);
 static bool           package_is_name_byte        (char byte_value);
 static Package_Result package_library_file_load   (Packages *packages, Package_Load const *load,
                                                    Str path, Str import_text);
+static bool           package_is_sibling_import   (Packages const *packages,
+                                                   Package_Unit const *unit,
+                                                   Package_Unit const *other);
 static Package_Status package_mangle              (Package_Mangling *mangling, Ast_Node *nodes,
                                                    size_t start, size_t end);
 static Str            package_mangle_name         (Package_Mangling *mangling, Str name);
@@ -409,6 +413,38 @@ static Package_Result package_imports_load(Packages *packages, Package_Load cons
         }
     }
     return result;
+}
+
+/**
+ * Returns whether `other` is a file of a library that the library file of `unit` imports itself,
+ * and that has the same package name. A package of the program is all of its files in one unit, so
+ * it has no such imports.
+ */
+static bool package_is_sibling_import(Packages const *packages, Package_Unit const *unit,
+                                      Package_Unit const *other) {
+    if (not unit->is_library || not other->is_library || other == unit || other->is_loading ||
+        unit->name.bytes == NULL || other->name.bytes == NULL ||
+        not str_equals(unit->name, other->name)) {
+        return false;
+    }
+    return package_imports_has(&packages->files[unit->file_start], other->import_text);
+}
+
+/**
+ * Returns whether the tokens of `file`, which are held, import `import_text`.
+ */
+static bool package_imports_has(Package_File const *file, Str import_text) {
+    Token const *tokens = file->code_tokens;
+    for (size_t i = 0; i + 2 < file->code_token_count; i += 1) {
+        if (tokens[i].kind == TOKEN_KIND_INDENTATION &&
+            tokens[i].payload.indentation.level == PACKAGE_INDENTATION_LEVEL_TOP &&
+            tokens[i + 1].kind == TOKEN_KIND_KEYWORD_IMPORT &&
+            tokens[i + 2].kind == TOKEN_KIND_STRING_LITERAL &&
+            str_equals(tokens[i + 2].payload.string_literal.text, import_text)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -850,10 +886,42 @@ static Package_Result package_unit_finish(Packages *packages, Package_Load const
         Package_File const *file = &packages->files[unit->file_start + i];
         definition_count += package_definitions_count(nodes, (Ast_Node_Index)file->node_start);
     }
+    // A file of a library that imports another of the same package writes the names of that one
+    // as its own, without the package before them.
+    for (size_t i = 0; i < packages->unit_count; i += 1) {
+        Package_Unit const *other = &packages->units[i];
+        if (package_is_sibling_import(packages, unit, other)) {
+            definition_count += package_definitions_count(
+                nodes, (Ast_Node_Index)packages->files[other->file_start].node_start);
+        }
+    }
     Name_Table definitions = name_table_make(load->table, definition_count);
     for (size_t i = 0; i < unit->file_count; i += 1) {
         Package_File const *file = &packages->files[unit->file_start + i];
         package_definitions_add(&definitions, nodes, (Ast_Node_Index)file->node_start);
+    }
+    for (size_t i = 0; i < packages->unit_count; i += 1) {
+        Package_Unit const *other = &packages->units[i];
+        if (not package_is_sibling_import(packages, unit, other)) {
+            continue;
+        }
+        // The definitions of that file have their new names already, so the package name and the
+        // dot are left out of each.
+        Ast_Node_Index module = (Ast_Node_Index)packages->files[other->file_start].node_start;
+        for (Ast_Node_Index child = nodes[module].first_child; child != AST_NODE_INDEX_NONE;
+             child = nodes[child].next_sibling) {
+            if (nodes[child].node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION ||
+                (nodes[child].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+                 not ast_definition_is_reflection_type(&nodes[child]) &&
+                 not ast_definition_is_context_type(&nodes[child]))) {
+                Str name = ast_definition_name(&nodes[child]);
+                size_t prefix_length = unit->name.length + 1;
+                assert(name.length > prefix_length);
+                name_table_add(&definitions,
+                               str_make(name.bytes + prefix_length, name.length - prefix_length),
+                               child, 0);
+            }
+        }
     }
 
     // Every file is checked before any is given new names, so that the names are compared as they
