@@ -48,11 +48,9 @@ str_builder_append_rune :: proc(builder: ^Str_Builder, value: Rune) ->
     for index in 0..<mu.utf8_length(value) ->
         append(@builder.data, encoded[index])
 
-/// Adds the UTF-8 of `text` to the end of the bytes of `builder`. MISSING: reading the bytes of a
-/// `Str`, which would make this a copy of them at once.
+/// Adds the UTF-8 of `text` to the end of the bytes of `builder`.
 str_builder_append_str :: proc(builder: ^Str_Builder, text: Str) ->
-    for character in text ->
-        str_builder_append_rune(builder, character)
+    str_builder_append_bytes(builder, transmute([]Byte)text)
 
 str_builder_make :: proc() Str_Builder ->
     return Str_Builder{}
