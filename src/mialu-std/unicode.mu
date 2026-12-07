@@ -15,33 +15,33 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0xD8..<0xDF ->
             return code + 32
         case 0x100..<0x12F ->
-            if (code - 0x100) mod 2 == 0 ->
+            if (code - 0x100) % 2 == 0 ->
                 return code + 1
             return code
         case 0x130 ->
             return code - 199
         case 0x132..<0x137 ->
-            if (code - 0x132) mod 2 == 0 ->
+            if (code - 0x132) % 2 == 0 ->
                 return code + 1
             return code
         case 0x139..<0x148 ->
-            if (code - 0x139) mod 2 == 0 ->
+            if (code - 0x139) % 2 == 0 ->
                 return code + 1
             return code
         case 0x14A..<0x177 ->
-            if (code - 0x14A) mod 2 == 0 ->
+            if (code - 0x14A) % 2 == 0 ->
                 return code + 1
             return code
         case 0x178 ->
             return code - 121
         case 0x179..<0x17E ->
-            if (code - 0x179) mod 2 == 0 ->
+            if (code - 0x179) % 2 == 0 ->
                 return code + 1
             return code
         case 0x181 ->
             return code + 210
         case 0x182..<0x185 ->
-            if (code - 0x182) mod 2 == 0 ->
+            if (code - 0x182) % 2 == 0 ->
                 return code + 1
             return code
         case 0x186 ->
@@ -77,7 +77,7 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x19F ->
             return code + 214
         case 0x1A0..<0x1A5 ->
-            if (code - 0x1A0) mod 2 == 0 ->
+            if (code - 0x1A0) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1A6 ->
@@ -95,7 +95,7 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x1B1..<0x1B3 ->
             return code + 217
         case 0x1B3..<0x1B6 ->
-            if (code - 0x1B3) mod 2 == 0 ->
+            if (code - 0x1B3) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1B7 ->
@@ -115,17 +115,17 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x1CA ->
             return code + 2
         case 0x1CB..<0x1DC ->
-            if (code - 0x1CB) mod 2 == 0 ->
+            if (code - 0x1CB) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1DE..<0x1EF ->
-            if (code - 0x1DE) mod 2 == 0 ->
+            if (code - 0x1DE) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1F1 ->
             return code + 2
         case 0x1F2..<0x1F5 ->
-            if (code - 0x1F2) mod 2 == 0 ->
+            if (code - 0x1F2) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1F6 ->
@@ -133,13 +133,13 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x1F7 ->
             return code - 56
         case 0x1F8..<0x21F ->
-            if (code - 0x1F8) mod 2 == 0 ->
+            if (code - 0x1F8) % 2 == 0 ->
                 return code + 1
             return code
         case 0x220 ->
             return code - 130
         case 0x222..<0x233 ->
-            if (code - 0x222) mod 2 == 0 ->
+            if (code - 0x222) % 2 == 0 ->
                 return code + 1
             return code
         case 0x23A ->
@@ -159,11 +159,11 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x245 ->
             return code + 71
         case 0x246..<0x24F ->
-            if (code - 0x246) mod 2 == 0 ->
+            if (code - 0x246) % 2 == 0 ->
                 return code + 1
             return code
         case 0x370..<0x373 ->
-            if (code - 0x370) mod 2 == 0 ->
+            if (code - 0x370) % 2 == 0 ->
                 return code + 1
             return code
         case 0x376 ->
@@ -185,7 +185,7 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x3CF ->
             return code + 8
         case 0x3D8..<0x3EF ->
-            if (code - 0x3D8) mod 2 == 0 ->
+            if (code - 0x3D8) % 2 == 0 ->
                 return code + 1
             return code
         case 0x3F4 ->
@@ -203,21 +203,21 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x410..<0x430 ->
             return code + 32
         case 0x460..<0x481 ->
-            if (code - 0x460) mod 2 == 0 ->
+            if (code - 0x460) % 2 == 0 ->
                 return code + 1
             return code
         case 0x48A..<0x4BF ->
-            if (code - 0x48A) mod 2 == 0 ->
+            if (code - 0x48A) % 2 == 0 ->
                 return code + 1
             return code
         case 0x4C0 ->
             return code + 15
         case 0x4C1..<0x4CE ->
-            if (code - 0x4C1) mod 2 == 0 ->
+            if (code - 0x4C1) % 2 == 0 ->
                 return code + 1
             return code
         case 0x4D0..<0x52F ->
-            if (code - 0x4D0) mod 2 == 0 ->
+            if (code - 0x4D0) % 2 == 0 ->
                 return code + 1
             return code
         case 0x531..<0x557 ->
@@ -237,13 +237,13 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x1CBD..<0x1CC0 ->
             return code - 3008
         case 0x1E00..<0x1E95 ->
-            if (code - 0x1E00) mod 2 == 0 ->
+            if (code - 0x1E00) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1E9E ->
             return code - 7615
         case 0x1EA0..<0x1EFF ->
-            if (code - 0x1EA0) mod 2 == 0 ->
+            if (code - 0x1EA0) % 2 == 0 ->
                 return code + 1
             return code
         case 0x1F08..<0x1F10 ->
@@ -257,7 +257,7 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x1F48..<0x1F4E ->
             return code - 8
         case 0x1F59..<0x1F60 ->
-            if (code - 0x1F59) mod 2 == 0 ->
+            if (code - 0x1F59) % 2 == 0 ->
                 return code - 8
             return code
         case 0x1F68..<0x1F70 ->
@@ -319,7 +319,7 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x2C64 ->
             return code - 10727
         case 0x2C67..<0x2C6C ->
-            if (code - 0x2C67) mod 2 == 0 ->
+            if (code - 0x2C67) % 2 == 0 ->
                 return code + 1
             return code
         case 0x2C6D ->
@@ -337,39 +337,39 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0x2C7E..<0x2C80 ->
             return code - 10815
         case 0x2C80..<0x2CE3 ->
-            if (code - 0x2C80) mod 2 == 0 ->
+            if (code - 0x2C80) % 2 == 0 ->
                 return code + 1
             return code
         case 0x2CEB..<0x2CEE ->
-            if (code - 0x2CEB) mod 2 == 0 ->
+            if (code - 0x2CEB) % 2 == 0 ->
                 return code + 1
             return code
         case 0x2CF2 ->
             return code + 1
         case 0xA640..<0xA66D ->
-            if (code - 0xA640) mod 2 == 0 ->
+            if (code - 0xA640) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA680..<0xA69B ->
-            if (code - 0xA680) mod 2 == 0 ->
+            if (code - 0xA680) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA722..<0xA72F ->
-            if (code - 0xA722) mod 2 == 0 ->
+            if (code - 0xA722) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA732..<0xA76F ->
-            if (code - 0xA732) mod 2 == 0 ->
+            if (code - 0xA732) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA779..<0xA77C ->
-            if (code - 0xA779) mod 2 == 0 ->
+            if (code - 0xA779) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA77D ->
             return code - 35332
         case 0xA77E..<0xA787 ->
-            if (code - 0xA77E) mod 2 == 0 ->
+            if (code - 0xA77E) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA78B ->
@@ -377,11 +377,11 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0xA78D ->
             return code - 42280
         case 0xA790..<0xA793 ->
-            if (code - 0xA790) mod 2 == 0 ->
+            if (code - 0xA790) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA796..<0xA7A9 ->
-            if (code - 0xA796) mod 2 == 0 ->
+            if (code - 0xA796) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA7AA ->
@@ -403,7 +403,7 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0xA7B3 ->
             return code + 928
         case 0xA7B4..<0xA7C3 ->
-            if (code - 0xA7B4) mod 2 == 0 ->
+            if (code - 0xA7B4) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA7C4 ->
@@ -413,13 +413,13 @@ unicode_lowercase :: proc(code: Int) Int ->
         case 0xA7C6 ->
             return code - 35384
         case 0xA7C7..<0xA7CA ->
-            if (code - 0xA7C7) mod 2 == 0 ->
+            if (code - 0xA7C7) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA7D0 ->
             return code + 1
         case 0xA7D6..<0xA7D9 ->
-            if (code - 0xA7D6) mod 2 == 0 ->
+            if (code - 0xA7D6) % 2 == 0 ->
                 return code + 1
             return code
         case 0xA7F5 ->

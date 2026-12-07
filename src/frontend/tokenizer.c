@@ -697,8 +697,6 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_ELSE;
     } else if (str_equals(text, STR("enum"))) {
         return TOKEN_KIND_KEYWORD_ENUM;
-    } else if (str_equals(text, STR("rem"))) {
-        return TOKEN_KIND_KEYWORD_REM;
     } else if (str_equals(text, STR("return"))) {
         return TOKEN_KIND_KEYWORD_RETURN;
     } else if (str_equals(text, STR("struct"))) {
@@ -717,8 +715,6 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_UNION;
     } else if (str_equals(text, STR("false"))) {
         return TOKEN_KIND_KEYWORD_FALSE;
-    } else if (str_equals(text, STR("mod"))) {
-        return TOKEN_KIND_KEYWORD_MOD;
     } else if (str_equals(text, STR("nil"))) {
         return TOKEN_KIND_KEYWORD_NIL;
     } else if (str_equals(text, STR("not"))) {
@@ -1165,6 +1161,16 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
             result.tokens.length += 1;
             offset += 2;
         }
+        // `%%` is one token, and is looked for before `%`, which it starts with.
+        else if (character == (char)TOKEN_KIND_PERCENT && offset + 1 < source.length &&
+                 source.bytes[offset + 1] == (char)TOKEN_KIND_PERCENT) {
+            token_elements[result.tokens.length] = (Token){
+                .kind = TOKEN_KIND_PERCENT_PERCENT,
+                .source_offset = (uint32_t)offset,
+            };
+            result.tokens.length += 1;
+            offset += 2;
+        }
         // An operator that is a single character, or that character with an `=` directly after it,
         // which is one token: `=` and `==`, `<` and `<=`, `>` and `>=`, `*` and `*=`, `+` and `+=`,
         // `/` and `/=`.
@@ -1201,9 +1207,9 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
             result.tokens.length += 1;
             offset += 2;
         }
-        // The brackets, the braces, the caret, the at sign, the ampersand, the bar and the
-        // tilde are single tokens that mean the same everywhere: only `&` starts a longer token,
-        // `&~`, which was looked for above.
+        // The brackets, the braces, the caret, the at sign, the ampersand, the bar, the
+        // tilde and the percent sign are single tokens that mean the same everywhere: only `&` starts a longer token,
+        // `&~`, and `%` starts `%%`, which were looked for above.
         else if (character == (char)TOKEN_KIND_BRACE_LEFT ||
                  character == (char)TOKEN_KIND_BRACE_RIGHT ||
                  character == (char)TOKEN_KIND_BRACKET_LEFT ||
@@ -1212,7 +1218,8 @@ Tokenize_Result tokenize(Str source, Array_Slice token_buffer, Array_Slice text_
                  character == (char)TOKEN_KIND_AT ||
                  character == (char)TOKEN_KIND_AMPERSAND ||
                  character == (char)TOKEN_KIND_PIPE ||
-                 character == (char)TOKEN_KIND_TILDE) {
+                 character == (char)TOKEN_KIND_TILDE ||
+                 character == (char)TOKEN_KIND_PERCENT) {
             token_elements[result.tokens.length] = (Token){
                 .kind = (Token_Kind)character,
                 .source_offset = (uint32_t)offset,

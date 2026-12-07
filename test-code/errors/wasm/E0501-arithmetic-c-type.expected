@@ -9,4 +9,4 @@ error[E0501]: an operand of arithmetic at 'second' is not of a type that it take
 7 | main :: proc() Int ->
   |
   = note: an operand of arithmetic is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt or a
-          float, and is of the type of the other operand, and 'mod' and 'rem' take integers only
+          float, and is of the type of the other operand, and '%' and '%%' take integers only

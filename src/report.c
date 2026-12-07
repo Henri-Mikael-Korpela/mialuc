@@ -748,7 +748,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_ARITHMETIC_OPERAND_TYPE_INVALID] = {
         .title = "an operand of arithmetic at '{subject}' is not of a type that it takes",
         .note = "an operand of arithmetic is an Int, an I32, an I64, a U32, a U64, a C_Int, a "
-                "C_UInt or a float, and is of the type of the other operand, and 'mod' and 'rem' "
+                "C_UInt or a float, and is of the type of the other operand, and '%' and '%%' "
                 "take integers only",
     },
     [ERROR_CODE_ARRAY_ELEMENT_TYPE_MISMATCH] = {

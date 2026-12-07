@@ -2987,9 +2987,6 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
         case TOKEN_KIND_KEYWORD_MATCH:
             printf("KEYWORD_MATCH\n");
             break;
-        case TOKEN_KIND_KEYWORD_MOD:
-            printf("KEYWORD_MOD\n");
-            break;
         case TOKEN_KIND_KEYWORD_NIL:
             printf("KEYWORD_NIL\n");
             break;
@@ -3004,9 +3001,6 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_KEYWORD_PROC:
             printf("KEYWORD_PROC\n");
-            break;
-        case TOKEN_KIND_KEYWORD_REM:
-            printf("KEYWORD_REM\n");
             break;
         case TOKEN_KIND_KEYWORD_RETURN:
             printf("KEYWORD_RETURN\n");
@@ -3080,6 +3074,12 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_SLASH:
             printf("SLASH\n");
+            break;
+        case TOKEN_KIND_PERCENT:
+            printf("PERCENT\n");
+            break;
+        case TOKEN_KIND_PERCENT_PERCENT:
+            printf("PERCENT_PERCENT\n");
             break;
         case TOKEN_KIND_SHIFT_LEFT:
             printf("SHIFT_LEFT\n");

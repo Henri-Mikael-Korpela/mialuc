@@ -34,7 +34,7 @@ str_builder_append_int :: proc(builder: ^Str_Builder, number: Int) ->
     count := 0
     rest := number
     for ->
-        digit := rest mod 10
+        digit := rest % 10
         if digit < 0 ->
             digit = 0 - digit
         // A digit is from 48 to 57, so it is always a `Byte`.
@@ -80,7 +80,7 @@ str_builder_append_json_string :: proc(builder: ^Str_Builder, text: Str) ->
             case ->
                 str_builder_append_str(builder, "\\u00")
                 str_builder_append_byte(builder, hex_digits[number / 16])
-                str_builder_append_byte(builder, hex_digits[number mod 16])
+                str_builder_append_byte(builder, hex_digits[number % 16])
     str_builder_append_byte(builder, '"')
 
 /// Adds the UTF-8 of `value` to the end of the bytes of `builder`.

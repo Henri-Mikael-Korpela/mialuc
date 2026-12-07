@@ -3,7 +3,7 @@ error[E0452]: the constant expression at 'LEFT' divides by zero
   |
 1 | package E0452_constant_modulo_by_zero
 2 |
-3 | LEFT :: 7 mod 0
+3 | LEFT :: 7 % 0
   | ^^^^
 4 |
 5 | main :: proc() Int ->

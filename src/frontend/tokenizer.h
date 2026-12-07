@@ -46,6 +46,10 @@ typedef enum {
     TOKEN_KIND_PARENTHESIS_LEFT = '(',
     TOKEN_KIND_PARENTHESIS_RIGHT = ')',
     /**
+     * The modulo of a division that truncates, as in `a % b`.
+     */
+    TOKEN_KIND_PERCENT = '%',
+    /**
      * Written before an expression to take its address, as in `@x`.
      */
     TOKEN_KIND_AT = '@',
@@ -70,6 +74,10 @@ typedef enum {
      * `&~`, the bitwise and-not, as in `a &~ b`.
      */
     TOKEN_KIND_AMPERSAND_TILDE,
+    /**
+     * `%%`, the remainder of a division that rounds down, as in `a %% b`.
+     */
+    TOKEN_KIND_PERCENT_PERCENT,
     TOKEN_KIND_ASTERISK_EQUALS,
     /**
      * `//` and the rest of the line, which can follow code on the same line or stand alone.
@@ -138,10 +146,6 @@ typedef enum {
      * match.
      */
     TOKEN_KIND_KEYWORD_MATCH,
-    /**
-     * `mod`, the modulo of a division that truncates, as in `a mod b`.
-     */
-    TOKEN_KIND_KEYWORD_MOD,
     TOKEN_KIND_KEYWORD_NIL,
     TOKEN_KIND_KEYWORD_NOT,
     TOKEN_KIND_KEYWORD_OR,
@@ -150,10 +154,6 @@ typedef enum {
      */
     TOKEN_KIND_KEYWORD_PACKAGE,
     TOKEN_KIND_KEYWORD_PROC,
-    /**
-     * `rem`, the remainder of a division that rounds down, as in `a rem b`.
-     */
-    TOKEN_KIND_KEYWORD_REM,
     TOKEN_KIND_KEYWORD_RETURN,
     TOKEN_KIND_KEYWORD_STRUCT,
     /**

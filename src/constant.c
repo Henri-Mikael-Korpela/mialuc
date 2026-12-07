@@ -1409,7 +1409,7 @@ static Constant_Value constant_divide(Constant_Value left, Constant_Value right,
 }
 
 /**
- * Returns `left mod right`, which is what is left of the division that truncates toward zero, so
+ * Returns `left % right`, which is what is left of the division that truncates toward zero, so
  * it has the sign of `left`. Dividing by zero has no result, and the smallest number divided by -1
  * leaves nothing, though the quotient does not fit.
  */
@@ -1428,7 +1428,7 @@ static Constant_Value constant_modulo(Constant_Value left, Constant_Value right,
 }
 
 /**
- * Returns `left rem right`, which is what is left of the division that rounds down, so it has the
+ * Returns `left %% right`, which is what is left of the division that rounds down, so it has the
  * sign of `right`: the modulo, and `right` added to it when the signs of the two differ. Dividing
  * by zero has no result.
  */

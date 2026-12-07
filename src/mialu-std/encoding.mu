@@ -62,7 +62,7 @@ utf8_encode_code :: proc(code: Int, buffer: []Byte) Int ->
     rest := code
     // The bytes that continue the first one have 6 bits each, from the last one.
     for back in 1..<count ->
-        continuation, _ := try_int_to_byte(0x80 + rest mod 64)
+        continuation, _ := try_int_to_byte(0x80 + rest % 64)
         buffer[count - back] = continuation
         rest /= 64
     // The first byte says how many there are.

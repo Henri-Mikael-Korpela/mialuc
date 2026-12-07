@@ -74,7 +74,7 @@ main :: proc() Int ->
     count += 10
     count *= 2.0
     check(@wrong, cast(Int)count, 6)
-    check(@wrong, cast(Int)(count mod 4.0), 2)
+    check(@wrong, cast(Int)(count % 4.0), 2)
     check(@wrong, cast(Int)(count & 3.0 | 8), 10)
     check(@wrong, cast(Int)LOWEST, -2147483648)
     mask : C_UInt = 4294967295

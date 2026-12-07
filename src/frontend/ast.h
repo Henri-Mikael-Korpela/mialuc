@@ -454,7 +454,7 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   per `import foreign`, which is an `AST_NODE_TYPE_FOREIGN_IMPORT`. A procedure that a
  *   `foreign js ->` block declares is a constant definition of the module like any other, so the
  *   block itself has no node. It is the root of the tree.
- * - `AST_NODE_TYPE_MODULO`: two children, the dividend and the divisor of `mod`, in that order.
+ * - `AST_NODE_TYPE_MODULO`: two children, the dividend and the divisor of `%`, in that order.
  *   It is an expression, whose value is what is left of the division that truncates, and its
  *   type is that of the operands, which are integers.
  * - `AST_NODE_TYPE_MULTIPLICATION`: two children, the left and the right operand, in that order.
@@ -500,7 +500,7 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   the subject). Whether the end is part of the range is in the payload. It is the child of an
  *   `AST_NODE_TYPE_FOR_STATEMENT` or the pattern of an `AST_NODE_TYPE_MATCH_CASE`, and not an
  *   expression itself.
- * - `AST_NODE_TYPE_REMAINDER`: two children, the dividend and the divisor of `rem`, in that
+ * - `AST_NODE_TYPE_REMAINDER`: two children, the dividend and the divisor of `%%`, in that
  *   order. Like `AST_NODE_TYPE_MODULO`, but of the division that rounds down.
  * - `AST_NODE_TYPE_RETURN_STATEMENT`: one child for each returned value, in the order of the
  *   source, each one an expression: one value, or as many as the procedure has return types,
@@ -822,7 +822,7 @@ bool ast_node_type_is_bitwise(Ast_Node_Type node_type);
 bool ast_node_type_is_shift(Ast_Node_Type node_type);
 
 /**
- * Returns whether `node_type` is `mod` or `rem`, the operators of what is left of a division of
+ * Returns whether `node_type` is `%` or `%%`, the operators of what is left of a division of
  * two integers.
  */
 bool ast_node_type_is_remainder(Ast_Node_Type node_type);

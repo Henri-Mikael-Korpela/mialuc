@@ -226,7 +226,7 @@ put_int :: proc(buffer: []Byte, at: Int, number: Int) Int ->
     count := 0
     rest := number
     for ->
-        digit, is_digit := try_int_to_byte(rest mod 10 + cast(Int)ZERO)
+        digit, is_digit := try_int_to_byte(rest % 10 + cast(Int)ZERO)
         if not is_digit ->
             return at
         digits[count] = digit
@@ -675,7 +675,7 @@ power :: proc(base: Int, exponent: Int) Int ->
 /// The digit of `packed` at `place`, where `packed` is a number whose digits are of base `base`.
 digit_at :: proc(packed: Int, base: Int, place: Int) Int ->
     unit := power(base, place)
-    return (packed / unit) mod base
+    return (packed / unit) % base
 
 /// `packed` with the digit at `place` set to `value`.
 with_digit :: proc(packed: Int, base: Int, place: Int, value: Int) Int ->
@@ -1239,7 +1239,7 @@ emit_json_byte :: proc(out: ^Output, value: Byte) ->
             if value < ' ' ->
                 emit_text(out, "\\u00")
                 emit_byte(out, hex_digit(cast(Int)value / 16))
-                emit_byte(out, hex_digit(cast(Int)value mod 16))
+                emit_byte(out, hex_digit(cast(Int)value % 16))
             else ->
                 emit_byte(out, value)
 
@@ -1321,7 +1321,7 @@ has_lower_case :: proc(word: []Byte) Bool ->
 /// for a literal word and `t` for a type, which starts with a letter in upper case and is not all of
 /// them. It is empty for a word that has no style, such as the name of a variable.
 word_kind :: proc(word: []Byte) Str ->
-    if list_has("and attr break case cast const context continue defer dynamic else enum for foreign if import in match mod not or package proc rem return struct transmute type_id type_info_of type_of union", word) ->
+    if list_has("and attr break case cast const context continue defer dynamic else enum for foreign if import in match not or package proc return struct transmute type_id type_info_of type_of union", word) ->
         return "k"
     if list_has("false nil true", word) ->
         return "n"
@@ -1703,8 +1703,6 @@ keyword_category :: proc(word: []Byte, is_unused: Bool) Str ->
         return "Control flow"
     if list_has("cast transmute", word) ->
         return "Conversions"
-    if list_has("mod rem", word) ->
-        return "Arithmetic"
     if list_has("attr const dynamic enum foreign import package proc struct type_id union", word) ->
         return "Definitions"
     if list_has("and not or", word) ->
@@ -2309,7 +2307,7 @@ work_path :: proc(path: []Byte, directory: []Byte, name: Str) Int ->
 put_u64 :: proc(buffer: []Byte, at: Int, value: Int) Bool ->
     rest := value
     for index in 0..<8 ->
-        low, is_low := try_int_to_byte(rest mod 256)
+        low, is_low := try_int_to_byte(rest % 256)
         if not is_low ->
             return false
         buffer[at + index] = low
