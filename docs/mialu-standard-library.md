@@ -31,7 +31,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 | [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | An arena, which gives out pieces of memory that the program gives it, and gives them back all at once. |
 | [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all | The smaller and the larger of two numbers, and a number held between two others. |
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
-| [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes. |
+| [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |
 | [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making a `Str` of bytes, such as of the bytes of a file name that are ASCII text. |
 | [version.mu](../src/mialu-std/version.mu) | `import "mu:version"` | all | Whether a text is a version of the form `MAJOR.MINOR.PATCH`. |
 | [filesystem.mu](../src/mialu-std/filesystem.mu) | `import "mu:filesystem"` | `x64-win32` | Files: opening, reading, writing and closing them, the standard input, and finding an entry of a directory by its name. |
@@ -140,7 +140,7 @@ if comma >= 0 ->
 
 ## strings
 
-A `Str` is always valid UTF-8, so a `Str` that is made of bytes has to be checked, see [utf8_decode](mialu-programming-language.md#utf8_decode). The procedures work on every target.
+A `Str` is always valid UTF-8, so a `Str` that is made of bytes has to be checked, with `mu.utf8_decode` of `mu:encoding`. The procedures work on every target.
 
 | Procedure | What it does |
 |---|---|

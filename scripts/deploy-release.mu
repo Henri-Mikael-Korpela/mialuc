@@ -20,6 +20,7 @@
 
 package deploy_release
 
+import "mu:encoding"
 import "mu:filesystem"
 import "mu:process"
 import "mu:version"
@@ -163,7 +164,7 @@ main :: proc() Int ->
     command_line := [256]Byte { .. = 0 }
     command_length := mu.process_command_line(command_line)
     arguments_bytes := command_line[mu.process_arguments_start(command_line[:command_length]):command_length]
-    arguments, is_arguments_text := utf8_decode(arguments_bytes)
+    arguments, is_arguments_text := mu.utf8_decode(arguments_bytes)
     is_yes := arguments == "--yes"
     if length_of(arguments_bytes) > 0 and not is_yes ->
         return fail("The only argument is --yes, which leaves out the question before the push.")
@@ -175,7 +176,7 @@ main :: proc() Int ->
     if read_error not= .NONE ->
         puts("The file VERSION cannot be read: run this from the root of the project.")
         return 2
-    version, is_version_text := utf8_decode(version_bytes[:trimmed_length(version_bytes[:read_length])])
+    version, is_version_text := mu.utf8_decode(version_bytes[:trimmed_length(version_bytes[:read_length])])
     if not is_version_text or not mu.is_version(version) ->
         say("VERSION says that the version is ", version)
         return fail("That is not of the form MAJOR.MINOR.PATCH, such as 0.5.0.")
@@ -183,7 +184,7 @@ main :: proc() Int ->
     tag_bytes := [80]Byte { .. = 0 }
     tag_length := text_append(tag_bytes, 0, "v")
     tag_length = text_append(tag_bytes, tag_length, version)
-    tag, is_tag_text := utf8_decode(tag_bytes[:tag_length])
+    tag, is_tag_text := mu.utf8_decode(tag_bytes[:tag_length])
 
     // Each output is in its own memory, which is given back when the program ends, as the text that
     // is read from it views it.
@@ -191,7 +192,7 @@ main :: proc() Int ->
     defer destroy(branch_output)
     if not is_ok ->
         return 2
-    branch, is_branch_text := utf8_decode(branch_output)
+    branch, is_branch_text := mu.utf8_decode(branch_output)
     if branch not= "main" ->
         say("The current branch is ", branch)
         return fail("A release is made from main.")
@@ -203,7 +204,7 @@ main :: proc() Int ->
         return 2
     if length_of(status_output) > 0 ->
         puts("There are uncommitted changes. Commit them first:")
-        changes, is_changes_text := utf8_decode(status_output)
+        changes, is_changes_text := mu.utf8_decode(status_output)
         puts(str_to_c_str(changes))
         return 1
 
@@ -216,7 +217,7 @@ main :: proc() Int ->
     defer destroy(behind_output)
     if not is_ok3 ->
         return 2
-    behind, is_behind_text := utf8_decode(behind_output)
+    behind, is_behind_text := mu.utf8_decode(behind_output)
     if behind not= "0" ->
         say("Commits that origin/main has and main does not: ", behind)
         return fail("Pull first.")
@@ -233,7 +234,7 @@ main :: proc() Int ->
         defer destroy(tag_commit_output)
         if not is_ok5 ->
             return 2
-        tag_commit, is_tag_commit_text := utf8_decode(tag_commit_output)
+        tag_commit, is_tag_commit_text := mu.utf8_decode(tag_commit_output)
         printf("The tag %s ", str_to_c_str(tag))
         say("already exists, on: ", tag_commit)
         if not ask("Replace the tag with a new release of the current commit? [y/n]") ->
@@ -244,12 +245,12 @@ main :: proc() Int ->
     defer destroy(ahead_output)
     if not is_ok6 ->
         return 2
-    ahead, is_ahead_text := utf8_decode(ahead_output)
+    ahead, is_ahead_text := mu.utf8_decode(ahead_output)
     commit_output, is_ok7 := git_arguments("log -1 --oneline")
     defer destroy(commit_output)
     if not is_ok7 ->
         return 2
-    commit, is_commit_text := utf8_decode(commit_output)
+    commit, is_commit_text := mu.utf8_decode(commit_output)
     say("Version: ", version)
     say("Commit:  ", commit)
     say("New commits of main to push: ", ahead)

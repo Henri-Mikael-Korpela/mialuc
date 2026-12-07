@@ -84,7 +84,7 @@
   - [Conversions to types of C](#conversions-to-types-of-c)
   - [try_int_to_byte](#try_int_to_byte)
   - [try_str_to_int](#try_str_to_int)
-  - [utf8_decode](#utf8_decode)
+  - [bytes_to_str](#bytes_to_str)
   - [make](#make)
   - [destroy](#destroy)
 - [Scope resolution](#scope-resolution)
@@ -1216,7 +1216,7 @@ bytes: []Byte = transmute([]Byte)s
 
 `bytes` has the 13 bytes of the UTF-8 of `s`, and `length_of(bytes)` is the number of bytes, where `length_of(s)` is the number of characters, so they are different for a text that has a character above the ASCII range: `"é"` is 1 character and 2 bytes. The slice has the memory of the string, which a program cannot change, so it must not be written to, and it is valid as long as the string is, which for a string that is known when the program is compiled is always. Nothing is checked or moved when it runs: a `Str` and an array slice are both an address and a number of bytes, so the transmute writes no instruction.
 
-A transmute has the same place in the syntax and the same precedence as a cast, so `transmute([]Byte)text` is an operand, which can be given to a call, to a definition or to an assignment, and `transmute` cannot follow another `transmute` or `cast`. A transmute is not a constant, so `BYTES :: transmute([]Byte)"abc"` is an error, as it is for a cast, and the type is written with `[]` and the name of the type of the elements. The other direction is not a transmute, because a `Str` is always valid UTF-8, which bytes may not be: [`utf8_decode`](#utf8_decode) makes a `Str` of bytes and says whether they were valid. A transmute of anything else, or to another type, is the error [E0551](error-codes.md).
+A transmute has the same place in the syntax and the same precedence as a cast, so `transmute([]Byte)text` is an operand, which can be given to a call, to a definition or to an assignment, and `transmute` cannot follow another `transmute` or `cast`. A transmute is not a constant, so `BYTES :: transmute([]Byte)"abc"` is an error, as it is for a cast, and the type is written with `[]` and the name of the type of the elements. The other direction is not a transmute, because a `Str` is always valid UTF-8, which bytes may not be: [`bytes_to_str`](#bytes_to_str) gives the `Str` of bytes that are known to be valid, and `mu.utf8_decode` of `mu:encoding` checks them first. A transmute of anything else, or to another type, is the error [E0551](error-codes.md).
 
 ## Constants
 
@@ -2175,7 +2175,7 @@ pass_arrays :: proc() Int ->
 
 `pass_arrays` returns 150904: the sum of the five numbers is 15, the sum of those from index 1 up to index 4 is 9, and 4 of the bytes are `'#'`.
 
-This is the case for every parameter that is an array slice: of a procedure of the program or of the [standard library](#standard-library), of a [polymorphic procedure](#polymorphic-procedures), such as `count_of`, whose type parameter gets its type from the elements of the array, of a call through a [pointer to a procedure](#pointers-to-procedures), and of the built-in procedures that take a slice, such as [`utf8_decode`](#utf8_decode). An array literal is passed the same way, as in `sum([const]Int { 1, 2, 3 })`. The elements of the array and of the parameter must be of one type. Nothing is copied: the slice views the elements of the array, so what `fill` writes is in `bytes` after the call, as it is when a part is passed.
+This is the case for every parameter that is an array slice: of a procedure of the program or of the [standard library](#standard-library), of a [polymorphic procedure](#polymorphic-procedures), such as `count_of`, whose type parameter gets its type from the elements of the array, of a call through a [pointer to a procedure](#pointers-to-procedures), and of the built-in procedures that take a slice, such as [`bytes_to_str`](#bytes_to_str). An array literal is passed the same way, as in `sum([const]Int { 1, 2, 3 })`. The elements of the array and of the parameter must be of one type. Nothing is copied: the slice views the elements of the array, so what `fill` writes is in `bytes` after the call, as it is when a part is passed.
 
 A slicing expression is written where the value is not the whole of a compile-time array, or is not an argument:
 
@@ -2970,7 +2970,7 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`try_u64_to_c_uint`](#conversions-to-types-of-c) | a `U64` | two values: the `C_UInt` that has its number, and whether there is one |
 | [`try_int_to_byte`](#try_int_to_byte) | an `Int` | two values: the `Byte` that has its number, and whether there is one |
 | [`try_str_to_int`](#try_str_to_int) | a `Str` | two values: the `Int` that it is, and whether it is one |
-| [`utf8_decode`](#utf8_decode) | an array or an array slice of `Byte` | two values: the `Str` of the bytes, and whether they are valid UTF-8 |
+| [`bytes_to_str`](#bytes_to_str) | an array or an array slice of `Byte` | the `Str` of the same bytes, which are not checked |
 | [`make`](#make) | the type of an array slice, and an `Int` | an array slice of that many elements that are zero, in memory that outlives the procedure |
 | [`destroy`](#destroy) | an array slice that `make` made | nothing: the memory of its elements is given back |
 
@@ -3180,27 +3180,21 @@ When the string is not a number, the first value is 0 and the second is `false`,
 
 The string is converted when the program runs, also when it is a literal, so the result is not a constant, and cannot be the length of an array or the pattern of a [match statement](#match-statements). A `C_Str` is not converted, because it has no length that the language knows, see [C strings](#c-strings).
 
-### utf8_decode
+### bytes_to_str
 
-`utf8_decode` makes a `Str` of bytes, which is how a program that has bytes, from a file or from the C library, gets text that the string operations work on: the subscript, the range, `length_of` and the for statement of a [string](#strings). It takes one array or array slice of `Byte`, and it gives two values, which is why the call is written as the definition of two names, see [Multiple return values](#multiple-return-values): the first is the `Str`, and the second is a `Bool` that says whether the bytes were valid UTF-8. A `Str` is always valid UTF-8, so a conversion that cannot be sure of that has to say so, and it is the only way to a `Str` that is not a constant:
+`bytes_to_str` gives the `Str` of an array or an array slice of `Byte`. It checks nothing and copies nothing: the string is a view of the bytes, like a [slice of a string](#strings), so it is good as long as the bytes are, and a change to them is seen by the string. A `Str` has to be valid UTF-8, so only give it bytes that are known to be that, such as bytes that the program wrote as UTF-8 itself.
+
+For bytes that come from elsewhere, from a file or from the C library, use `mu.utf8_decode` of [`mu:encoding`](mialu-standard-library.md), which checks them and says whether they are valid:
 
 ```mialu
+import "mu:encoding"
+
 text_of :: proc(bytes: []Byte) Str ->
-    text, is_ok := utf8_decode(bytes)
+    text, is_ok := mu.utf8_decode(bytes)
     if not is_ok ->
         return "?"
     return text
-
-is_text :: proc(bytes: []Byte) Bool ->
-    _, is_ok := utf8_decode(bytes)
-    return is_ok
 ```
-
-The bytes are valid when they are UTF-8 as [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629) defines it. A byte below 0x80 is a character. Any other character starts with a byte that says how many bytes continue it, and each of them has the bits 10 at the top, so they are from 0x80 to 0xBF. The first byte of a character that has one continuing byte is 0xC2 to 0xDF, of one that has two is 0xE0 to 0xEF, and of one that has three is 0xF0 to 0xF4. Any other first byte, which includes a continuing byte that comes alone, 0xC0 and 0xC1, and 0xF5 and above, is not valid. A character must also be written in as few bytes as it can be, so the byte after 0xE0 is 0xA0 or more and after 0xF0 it is 0x90 or more, a surrogate, which is U+D800 to U+DFFF and is the bytes 0xED 0xA0 0x80 to 0xED 0xBF 0xBF, is not valid, so the byte after 0xED is 0x9F or less, and nothing above U+10FFFF is, so the byte after 0xF4 is 0x8F or less. A character that is cut off by the end of the bytes is not valid either. No bytes at all are valid, and make the empty string.
-
-When the bytes are not valid, the first value is the empty string and the second is `false`, so a program that does not look at the second value gets a string with no characters, and not part of the bytes. The first value can be left out with the name `_`, as above. A call that is given one name, as in `text := utf8_decode(bytes)`, is an error, since it gives two values, and so is a call that is given another number of names. An argument that is not an array or an array slice of `Byte`, such as an array of `Int` or a `Str`, is an error.
-
-The `Str` is a view of the bytes that are given, and not a copy, like a [slice of a string](#strings): nothing is allocated, and the string is good as long as the bytes are, which for an array is until the procedure that has it returns. A string that is returned from a procedure that made it from the array of that procedure points at bytes that are gone. The bytes are not changed by it, and a change to them afterwards is seen by the string, so bytes that are decoded should not be changed while the string is used. The bytes are checked once, when the program runs, which takes as long as there are bytes.
 
 ### make
 
@@ -3504,7 +3498,7 @@ The `x64-win32` target writes an executable file for Windows on x64. See [Build 
 
 The recommendation of [Strings](#strings), to go through a `Str` by byte and to measure it in bytes by converting it to a `[]Byte`, needs a conversion that the language does not have yet. Today a program has no way to read the bytes of a `Str`: it can go through the characters with a for statement, take one with a subscript, take a part with a range and count them with `length_of`, and it can hand the bytes to the C library with `str_to_c_str`, but it cannot see a byte, or count them.
 
-The other direction is the built-in procedure [`utf8_decode`](#utf8_decode), which makes a `Str` of bytes and says whether they are valid UTF-8. The conversion that this section describes would give a `[]Byte` that has the address and the length in bytes of the string, which are the two words that a `Str` is already, so there is nothing to compute and nothing to copy. How it is written is not decided: it could be a [cast](#casts), such as `cast([]Byte)text`, or a [built-in procedure](#built-in-procedures). The `[]Byte` that it gives is read only, since a string is immutable.
+The other direction is the built-in procedure [`bytes_to_str`](#bytes_to_str), and `mu.utf8_decode` of `mu:encoding`, which checks that the bytes are valid UTF-8. The conversion that this section describes would give a `[]Byte` that has the address and the length in bytes of the string, which are the two words that a `Str` is already, so there is nothing to compute and nothing to copy. How it is written is not decided: it could be a [cast](#casts), such as `cast([]Byte)text`, or a [built-in procedure](#built-in-procedures). The `[]Byte` that it gives is read only, since a string is immutable.
 
 ```mialu
 byte_count :: proc(text: Str) Int ->

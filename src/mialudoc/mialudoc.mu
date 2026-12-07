@@ -82,6 +82,7 @@
 ///     `emit_text` for each of its lines.
 package mialudoc
 
+import "mu:encoding"
 import "mu:allocator"
 import "mu:filesystem"
 import "mu:net"
@@ -500,7 +501,7 @@ send_error :: proc(client: mu.Socket, code: Int, reason: Str, with_body: Bool) I
 /// Opens the file whose path is the bytes, which are UTF-8 and are turned into the `Str` that the
 /// standard library takes.
 open_path :: proc(path: []Byte, wide_path: []Byte) (mu.File, mu.File_Error) ->
-    text, is_text := utf8_decode(path)
+    text, is_text := mu.utf8_decode(path)
     if not is_text ->
         return mu.File { handle = INVALID_HANDLE }, .PATH_INVALID
     file, error := mu.file_open(text, .READ, wide_path)
@@ -1028,7 +1029,7 @@ read_title :: proc(arena: ^Arena_Allocator, path: []Byte, title: []Byte, fallbac
 emit_document_cards :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byte) ->
     pattern_bytes := [PATH_BYTES]Byte { .. = 0 }
     pattern_length := make_path(pattern_bytes, directory, "/docs/", pattern_bytes[0:0], "*.md")
-    pattern, is_text := utf8_decode(pattern_bytes[0:pattern_length])
+    pattern, is_text := mu.utf8_decode(pattern_bytes[0:pattern_length])
     if not is_text ->
         return
 
@@ -2150,7 +2151,7 @@ emit_stats_group :: proc(out: ^Output, arena: ^Arena_Allocator, directory: []Byt
     at = put_text(pattern_bytes, at, folder)
     at = put_text(pattern_bytes, at, "/*")
     at = put_text(pattern_bytes, at, extension)
-    pattern, is_text := utf8_decode(pattern_bytes[0:at])
+    pattern, is_text := mu.utf8_decode(pattern_bytes[0:at])
 
     // The pattern of the system also finds the names that only start with the extension, so the
     // end of each name is looked at too.
@@ -2411,7 +2412,7 @@ run_compiler :: proc(directory: []Byte, arguments: Str, output_name: Str, errors
 read_work_file :: proc(directory: []Byte, name: Str, data: []Byte) Int ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := work_path(path, directory, name)
-    text, is_text := utf8_decode(path[0:path_length])
+    text, is_text := mu.utf8_decode(path[0:path_length])
     if not is_text ->
         return -1
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
@@ -2530,7 +2531,7 @@ content_length_of :: proc(head: []Byte) Int ->
 
 /// The text of the bytes, which is empty when they are not UTF-8.
 utf8_decode_or_empty :: proc(bytes: []Byte) Str ->
-    text, is_text := utf8_decode(bytes)
+    text, is_text := mu.utf8_decode(bytes)
     return text
 
 /// Writes all of `bytes` to the file, and says whether the system took them all.
@@ -2548,7 +2549,7 @@ write_all :: proc(file: mu.File, bytes: []Byte) Bool ->
 receive_source :: proc(client: mu.Socket, arena: ^Arena_Allocator, directory: []Byte, first: []Byte, length: Int) Bool ->
     path := [PATH_BYTES]Byte { .. = 0 }
     path_length := work_path(path, directory, "playground.mu")
-    text, is_text := utf8_decode(path[0:path_length])
+    text, is_text := mu.utf8_decode(path[0:path_length])
     if not is_text ->
         return false
     wide_path := [PATH_BYTES * 2 + 2]Byte { .. = 0 }
@@ -2780,7 +2781,7 @@ log_request :: proc(request: []Byte, code: Int) ->
         if request[line_end] == '\r' or request[line_end] == '\n' ->
             break
         line_end += 1
-    line, is_text := utf8_decode(request[0:line_end])
+    line, is_text := mu.utf8_decode(request[0:line_end])
     printf("%lld ", code)
     if is_text ->
         puts(str_to_c_str(line))
@@ -2838,7 +2839,7 @@ read_arguments :: proc(directory: []Byte, host: []Byte) (Int, Int, Bool) ->
 
     port_start, port_end := next_word(arguments, 0)
     if port_end > port_start ->
-        text, is_text := utf8_decode(arguments[port_start:port_end])
+        text, is_text := mu.utf8_decode(arguments[port_start:port_end])
         number, is_number := try_str_to_int(text)
         if not is_text or not is_number or number < 1 or number > 65535 ->
             return 0, 0, false
@@ -2870,7 +2871,7 @@ main :: proc() Int ->
         return 1
 
     printf("mialudoc: http://localhost:%lld/ shows the project at ", port)
-    name, is_text := utf8_decode(directory[0:directory_length])
+    name, is_text := mu.utf8_decode(directory[0:directory_length])
     if is_text ->
         puts(str_to_c_str(name))
     fflush(nil)

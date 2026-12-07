@@ -22,7 +22,7 @@ str_builder_append_str :: proc(builder: ^Str_Builder, text: Str) ->
 /// The `Str` of the bytes of `builder`, which views them without a copy, so it is only good until
 /// the next append, as that can move the bytes.
 str_builder_to_str :: proc(builder: ^Str_Builder) Str ->
-    text, is_valid := utf8_decode(builder.data[:])
+    text, is_valid := mu.utf8_decode(builder.data[:])
     // Only whole UTF-8 characters are ever appended, so the bytes are always valid.
     if not is_valid ->
         return ""
@@ -39,5 +39,5 @@ try_bytes_to_str_ascii :: proc(bytes: []Byte) (Str, Bool) ->
         if value > 127 ->
             return "", false
     // Every character of the ASCII range is one byte of UTF-8, so these bytes are valid.
-    text, is_valid := utf8_decode(bytes)
+    text, is_valid := mu.utf8_decode(bytes)
     return text, is_valid

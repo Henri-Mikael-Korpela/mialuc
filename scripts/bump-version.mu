@@ -18,6 +18,7 @@
 
 package bump_version
 
+import "mu:encoding"
 import "mu:filesystem"
 import "mu:process"
 import "mu:version"
@@ -64,7 +65,7 @@ main :: proc() Int ->
             return 1
         version_bytes = line[:line_length]
 
-    version, is_text := utf8_decode(version_bytes)
+    version, is_text := mu.utf8_decode(version_bytes)
     if not is_text or not mu.is_version(version) ->
         puts("That is not a version of the form MAJOR.MINOR.PATCH, such as 0.5.0, without zeros at the start.")
         return 1

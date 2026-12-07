@@ -9,6 +9,7 @@
 
 package guess_my_number
 
+import "mu:encoding"
 import "mu:filesystem"
 import foreign libc
 
@@ -54,7 +55,7 @@ read_guess :: proc(input: mu.File) Int ->
     if error not= .NONE ->
         return END_OF_INPUT
 
-    text, is_text := utf8_decode(buffer[:length])
+    text, is_text := mu.utf8_decode(buffer[:length])
     if not is_text ->
         return NOT_A_NUMBER
     number, is_number := try_str_to_int(text)

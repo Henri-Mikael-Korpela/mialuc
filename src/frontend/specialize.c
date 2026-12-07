@@ -2854,6 +2854,8 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
                 type = "I32";
             } else if (str_equals(name, STR("str_to_c_str"))) {
                 type = "C_Str";
+            } else if (str_equals(name, STR("bytes_to_str"))) {
+                type = "Str";
             } else if (str_equals(name, STR("make")) && node->first_child != AST_NODE_INDEX_NONE) {
                 return specialize_type_node_text(nodes, node->first_child, text);
             }
@@ -2898,8 +2900,6 @@ static bool specialize_built_in_result_text(Str name, size_t result_index,
         first = STR("Byte");
     } else if (str_equals(name, STR("try_str_to_int"))) {
         first = STR("Int");
-    } else if (str_equals(name, STR("utf8_decode"))) {
-        first = STR("Str");
     }
     if (first.length == 0 || result_index > 1) {
         return false;

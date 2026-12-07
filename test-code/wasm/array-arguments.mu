@@ -4,6 +4,7 @@
 
 package array_arguments
 
+import "mu:encoding"
 import "mu:slices"
 
 /// A part of the program that changes the elements that it is given.
@@ -52,7 +53,7 @@ through_a_pointer :: proc() Int ->
 /// The standard library and the built-in procedures take whole arrays the same way.
 found :: proc() Int ->
     letters := [const]Byte { 'm', 'i', 'a', 'l', 'u' }
-    text, is_text := utf8_decode(letters)
+    text, is_text := mu.utf8_decode(letters)
     if not is_text ->
         return -1
     return mu.find_first_index_of(letters, 'l') * 10 + length_of(text)

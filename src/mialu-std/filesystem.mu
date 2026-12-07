@@ -380,7 +380,7 @@ find_entry_first :: proc(directory_path: Str, target_entry: Str) (Directory_Entr
         at = put_utf8(limit, at, target_entry)
     if at < 0 ->
         return nothing, .BUFFER_TOO_SMALL
-    text, is_text := utf8_decode(path[0:at])
+    text, is_text := mu.utf8_decode(path[0:at])
 
     wide_path := [FIND_PATH_BYTES_MAX * WIDE_PATH_BYTES_PER_BYTE]Byte { .. = 0 }
     characters := int_to_i32(length_of(wide_path) / WIDE_PATH_BYTES_PER_BYTE)

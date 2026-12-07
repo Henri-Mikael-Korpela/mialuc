@@ -11,3 +11,4 @@ console.log("U+10FFFF and no bytes at all are valid:", Boolean(is_largest_valid(
     Boolean(is_nothing_valid()));
 console.log("A slice of the bytes, é€, and one that cuts a character:", Str(decode_middle()),
     Boolean(is_cut_slice_valid()));
+console.log("The strings of an array and of a slice without a check, 21n:", unchecked_length());

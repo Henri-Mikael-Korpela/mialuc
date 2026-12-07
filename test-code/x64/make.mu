@@ -6,6 +6,8 @@
 
 package make_and_destroy
 
+import "mu:encoding"
+
 import foreign libc
 
 foreign libc ->
@@ -104,7 +106,7 @@ slices_of_made :: proc() Int ->
     text[1] = 105
     text[2] = 97
     text[3] = 108
-    word, is_valid := utf8_decode(text[0:3])
+    word, is_valid := mu.utf8_decode(text[0:3])
     if not is_valid ->
         return -1
     return length_of(word)

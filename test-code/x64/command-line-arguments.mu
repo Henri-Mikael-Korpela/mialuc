@@ -9,6 +9,7 @@
 
 package command_line_arguments
 
+import "mu:encoding"
 import "mu:process"
 import foreign libc
 
@@ -19,7 +20,7 @@ main :: proc() Int ->
     buffer := [1024]Byte { .. = 0 }
     length := mu.process_command_line(buffer)
     start := mu.process_arguments_start(buffer[:length])
-    arguments, is_text := utf8_decode(buffer[start:length])
+    arguments, is_text := mu.utf8_decode(buffer[start:length])
     if not is_text ->
         return 1
     puts(str_to_c_str(arguments))

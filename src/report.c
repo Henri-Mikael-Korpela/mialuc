@@ -784,7 +784,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "the value cannot be transmuted to '{subject}'",
         .note = "only a Str can be transmuted, to []Byte, which views the same bytes without a copy. "
                 "Bytes are not transmuted to a Str, as a Str is always valid UTF-8, so use "
-                "utf8_decode, and any other value is converted with cast",
+                "mu.utf8_decode, and any other value is converted with cast",
     },
     [ERROR_CODE_COMPARISON_OPERAND_TYPE_INVALID] = {
         .title = "{detail} cannot be compared with {other}",

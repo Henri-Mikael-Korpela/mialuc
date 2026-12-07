@@ -1112,7 +1112,7 @@ static bool main_constant_type_is_untyped(Constant_Type type) {
 /**
  * Writes the type of the value at `result_index` that the built-in procedure `name` gives, to
  * `text`: `Byte` for the first value of `try_int_to_byte` and `Bool` for the second, `Int` and
- * `Bool` for `try_str_to_int`, `Str` and `Bool` for `utf8_decode`, the type of C and `Bool` for a
+ * `Bool` for `try_str_to_int`, the type of C and `Bool` for a
  * conversion to one, and the one type of the others,
  * which have one value. Returns false when
  * `name` is not a built-in procedure, or it has no value at `result_index`, or the text does not
@@ -1128,14 +1128,12 @@ static bool main_built_in_result_write(Str name, size_t result_index, char *text
         type = result_index == 0 ? "Byte" : "Bool";
     } else if (str_equals(name, STR("try_str_to_int")) && result_index < 2) {
         type = result_index == 0 ? "Int" : "Bool";
-    } else if (str_equals(name, STR("utf8_decode")) && result_index < 2) {
-        type = result_index == 0 ? "Str" : "Bool";
     } else if (result_index == 0) {
         if (str_equals(name, STR("length_of")) || str_equals(name, STR("last_index_of"))) {
             type = "Int";
         } else if (str_equals(name, STR("int_to_i32"))) {
             type = "I32";
-        } else if (str_equals(name, STR("int_to_str"))) {
+        } else if (str_equals(name, STR("int_to_str")) || str_equals(name, STR("bytes_to_str"))) {
             type = "Str";
         } else if (str_equals(name, STR("str_to_c_str"))) {
             type = "C_Str";
@@ -2307,8 +2305,8 @@ static char const *main_built_in_signature(Str name) {
     if (str_equals(name, STR("try_str_to_int"))) {
         return "proc(text: Str) (Int, Bool)";
     }
-    if (str_equals(name, STR("utf8_decode"))) {
-        return "proc(bytes: [N]Byte | []Byte) (Str, Bool)";
+    if (str_equals(name, STR("bytes_to_str"))) {
+        return "proc(bytes: [N]Byte | []Byte) Str";
     }
     if (str_equals(name, STR("make"))) {
         return "proc(type: []T, count: Int) []T";

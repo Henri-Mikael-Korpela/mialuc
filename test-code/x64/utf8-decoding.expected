@@ -34,4 +34,6 @@ a good one then a bad one is 0
 a slice is ok 1
 a slice is é€ 1
 a slice that cuts a character is 0
+an array as it is has 2 characters
+and a slice of it 1
 exit code: 0
