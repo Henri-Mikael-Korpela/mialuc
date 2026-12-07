@@ -47,4 +47,8 @@ main :: proc() Int ->
     wrong += check("lowercase Unicode", mu.str_is_lowercase_unicode("abc ä ω я ß 1"))
     wrong += check("uppercase Unicode", not mu.str_is_lowercase_unicode("Ä") and not mu.str_is_lowercase_unicode("aΩ") and not mu.str_is_lowercase_unicode("𐐀"))
 
+    lower, is_lower := mu.str_to_lowercase_ascii("Content-TYPE @[ Ä")
+    wrong += check("to lowercase ASCII", is_lower and lower == "content-type @[ Ä")
+    mu.deallocate(context.allocator, transmute([]Byte)lower)
+
     return wrong

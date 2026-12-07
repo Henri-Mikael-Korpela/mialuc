@@ -3,4 +3,5 @@ find, 1: 1
 once, 1: 1
 is-ascii, 1: 1
 is-unicode, 1: 1
+to-ascii, 1: 1
 exit code: 0

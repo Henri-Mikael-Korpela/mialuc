@@ -159,6 +159,7 @@ A `Str_Builder` makes a text a part at a time. `str_builder_make` gives an empty
 | `str_split_once(text: Str, separator: Str) (Str, Str, Bool)` | Gives what is before and after the first `separator`, and whether there is one. Without one, or with an empty separator, it is `text`, `""` and `false`. Nothing is copied. |
 | `str_is_lowercase_ascii(text: Str) Bool` | Whether `text` has no letter from `A` to `Z`. Other characters do not count. |
 | `str_is_lowercase_unicode(text: Str) Bool` | Whether no character of `text` has a lowercase letter in Unicode. A text without letters is lowercase. |
+| `str_to_lowercase_ascii(text: Str) (Str, Bool)` | Gives a copy of `text` with `A` to `Z` in lowercase, in memory of `context.allocator`, and whether there was memory. |
 | `try_bytes_to_str_ascii(bytes: []Byte) (Str, Bool)` | Gives the `Str` of `bytes`, and whether it could be made: when a byte is 128 or more, which is not a character of the ASCII range, the `Str` is empty and the second value is `false`. |
 
 ```

@@ -1,6 +1,7 @@
 /// Strings: making a `Str` of bytes. They work on every target, as they only use the language itself.
 package mu
 
+import "mu:allocator"
 import "mu:encoding"
 import "mu:unicode"
 
@@ -141,6 +142,23 @@ str_split_once :: proc(text: Str, separator: Str) (Str, Str, Bool) ->
     before_count := length_of(bytes) - length_of(transmute([]Byte)rest)
     after_start := before_count + length_of(transmute([]Byte)separator)
     return bytes_to_str(bytes[:before_count]), bytes_to_str(bytes[after_start:]), true
+
+/// Gives a copy of `text` with the letters from `A` to `Z` as lowercase ones, and other characters as
+/// they are, and whether there was memory for it. The memory is of `context.allocator`: give it back
+/// with `mu.deallocate(context.allocator, transmute([]Byte)lowercase)`.
+str_to_lowercase_ascii :: proc(text: Str) (Str, Bool) ->
+    bytes := transmute([]Byte)text
+    copy, is_given := mu.allocate(context.allocator, length_of(bytes))
+    if not is_given ->
+        return "", false
+    for index in 0..<length_of(bytes) ->
+        value := bytes[index]
+        if value >= 'A' and value <= 'Z' ->
+            // A lowercase letter of ASCII is 32 after its uppercase one, so it is a `Byte`.
+            lowered, _ := try_int_to_byte(cast(Int)value + 32)
+            value = lowered
+        copy[index] = value
+    return bytes_to_str(copy), true
 
 /// Makes a `Str` of `bytes`, which is a text of the ASCII range only, and says whether it could: the
 /// second value is `false`, and the `Str` is empty, when a byte is 128 or more, which is not a
