@@ -380,6 +380,7 @@
             "scope resolution": "scope-resolution",
             transmute: "transmute",
             context: "context",
+            "contextless procedures": "contextless",
             "general-purpose allocator": "general-purpose-allocator",
             "UTF-8 decoding": "utf8-decoding",
             strings: "strings",
@@ -396,7 +397,7 @@
          * foreign-functions.imports.js. The other examples have no such file, and the section
          * stays empty for them.
          */
-        const EXAMPLES_WITH_IMPORTS = new Set(["c-strings", "constants", "dynamic-arrays", "foreign-functions", "integers"]);
+        const EXAMPLES_WITH_IMPORTS = new Set(["c-strings", "constants", "contextless", "dynamic-arrays", "foreign-functions", "integers"]);
 
         // Waits this long after the last key press before compiling, so that typing does not send
         // a request per key.
@@ -413,7 +414,7 @@
             mialu: [
                 ["comment", /\/\/.*/],
                 ["string", /"(?:[^"\\\n]|\\(?:[abefnrtv\\'"]|[0-7]{3}|x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|U[\dA-Fa-f]{8}))*"|'(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^'\\\n]|\\(?:[abefnrtv\\'"]|[0-7]{3}|x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|U[\dA-Fa-f]{8}))'/],
-                ["attribute", /#(?:[ \t]*\([ \t]*[A-Za-z_]\w*[ \t]*\))+|#[ \t]*\([ \t]*(?:[A-Za-z_]\w*\.)?[A-Za-z_]\w*/],
+                ["attribute", /(?<=\bproc[ \t]*)#[ \t]*\([^()\n]*\)|#(?:[ \t]*\([ \t]*[A-Za-z_]\w*[ \t]*\))+|#[ \t]*\([ \t]*(?:[A-Za-z_]\w*\.)?[A-Za-z_]\w*/],
                 ["label", /(?<=(?:^|\n)[ \t]*|defer[ \t]+):[A-Za-z_]\w*/],
                 ["keyword", /\b(?:proc|attr|return|if|else|for|in|break|case|cast|const|context|continue|defer|dynamic|enum|match|struct|transmute|type_id|type_info_of|type_of|union|foreign|import|package|and|or|mod|rem)\b|\bnot\b(?!=)/],
                 ["literal", /\b(?:true|false|nil)\b/],

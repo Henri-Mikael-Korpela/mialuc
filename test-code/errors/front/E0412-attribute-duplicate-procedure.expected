@@ -1,0 +1,8 @@
+error[E0412]: the attribute 'contextless' is given twice
+ --> test-code/errors/front/E0412-attribute-duplicate-procedure.mu:3:30
+  |
+1 | package e0412_attribute_duplicate_procedure
+2 |
+3 | alone :: proc #(contextless, contextless) () Int ->
+  |                              ^^^^^^^^^^^ given again here
+4 |     return 1

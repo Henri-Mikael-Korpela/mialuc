@@ -430,6 +430,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "the attribute '{subject}' is given twice",
         .label = "given again here",
     },
+    [ERROR_CODE_PROCEDURE_ATTRIBUTE_UNKNOWN] = {
+        .title = "'{subject}' is not an attribute of a procedure",
+        .label = "unknown attribute",
+        .note = "the only attribute of a procedure is 'contextless'",
+    },
     [ERROR_CODE_ATTRIBUTE_UNKNOWN] = {
         .title = "'{subject}' is not an attribute of a global variable",
         .label = "unknown attribute",
@@ -747,6 +752,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_ARRAY_LENGTH_MISMATCH] = {
         .title = "the array of '{subject}' has a different number of elements than the length in "
                  "its type",
+    },
+    [ERROR_CODE_CONTEXT_MISSING] = {
+        .title = "'{subject}' needs a context, and a contextless procedure has none",
+        .label = "needs a context",
+        .help = "mark what is called #(contextless) too, or take the mark off the procedure",
     },
     [ERROR_CODE_CALL_ARGUMENT_COUNT_MISMATCH] = {
         .title = "the call of '{subject}' has a different number of arguments than the procedure "
@@ -1178,6 +1188,7 @@ static Error_Code const REPORT_SEMANTIC_CODES[] = {
     [SEMANTIC_STATUS_ASSIGNMENT_TARGET_NOT_VARIABLE] = ERROR_CODE_ASSIGNMENT_TARGET_NOT_VARIABLE,
     [SEMANTIC_STATUS_ASSIGNMENT_TARGET_ITERATOR] = ERROR_CODE_ASSIGNMENT_TARGET_ITERATOR,
     [SEMANTIC_STATUS_CALL_TARGET_NOT_PROCEDURE] = ERROR_CODE_CALL_TARGET_NOT_PROCEDURE,
+    [SEMANTIC_STATUS_CONTEXT_MISSING] = ERROR_CODE_CONTEXT_MISSING,
     [SEMANTIC_STATUS_ATTRIBUTE_DUPLICATE] = ERROR_CODE_ATTRIBUTE_DUPLICATE,
     [SEMANTIC_STATUS_ATTRIBUTE_UNKNOWN] = ERROR_CODE_ATTRIBUTE_UNKNOWN,
     [SEMANTIC_STATUS_MATCH_ATTRIBUTE_UNKNOWN] = ERROR_CODE_MATCH_ATTRIBUTE_UNKNOWN,
@@ -1242,6 +1253,8 @@ static Error_Code const REPORT_PACKAGE_CODES[] = {
 // The code of each status of the parser.
 static Error_Code const REPORT_PARSE_CODES[] = {
     [PARSE_STATUS_NODE_LIMIT] = ERROR_CODE_NODE_LIMIT,
+    [PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE] = ERROR_CODE_ATTRIBUTE_DUPLICATE,
+    [PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN] = ERROR_CODE_PROCEDURE_ATTRIBUTE_UNKNOWN,
     [PARSE_STATUS_RETURN_VALUE_MISSING] = ERROR_CODE_RETURN_VALUE_MISSING,
     [PARSE_STATUS_UNEXPECTED_TOKEN] = ERROR_CODE_UNEXPECTED_TOKEN,
 };
@@ -1292,6 +1305,7 @@ static Error_Code const REPORT_X64_CODES[] = {
     [X64_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH] = ERROR_CODE_CALL_ARGUMENT_COUNT_MISMATCH,
     [X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH] = ERROR_CODE_CALL_ARGUMENT_TYPE_MISMATCH,
     [X64_BUILD_STATUS_CALL_RESULT_MISSING] = ERROR_CODE_CALL_RESULT_MISSING,
+    [X64_BUILD_STATUS_CONTEXT_MISSING] = ERROR_CODE_CONTEXT_MISSING,
     [X64_BUILD_STATUS_CALL_TARGET_NOT_PROCEDURE] = ERROR_CODE_CALL_TARGET_NOT_POINTER,
     [X64_BUILD_STATUS_CAST_INVALID] = ERROR_CODE_CAST_INVALID,
     [X64_BUILD_STATUS_TRANSMUTE_INVALID] = ERROR_CODE_TRANSMUTE_INVALID,
@@ -1363,6 +1377,7 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH] = ERROR_CODE_CALL_ARGUMENT_COUNT_MISMATCH,
     [WASM_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH] = ERROR_CODE_CALL_ARGUMENT_TYPE_MISMATCH,
     [WASM_BUILD_STATUS_CALL_RESULT_MISSING] = ERROR_CODE_CALL_RESULT_MISSING,
+    [WASM_BUILD_STATUS_CONTEXT_MISSING] = ERROR_CODE_CONTEXT_MISSING,
     [WASM_BUILD_STATUS_CALL_TARGET_NOT_PROCEDURE] = ERROR_CODE_CALL_TARGET_NOT_POINTER,
     [WASM_BUILD_STATUS_CAST_INVALID] = ERROR_CODE_CAST_INVALID,
     [WASM_BUILD_STATUS_TRANSMUTE_INVALID] = ERROR_CODE_TRANSMUTE_INVALID,
@@ -1612,6 +1627,12 @@ void report_parse_error(Reporter const *reporter, char const *path, Str source, 
     // Only the end of the file is at the end of the source, which is not a byte of it.
     if (source.length > 0 && offset >= source.length) {
         offset = source.length - 1;
+    }
+
+    // The errors of attributes quote the name themselves.
+    if (result.status == PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE ||
+        result.status == PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN) {
+        subject = str_make(source.bytes + offset, length);
     }
 
     Error_Code code = REPORT_PARSE_CODES[result.status];

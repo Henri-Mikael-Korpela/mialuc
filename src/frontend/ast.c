@@ -468,6 +468,48 @@ bool ast_parameter_is_context(Ast_Node const *parameter) {
     return str_equals(parameter->payload.parameter.name, ast_context_name());
 }
 
+bool ast_signature_takes_context(Ast_Node const *nodes, Ast_Node_Index signature) {
+    assert(nodes[signature].node_type == AST_NODE_TYPE_PROCEDURE ||
+           nodes[signature].node_type == AST_NODE_TYPE_PROCEDURE_TYPE);
+
+    Ast_Node_Index first = nodes[signature].first_child;
+    if (first == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    if (nodes[signature].node_type == AST_NODE_TYPE_PROCEDURE) {
+        return nodes[first].node_type == AST_NODE_TYPE_PARAMETER &&
+               ast_parameter_is_context(&nodes[first]);
+    }
+    // The type of the hidden parameter is told from a `^Context` that the source writes by where
+    // the bytes of its name are.
+    if (nodes[first].node_type != AST_NODE_TYPE_POINTER_TYPE) {
+        return false;
+    }
+    Ast_Node const *target = &nodes[nodes[first].first_child];
+    return target->node_type == AST_NODE_TYPE_TYPE_NAME &&
+           target->payload.type_name.name.bytes == AST_CONTEXT_TYPE_NAME;
+}
+
+void ast_call_context_take_out(Ast_Node *nodes, Ast_Node_Index call) {
+    assert(nodes[call].node_type == AST_NODE_TYPE_CALL);
+
+    // A tree is analyzed and built more than once, so what is first is only taken out when it is
+    // the one that the parser made.
+    Ast_Node_Index context = nodes[call].first_child;
+    if (context == AST_NODE_INDEX_NONE || nodes[context].node_type != AST_NODE_TYPE_IDENTIFIER ||
+        nodes[context].result_count != AST_CONTEXT_ARGUMENT_MARK) {
+        return;
+    }
+
+    nodes[call].first_child = nodes[context].next_sibling;
+    if (nodes[call].first_child == AST_NODE_INDEX_NONE) {
+        nodes[call].last_child = AST_NODE_INDEX_NONE;
+    }
+    nodes[context].next_sibling = AST_NODE_INDEX_NONE;
+    nodes[context].node_type = AST_NODE_TYPE_LABEL;
+    nodes[context].payload.label.name = STR_EMPTY;
+}
+
 Str ast_definition_name(Ast_Node const *definition) {
     assert(definition != NULL);
     assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION ||

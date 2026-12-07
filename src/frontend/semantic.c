@@ -59,8 +59,8 @@ static bool             semantic_attributes_check   (Semantic_Analyzer *analyzer
                                                      Ast_Node_Index node, Str known,
                                                      Semantic_Status unknown_status,
                                                      bool *has_known);
-static void             semantic_call_context_take_out(Semantic_Analyzer *analyzer,
-                                                       Ast_Node_Index call);
+static bool             semantic_is_contextless     (Semantic_Analyzer const *analyzer,
+                                                     Ast_Node_Index procedure);
 static bool             semantic_call_resolve       (Semantic_Analyzer *analyzer,
                                                      Ast_Node_Index procedure,
                                                      Ast_Node_Index statement,
@@ -1266,6 +1266,9 @@ static bool semantic_identifier_resolve(Semantic_Analyzer *analyzer, Ast_Node_In
         binding = semantic_definition_find(analyzer, name);
     }
     if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+        if (str_equals(name, ast_context_name()) && semantic_is_contextless(analyzer, procedure)) {
+            return semantic_fail(analyzer, SEMANTIC_STATUS_CONTEXT_MISSING, name);
+        }
         return semantic_fail(analyzer, SEMANTIC_STATUS_IDENTIFIER_UNKNOWN, name);
     }
 
@@ -1291,6 +1294,15 @@ static bool semantic_identifier_resolve(Semantic_Analyzer *analyzer, Ast_Node_In
     }
 
     return true;
+}
+
+/**
+ * Returns whether `procedure` is a procedure of the program that has no context.
+ */
+static bool semantic_is_contextless(Semantic_Analyzer const *analyzer, Ast_Node_Index procedure) {
+    return procedure != AST_NODE_INDEX_NONE &&
+           analyzer->nodes[procedure].node_type == AST_NODE_TYPE_PROCEDURE &&
+           not ast_signature_takes_context(analyzer->nodes, procedure);
 }
 
 /**
@@ -1327,7 +1339,7 @@ static bool semantic_call_resolve(Semantic_Analyzer *analyzer, Ast_Node_Index pr
         // A built-in procedure is what is called when the program has no name of its own, and the
         // call keeps the kind `SEMANTIC_BINDING_KIND_NONE` for the target to recognize by name.
         if (semantic_is_built_in_procedure(name)) {
-            semantic_call_context_take_out(analyzer, call);
+            ast_call_context_take_out(analyzer->nodes, call);
             return semantic_call_type_arguments_check(analyzer, call, AST_NODE_INDEX_NONE);
         }
         return semantic_fail(analyzer, SEMANTIC_STATUS_IDENTIFIER_UNKNOWN, name);
@@ -1343,38 +1355,14 @@ static bool semantic_call_resolve(Semantic_Analyzer *analyzer, Ast_Node_Index pr
     }
 
     analyzer->bindings[call] = binding;
-    // A foreign procedure has no context, which is for the procedures of the language.
-    if (ast_procedure_is_foreign(analyzer->nodes, value)) {
-        semantic_call_context_take_out(analyzer, call);
+    // A foreign or contextless procedure takes none, and a procedure that takes one cannot be
+    // called by a procedure that has none to give.
+    if (not ast_signature_takes_context(analyzer->nodes, value)) {
+        ast_call_context_take_out(analyzer->nodes, call);
+    } else if (semantic_is_contextless(analyzer, procedure)) {
+        return semantic_fail(analyzer, SEMANTIC_STATUS_CONTEXT_MISSING, name);
     }
     return semantic_call_type_arguments_check(analyzer, call, value);
-}
-
-/**
- * Takes the hidden first argument, the context, out of `call`, which the parser gave every call:
- * the procedures that it is not for are the built-in ones and the foreign ones, which have no
- * context to take. The node stays in the buffer, as nodes do, but is no one's child, and it is made
- * a label, which no stage that goes through all the nodes looks at.
- */
-static void semantic_call_context_take_out(Semantic_Analyzer *analyzer, Ast_Node_Index call) {
-    assert(analyzer->nodes[call].node_type == AST_NODE_TYPE_CALL);
-
-    // The specialized copy of the tree is analyzed again, and its calls that had the context taken
-    // out have none, so what is first is only taken out when it is the one that the parser made.
-    Ast_Node_Index context = analyzer->nodes[call].first_child;
-    if (context == AST_NODE_INDEX_NONE ||
-        analyzer->nodes[context].node_type != AST_NODE_TYPE_IDENTIFIER ||
-        analyzer->nodes[context].result_count != AST_CONTEXT_ARGUMENT_MARK) {
-        return;
-    }
-
-    analyzer->nodes[call].first_child = analyzer->nodes[context].next_sibling;
-    if (analyzer->nodes[call].first_child == AST_NODE_INDEX_NONE) {
-        analyzer->nodes[call].last_child = AST_NODE_INDEX_NONE;
-    }
-    analyzer->nodes[context].next_sibling = AST_NODE_INDEX_NONE;
-    analyzer->nodes[context].node_type = AST_NODE_TYPE_LABEL;
-    analyzer->nodes[context].payload.label.name = STR_EMPTY;
 }
 
 /**

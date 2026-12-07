@@ -1,0 +1,9 @@
+error[E0552]: 'needs_context' needs a context, and a contextless procedure has none
+ --> test-code/errors/front/E0552-context-missing.mu:7:12
+  |
+5 |
+6 | alone :: proc #(contextless) () Int ->
+7 |     return needs_context()
+  |            ^^^^^^^^^^^^^ needs a context
+  |
+  = help: mark what is called #(contextless) too, or take the mark off the procedure

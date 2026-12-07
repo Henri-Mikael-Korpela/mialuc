@@ -101,6 +101,11 @@ typedef enum {
      */
     X64_BUILD_STATUS_CALL_RESULT_MISSING,
     /**
+     * A call, in a contextless procedure, through a pointer to a procedure that takes the context.
+     * The subject is the name.
+     */
+    X64_BUILD_STATUS_CONTEXT_MISSING,
+    /**
      * The call of a variable, a parameter or a global variable that does not hold a pointer to a
      * procedure.
      * The subject is its name.

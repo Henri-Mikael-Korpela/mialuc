@@ -972,3 +972,32 @@ test("transmute says what it is, and the name that it is given has the type that
         assert.strictEqual((await request("shutdown", null)).result, null);
     });
 });
+
+test("a contextless procedure says so in its signature", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///contextless.mu";
+        const text = [
+            "package contextless_hover",
+            "",
+            "add :: proc #(contextless) (a: Int, b: Int) Int ->",
+            "    return a + b",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = await request("textDocument/hover", {
+            textDocument: { uri }, position: { line: 2, character: 1 },
+        });
+        assert.match(hover.result.contents.value, /add: proc #\(contextless\) \(a: Int, b: Int\) Int/);
+        assert.strictEqual((await request("shutdown", null)).result, null);
+    });
+});

@@ -1,0 +1,10 @@
+error[E0204]: 'fast' is not an attribute of a procedure
+ --> test-code/errors/front/E0204-procedure-attribute-unknown.mu:3:30
+  |
+1 | package e0204_procedure_attribute_unknown
+2 |
+3 | alone :: proc #(contextless, fast) () Int ->
+  |                              ^^^^ unknown attribute
+4 |     return 1
+  |
+  = note: the only attribute of a procedure is 'contextless'

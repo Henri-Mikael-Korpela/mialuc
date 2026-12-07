@@ -586,7 +586,8 @@ typedef struct {
  */
 typedef struct {
     X64_Writer writer;
-    Ast_Node const *nodes;
+    // Not const, as the context is taken out of calls, see `ast_call_context_take_out`.
+    Ast_Node *nodes;
     // The definitions of the module by their names, which the analysis made.
     Name_Table definitions;
     Semantic_Binding const *bindings;
@@ -925,6 +926,8 @@ static bool         x64_procedure_address_write  (X64_Builder *builder, size_t p
 static void         x64_procedure_layout         (X64_Builder *builder, Ast_Node_Index procedure);
 static bool         x64_procedure_uses_temporary (X64_Builder const *builder,
                                                   Ast_Node_Index procedure);
+static bool         x64_pointer_calls_context_resolve(X64_Builder *builder,
+                                                      Ast_Node_Index definition);
 static bool         x64_procedure_write          (X64_Builder *builder, size_t position);
 static bool         x64_range_assignment_write   (X64_Builder *builder, Ast_Node_Index statement);
 static int64_t      x64_range_length_known       (X64_Builder const *builder,
@@ -1304,7 +1307,7 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
     // The bindings are of this tree, one for each node.
     assert(bindings.length == nodes.length);
 
-    Ast_Node const *node_elements = nodes.elements;
+    Ast_Node *node_elements = nodes.elements;
     assert(node_elements[root].node_type == AST_NODE_TYPE_MODULE);
 
     // The headers of the sections follow the optional header, and the headers take whole units of
@@ -1798,6 +1801,7 @@ static bool x64_main_check(X64_Builder *builder) {
         }
         // The only parameter is the hidden context, which the start of the program gives.
         if (x64_parameter_count(builder, procedure) != 1 ||
+            not ast_signature_takes_context(builder->nodes, procedure) ||
             x64_return_type(builder, procedure).kind != X64_TYPE_KIND_INT) {
             return x64_fail(builder, X64_BUILD_STATUS_MAIN_INVALID, name);
         }
@@ -2407,6 +2411,44 @@ static void x64_procedure_layout(X64_Builder *builder, Ast_Node_Index procedure)
 }
 
 /**
+ * The parser gives every call the context, and the type of a pointer to a procedure, which says
+ * whether it takes it, is only known here: the calls of `definition` through a pointer that takes
+ * none have it taken out. The types of the variables of the procedure must have been worked out.
+ * Returns false after it recorded an error, which is a pointer that takes the context in a
+ * contextless procedure.
+ */
+static bool x64_pointer_calls_context_resolve(X64_Builder *builder, Ast_Node_Index definition) {
+    Ast_Node_Index end = builder->nodes[definition].next_sibling;
+    if (end == AST_NODE_INDEX_NONE || end < definition) {
+        end = (Ast_Node_Index)builder->node_count;
+    }
+    bool has_context =
+        ast_signature_takes_context(builder->nodes, builder->nodes[definition].first_child);
+
+    for (Ast_Node_Index node = definition; node < end; node += 1) {
+        if (builder->nodes[node].node_type != AST_NODE_TYPE_CALL) {
+            continue;
+        }
+        Semantic_Binding_Kind kind = builder->bindings[node].kind;
+        if (kind != SEMANTIC_BINDING_KIND_PARAMETER && kind != SEMANTIC_BINDING_KIND_VARIABLE &&
+            kind != SEMANTIC_BINDING_KIND_GLOBAL) {
+            continue;
+        }
+        Ast_Node_Index signature = x64_call_procedure(builder, node);
+        if (signature == AST_NODE_INDEX_NONE) {
+            continue;
+        }
+        if (not ast_signature_takes_context(builder->nodes, signature)) {
+            ast_call_context_take_out(builder->nodes, node);
+        } else if (not has_context) {
+            return x64_fail(builder, X64_BUILD_STATUS_CONTEXT_MISSING,
+                            builder->nodes[node].payload.call.name);
+        }
+    }
+    return true;
+}
+
+/**
  * Writes the procedure at `position` of the module: it keeps `rbp` and sets it to the stack
  * pointer, so that the arguments, which are kept above it, and the variables, which are kept below
  * it, are found at the same distance from it whatever the procedure does. It copies the registers
@@ -2453,6 +2495,9 @@ static bool x64_procedure_write(X64_Builder *builder, size_t position) {
     }
 
     x64_procedure_layout(builder, procedure);
+    if (not x64_pointer_calls_context_resolve(builder, definition)) {
+        return false;
+    }
     builder->stack_words = 0;
     builder->stack_words_max = 0;
     builder->outgoing_words_max = 0;
@@ -9387,6 +9432,8 @@ static bool x64_signature_equals(X64_Builder const *builder, Ast_Node_Index firs
                                  Ast_Node_Index second) {
     size_t parameter_count = x64_parameter_count(builder, second);
     if (x64_parameter_count(builder, first) != parameter_count ||
+        ast_signature_takes_context(builder->nodes, first) !=
+            ast_signature_takes_context(builder->nodes, second) ||
         not x64_returns_equal(builder, first, second)) {
         return false;
     }

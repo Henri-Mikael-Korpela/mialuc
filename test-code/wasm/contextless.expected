@@ -1,0 +1,4 @@
+A contextless procedure, 5n: 5n
+It calls others of its kind, 6n: 6n
+A pointer to a function of JavaScript, 42n: 42n
+exit code: 0

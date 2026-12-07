@@ -199,6 +199,11 @@ typedef enum {
     SEMANTIC_STATUS_DEFER_STATEMENT_INVALID,
     SEMANTIC_STATUS_DEFINITION_NAME_DUPLICATE,
     /**
+     * A contextless procedure that uses `context`, or that calls a procedure that takes it.
+     * The subject is the name that it uses.
+     */
+    SEMANTIC_STATUS_CONTEXT_MISSING,
+    /**
      * Two members of one enum with the same name.
      * The subject is the second one.
      */

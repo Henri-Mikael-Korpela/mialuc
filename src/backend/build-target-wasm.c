@@ -326,7 +326,8 @@ typedef struct {
  */
 typedef struct {
     Wasm_Writer writer;
-    Ast_Node const *nodes;
+    // Not const, as the context is taken out of calls, see `ast_call_context_take_out`.
+    Ast_Node *nodes;
     // The definitions of the module by their names, which the analysis made.
     Name_Table definitions;
     // The parents, the signatures and the numbers of the nodes: the place of a string in the data,
@@ -605,6 +606,7 @@ static size_t          wasm_function_count                    (Wasm_Builder cons
                                                                bool is_foreign);
 static size_t          wasm_function_index                    (Wasm_Builder const *builder,
                                                                Ast_Node_Index definition);
+static bool            wasm_pointer_calls_context_resolve     (Wasm_Builder *builder);
 static bool            wasm_constant_is_foreign               (Wasm_Builder const *builder,
                                                                Ast_Node_Index definition);
 static void            wasm_build_import_section              (Wasm_Builder *builder,
@@ -1093,7 +1095,7 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     assert(bindings.length == nodes.length);
     assert(constants.length == nodes.length);
 
-    Ast_Node const *node_elements = nodes.elements;
+    Ast_Node *node_elements = nodes.elements;
     Semantic_Binding const *binding_elements = bindings.elements;
     assert(node_elements[root].node_type == AST_NODE_TYPE_MODULE);
 
@@ -1165,6 +1167,9 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     }
     if (is_ok) {
         is_ok = wasm_check_globals(&builder);
+    }
+    if (is_ok) {
+        is_ok = wasm_pointer_calls_context_resolve(&builder);
     }
     if (is_ok) {
         wasm_globals_number(&builder);
@@ -1509,6 +1514,41 @@ static Ast_Node_Index wasm_constant_find(Wasm_Builder const *builder, Ast_Node_I
     }
 
     return AST_NODE_INDEX_NONE;
+}
+
+/**
+ * The parser gives every call the context, and the type of a pointer to a procedure, which says
+ * whether it takes it, is only known here: the calls through a pointer that takes none have it
+ * taken out. Returns false after it recorded an error, which is a pointer that takes the context in
+ * a contextless procedure.
+ */
+static bool wasm_pointer_calls_context_resolve(Wasm_Builder *builder) {
+    bool has_context = false;
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        // The nodes of a procedure come after its own, up to the next one.
+        if (builder->nodes[node].node_type == AST_NODE_TYPE_PROCEDURE) {
+            has_context = ast_signature_takes_context(builder->nodes, node);
+        }
+        if (builder->nodes[node].node_type != AST_NODE_TYPE_CALL) {
+            continue;
+        }
+        Semantic_Binding_Kind kind = builder->bindings[node].kind;
+        if (kind != SEMANTIC_BINDING_KIND_PARAMETER && kind != SEMANTIC_BINDING_KIND_VARIABLE &&
+            kind != SEMANTIC_BINDING_KIND_GLOBAL) {
+            continue;
+        }
+        Ast_Node_Index signature = wasm_call_signature(builder, node);
+        if (signature == AST_NODE_INDEX_NONE) {
+            continue;
+        }
+        if (not ast_signature_takes_context(builder->nodes, signature)) {
+            ast_call_context_take_out(builder->nodes, node);
+        } else if (not has_context) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_CONTEXT_MISSING,
+                             builder->nodes[node].payload.call.name);
+        }
+    }
+    return true;
 }
 
 /**
@@ -2472,7 +2512,8 @@ static bool wasm_wrapper_is_needed(Wasm_Builder const *builder, Ast_Node_Index d
         return false;
     }
     Ast_Node_Index value = builder->nodes[definition].first_child;
-    return builder->nodes[value].node_type == AST_NODE_TYPE_PROCEDURE;
+    return builder->nodes[value].node_type == AST_NODE_TYPE_PROCEDURE &&
+           ast_signature_takes_context(builder->nodes, value);
 }
 
 /**
@@ -10643,7 +10684,9 @@ static bool wasm_signature_equals(Wasm_Builder const *builder, Ast_Node_Index fi
     }
 
     size_t parameter_count = wasm_signature_parameter_count(builder, first);
-    if (parameter_count != wasm_signature_parameter_count(builder, second)) {
+    if (parameter_count != wasm_signature_parameter_count(builder, second) ||
+        ast_signature_takes_context(builder->nodes, first) !=
+            ast_signature_takes_context(builder->nodes, second)) {
         return false;
     }
     for (size_t i = 0; i < parameter_count; i += 1) {

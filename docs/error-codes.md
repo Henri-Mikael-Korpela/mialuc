@@ -74,6 +74,7 @@ These are found when the tokens are put together into the syntax tree, see the [
 | E0201 | more than 1048576 syntax tree nodes | The program has more nodes than the compiler allocates. |
 | E0202 | unexpected `token` | The token is not what the grammar takes there. The label says what it takes. When the line ends where the grammar wants more, as when a foreign procedure has no `->` and `...`, the token is `end of the line` and the error is at the end of that line, and at the end of the file it is `end of the file`. |
 | E0203 | 'return' has no value, but the procedure returns T | A `return` with nothing after it, in a procedure that has a return type. The label says which type was expected. |
+| E0204 | 'name' is not an attribute of a procedure | The only one is `contextless`. |
 
 ## E0301 - E0399: the packages that a program imports
 
@@ -111,7 +112,7 @@ These are found when the names of the program are resolved, see [Scope resolutio
 | E0409 | 'name' is not a variable, so it cannot be assigned to | A parameter or a constant is assigned to. |
 | E0410 | 'name' is the iterator of a for loop, so it cannot be assigned to | |
 | E0411 | 'name' is not a procedure, so it cannot be called | |
-| E0412 | the attribute 'name' is given twice | Of a global variable, of a match statement or of a field of a struct. |
+| E0412 | the attribute 'name' is given twice | Of a global variable, of a match statement, of a field of a struct or of a procedure. |
 | E0413 | 'name' is not an attribute of a global variable | The only one is `static`. |
 | E0414 | 'name' is not an attribute of a match statement | The only one is `partial`. |
 | E0415 | global variable 'name' must have the attribute #(static) | A global variable has static storage duration. |
@@ -230,6 +231,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0549 | an operand of a bitwise operator at 'name' is not of a type that it takes | An operand of a bitwise operator is an Int, an I32, an I64, a U32, a U64, a C_Int, a C_UInt, a Byte or a member of an enum, and is of the type of the other operand. Use 'and', 'or' and 'not' for truth values. A shift takes an integer that is not a member of an enum, and its count is an integer. |
 | E0550 | a range of N elements cannot be assigned M elements | The range on the left of `=` and the value are labeled with their lengths, which are both known when the program is compiled: those of arrays and of slices with constant bounds. When one is only known when the program runs, the program traps instead. Assign as many elements as the range has. |
 | E0551 | the value cannot be transmuted to 'name' | Only a Str can be transmuted, to []Byte, which views the same bytes without a copy. Bytes are not transmuted to a Str, as a Str is always valid UTF-8, so use `utf8_decode`, and any other value is converted with `cast`. |
+| E0552 | 'name' needs a context, and a contextless procedure has none | A procedure that is marked `#(contextless)` uses `context`, or calls a procedure that takes it, directly or through a pointer. Mark what is called `#(contextless)` too, or take the mark off the procedure. |
 
 ## E0601 - E0699: what the x64 target rejects
 

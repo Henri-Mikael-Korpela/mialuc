@@ -11,6 +11,12 @@ typedef enum {
     PARSE_STATUS_OK,
     PARSE_STATUS_NODE_LIMIT,
     /**
+     * An attribute that a procedure has twice, and a name that is no attribute of a procedure.
+     * `error_token_index` is the name.
+     */
+    PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE,
+    PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN,
+    /**
      * A `return` without a value in a procedure that has a return type.
      * `expected` is the return type, as the source writes it, which is a view of the source, and
      * `error_token_index` is the token after the `return`.

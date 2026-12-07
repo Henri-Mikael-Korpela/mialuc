@@ -1301,7 +1301,11 @@ static bool main_procedure_text_write(Ast_Node const *nodes, Ast_Node_Index proc
     assert(nodes != NULL);
     assert(nodes[procedure].node_type == AST_NODE_TYPE_PROCEDURE);
 
-    int written = snprintf(text, text_size_bytes, "proc(");
+    // The mark of a contextless procedure is part of its signature. A foreign one has no context
+    // either, but no mark.
+    bool is_marked = not ast_signature_takes_context(nodes, procedure) &&
+                     not ast_procedure_is_foreign(nodes, procedure);
+    int written = snprintf(text, text_size_bytes, is_marked ? "proc #(contextless) (" : "proc(");
     if (written < 0 || (size_t)written >= text_size_bytes) {
         return false;
     }

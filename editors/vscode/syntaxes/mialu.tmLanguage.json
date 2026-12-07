@@ -16,6 +16,9 @@
             "include": "#runes"
         },
         {
+            "include": "#procedure-attributes"
+        },
+        {
             "include": "#attributes"
         },
         {
@@ -111,6 +114,31 @@
             "name": "string.quoted.single.mialu",
             "comment": "A rune literal is one character between single quotes, which can be any character, as in 'A', '芋' and '🚀', or an escape sequence: a backslash and one of a b e f n r t v \\ ' or \", three octal digits, x and two hexadecimal digits, u and four, or U and eight, as in '\\n' and '\\u0123'. A literal that has more than one character is not colored.",
             "match": "'(?:[^'\\\\\\n]|\\\\(?:[abefnrtv\\\\'\\\"]|[0-7]{3}|x\\h{2}|u\\h{4}|U\\h{8}))'"
+        },
+        "procedure-attributes": {
+            "name": "meta.attribute.mialu",
+            "comment": "The attributes of a procedure, as in proc #(contextless) (a: Int): names separated by commas. The list ends at its parenthesis, as what follows is the parameters.",
+            "begin": "(?<=\\bproc)[ \\t]*(#)[ \\t]*(\\()",
+            "beginCaptures": {
+                "1": {
+                    "name": "punctuation.definition.attribute.mialu"
+                },
+                "2": {
+                    "name": "punctuation.definition.attribute.begin.mialu"
+                }
+            },
+            "end": "(\\))|(?=$)",
+            "endCaptures": {
+                "1": {
+                    "name": "punctuation.definition.attribute.end.mialu"
+                }
+            },
+            "patterns": [
+                {
+                    "match": "[A-Za-z_][A-Za-z0-9_]*",
+                    "name": "entity.other.attribute-name.mialu"
+                }
+            ]
         },
         "attributes": {
             "name": "meta.attribute.mialu",

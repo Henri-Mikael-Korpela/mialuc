@@ -179,6 +179,7 @@ static bool           parse_procedure_return_type(Parser *parser, Ast_Node_Index
 static bool           parse_procedure_parameters(Parser *parser, Ast_Node_Index procedure);
 static bool           parse_context_types_append(Parser *parser, Ast_Node_Index module);
 static Ast_Node_Index parse_context_argument_make(Parser *parser);
+static bool           parse_procedure_attributes(Parser *parser, uint32_t *attributes);
 static Ast_Node_Index parse_context_parameter_make(Parser *parser);
 static Ast_Node_Index parse_context_pointer_type_make(Parser *parser);
 static bool           parse_reflection_types_append(Parser *parser, Ast_Node_Index module);
@@ -1021,6 +1022,66 @@ static bool parse_foreign_calling_convention(Parser *parser) {
            parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"));
 }
 
+// The attributes of procedures are flags, so that a procedure can have several. A new built-in one
+// is a flag here and a row in the table of `parse_procedure_attributes`.
+enum {
+    PARSE_PROCEDURE_ATTRIBUTE_CONTEXTLESS = 1 << 0,
+};
+
+/**
+ * Parses the attributes of a procedure or of a procedure type, which can be between `proc` and the
+ * `(`: `#(first, second)`, one or more names separated by commas. Sets the flag of each in
+ * `*attributes`. The only one for now is the built-in `contextless`. Returns false after it
+ * recorded an error, which is also a name that is no attribute and one that is given twice.
+ */
+static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(*attributes == 0);
+
+    static struct {
+        Str name;
+        uint32_t flag;
+    } const BUILT_IN[] = {
+        {{"contextless", 11}, PARSE_PROCEDURE_ATTRIBUTE_CONTEXTLESS},
+    };
+
+    if (parse_token_current(parser)->kind != TOKEN_KIND_HASH) {
+        return true;
+    }
+    parse_token_advance(parser);
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'(' after '#'"))) {
+        return false;
+    }
+    // Every name consumes a token, so there are fewer names than tokens, which bounds the loop.
+    for (size_t i = 0; i < parser->token_count; i += 1) {
+        Token const *name = parse_token_current(parser);
+        if (name->kind != TOKEN_KIND_IDENTIFIER) {
+            // The false return value reports the failure, so the node index is not needed.
+            (void)parse_fail(parser, STR("the name of an attribute"));
+            return false;
+        }
+        uint32_t flag = 0;
+        for (size_t j = 0; j < sizeof(BUILT_IN) / sizeof(BUILT_IN[0]); j += 1) {
+            if (str_equals(name->payload.identifier.text, BUILT_IN[j].name)) {
+                flag = BUILT_IN[j].flag;
+            }
+        }
+        if (flag == 0 || (*attributes & flag) != 0) {
+            parser->status = flag == 0 ? PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN
+                                       : PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE;
+            parser->error_token_index = parser->token_index;
+            return false;
+        }
+        *attributes |= flag;
+        parse_token_advance(parser);
+        if (parse_token_current(parser)->kind != TOKEN_KIND_COMMA) {
+            break;
+        }
+        parse_token_advance(parser);
+    }
+    return parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("',' or ')'"));
+}
+
 /**
  * Parses `foreign js ->`, `foreign libc ->` or `foreign name ->` of an imported library, and the
  * procedures below it, one on each line,
@@ -1256,11 +1317,15 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
         return AST_NODE_INDEX_NONE;
     }
 
-    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
+    uint32_t attributes = 0;
+    if (not parse_procedure_attributes(parser, &attributes) ||
+        not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
         return AST_NODE_INDEX_NONE;
     }
-    // Every procedure besides a foreign one has the context as its hidden first parameter.
-    if (not is_foreign) {
+    bool is_contextless = (attributes & PARSE_PROCEDURE_ATTRIBUTE_CONTEXTLESS) != 0;
+    // Every procedure has the context as its hidden first parameter, except for a foreign one and
+    // one that is marked `#(contextless)`.
+    if (not is_foreign && not is_contextless) {
         Ast_Node_Index context = parse_context_parameter_make(parser);
         if (context == AST_NODE_INDEX_NONE) {
             return AST_NODE_INDEX_NONE;
@@ -2865,7 +2930,9 @@ static Ast_Node_Index parse_call(Parser *parser) {
     // the call is not of a procedure that has one. A call outside the body of a procedure, such as
     // in a constant or in the arguments of an attribute, is evaluated when the program is
     // compiled, has no context to give, and is of a built-in procedure.
-    if (parser->procedure != AST_NODE_INDEX_NONE) {
+    // A contextless procedure has none to give either.
+    if (parser->procedure != AST_NODE_INDEX_NONE &&
+        ast_signature_takes_context(parser->nodes, parser->procedure)) {
         Ast_Node_Index context = parse_context_argument_make(parser);
         if (context == AST_NODE_INDEX_NONE) {
             return AST_NODE_INDEX_NONE;
@@ -4198,14 +4265,17 @@ static Ast_Node_Index parse_procedure_type(Parser *parser) {
     Str keyword = parse_token_current(parser)->payload.identifier.text;
     parse_token_advance(parser);
 
-    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
+    uint32_t attributes = 0;
+    if (not parse_procedure_attributes(parser, &attributes) ||
+        not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
         return AST_NODE_INDEX_NONE;
     }
+    bool is_contextless = (attributes & PARSE_PROCEDURE_ATTRIBUTE_CONTEXTLESS) != 0;
     // A pointer to a procedure is one to a procedure of the language, which has the context as its
     // hidden first parameter, so its type has it too. The one in the parameter of a foreign
     // procedure is what C calls, and C gives no context, so a procedure of the language does not
     // fit it.
-    if (not parser->is_foreign_signature) {
+    if (not parser->is_foreign_signature && not is_contextless) {
         Ast_Node_Index context = parse_context_pointer_type_make(parser);
         if (context == AST_NODE_INDEX_NONE) {
             return AST_NODE_INDEX_NONE;

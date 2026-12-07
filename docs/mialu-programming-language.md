@@ -71,6 +71,7 @@
   - [Calling procedures](#calling-procedures)
   - [Multiple return values](#multiple-return-values)
   - [The context](#the-context)
+  - [Contextless procedures](#contextless-procedures)
   - [Pointers to procedures](#pointers-to-procedures)
 - [Built-in procedures](#built-in-procedures)
   - [append](#append)
@@ -2844,11 +2845,37 @@ with_arena :: proc(memory: []Byte) Int ->
 
 The context is the same one in all the procedures of a program that call each other, as it is passed by its address, so a change of `context.allocator` is seen after it by the caller as well, which is why the example puts the previous allocator back. The parameter is not written in the head of a procedure and is not an argument of a call: the call of a procedure gives it the context of the procedure that makes the call, and `main`, which is the start of a program, is given a context with a general purpose allocator. A pointer to a procedure has the context too, so `^proc(Int) Int` is a pointer to a procedure that takes the context and an `Int`, which is not written, and the call through it passes the context on like any other call. The parameter is also not counted in the number of arguments of a call, or shown in the type of a procedure by the tools of the language.
 
-A foreign procedure has no context, as the code that it calls does not know of it, so the call of one passes nothing, and a procedure of the language cannot be given to one as a callback, because a procedure of the language takes the context first, which C does not give. The names `context`, `Context`, `Allocator`, `Arena_Allocator` and `General_Purpose_Allocator` are the language's, so a program cannot define another thing with the name of a type of them, and `context` is a keyword, so it cannot be the name of a parameter or a variable. Outside the body of a procedure there is no context, so `context` in a constant or a global variable is an error.
+A foreign procedure has no context, as the code that it calls does not know of it, so the call of one passes nothing, and a procedure that has a context cannot be given to one as a callback, because it takes the context first, which C does not give. A [contextless procedure](#contextless-procedures) can. The names `context`, `Context`, `Allocator`, `Arena_Allocator` and `General_Purpose_Allocator` are the language's, so a program cannot define another thing with the name of a type of them, and `context` is a keyword, so it cannot be the name of a parameter or a variable. Outside the body of a procedure there is no context, so `context` in a constant or a global variable is an error.
 
 > **Lessons learnt from Odin** The idea is Odin's: every procedure has an implicit `context`, which carries what code deep in a call chain needs, such as the allocator, without every procedure in the chain taking it as a parameter. In Mialu the context is a pointer to a struct that the language defines, so it has a fixed shape that every library can count on.
 
 On WebAssembly, the functions that a module exports under the names of its procedures give the procedure the context of the program, whose allocator is a general purpose one until a call replaces it, so JavaScript calls them with the parameters that are written in the source and no more, see [WebAssembly](build-target-wasm.md#the-context).
+
+### Contextless procedures
+
+A procedure can have attributes between `proc` and the `(`: a `#` and, between parentheses, one or more names separated by commas, as in `proc #(first, second) (value: Int) ->`. The only attribute of a procedure for now is the built-in `contextless`, and any other name is an error, as is a name that is given twice. `#(contextless)` gives a procedure no [context](#the-context). The type of a pointer to one has it too:
+
+```mialu
+add :: proc #(contextless) (first: Int, second: Int) Int ->
+    return first + second
+
+pointer: ^proc #(contextless) (Int, Int) Int = nil
+```
+
+Such a procedure is what C expects, so C can call it back, and a `^proc #(contextless)` can point to a foreign procedure, which has no context either:
+
+```mialu
+foreign libc ->
+    abs :: proc(value: C_Int) C_Int -> ...
+    qsort :: proc(values: ^C_Int, count: Int, size: Int, compare: ^proc #(contextless) (^C_Int, ^C_Int) C_Int) -> ...
+
+ascending :: proc #(contextless) (first: ^C_Int, second: ^C_Int) C_Int ->
+    return first^ - second^
+```
+
+A name that is given a foreign procedure, as in `show := puts`, has the type of a pointer to a contextless procedure. In the parameters of a foreign procedure every procedure type is contextless, with the attribute or without it.
+
+A contextless procedure has no `context` to use or to pass on, so it can call built-in, foreign and contextless procedures only, directly or through a pointer. A pointer to a contextless procedure and a pointer to a procedure that has a context are different types. `main` has a context, so it cannot be contextless.
 
 ### Pointers to procedures
 

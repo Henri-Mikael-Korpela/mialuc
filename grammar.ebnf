@@ -296,9 +296,14 @@ calling_convention =
 
 foreign_body = { blank_line } , foreign_procedure , { blank_line | foreign_procedure } ;
 
+(* The attributes of a procedure, or of the type of a pointer to one: names separated by commas.
+   The compiler checks the names and that none is given twice. The only one is the built-in
+   `contextless`, which gives a procedure no hidden context, as a procedure of C has none. *)
+procedure_attributes = "#" , ws , "(" , ws , name , ws , { "," , ws , name , ws } , ")" ;
+
 foreign_procedure =
     indentation_1 , name , ws , ":" , ws , ":" , ws ,
-    "proc" , ws , "(" , ws , [ parameters , ws ] , ")" , ws , [ return_type , ws ] , "->" , ws ,
+    "proc" , ws , [ procedure_attributes , ws ] , "(" , ws , [ parameters , ws ] , ")" , ws , [ return_type , ws ] , "->" , ws ,
     "..." , ws , line_end ;
 
 (* A constant definition. It starts in the first column, so a line that starts with a space or a
@@ -432,7 +437,7 @@ attribute = "(" , ws , name , ws , ")" ;
 
 (* A procedure and its body. The optional name before the arrow is the return type. *)
 procedure =
-    "proc" , ws , "(" , ws , [ parameters , ws ] , ")" , ws , [ return_type , ws ] , "->" , ws ,
+    "proc" , ws , [ procedure_attributes , ws ] , "(" , ws , [ parameters , ws ] , ")" , ws , [ return_type , ws ] , "->" , ws ,
     line_end , procedure_body ;
 
 (* One or more parameters, separated by commas. There is no comma after the last one. *)
@@ -480,7 +485,7 @@ type_arguments = "(" , ws , type , { ws , "," , ws , type } , ws , ")" ;
 procedure_pointer_type = "^" , ws , { "^" , ws } , procedure_type ;
 
 procedure_type =
-    "proc" , ws , "(" , ws , [ plain_type , { ws , "," , ws , plain_type } , ws ] , ")" ,
+    "proc" , ws , [ procedure_attributes , ws ] , "(" , ws , [ plain_type , { ws , "," , ws , plain_type } , ws ] , ")" ,
     [ ws , return_type ] ;
 
 array_type = "[" , ws , [ array_length , ws ] , "]" , ws , element_type ;

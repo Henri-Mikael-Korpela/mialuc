@@ -952,6 +952,20 @@ bool ast_definition_is_context_type(Ast_Node const *definition);
 bool ast_parameter_is_context(Ast_Node const *parameter);
 
 /**
+ * Returns whether `signature`, an `AST_NODE_TYPE_PROCEDURE` or an `AST_NODE_TYPE_PROCEDURE_TYPE`,
+ * has the hidden context as its first parameter. A foreign procedure and one that is marked
+ * `#(contextless)` do not.
+ */
+bool ast_signature_takes_context(Ast_Node const *nodes, Ast_Node_Index signature);
+
+/**
+ * Takes the hidden first argument, the context, out of `call`, an `AST_NODE_TYPE_CALL`, when it has
+ * one: what is called takes none. The node stays in the buffer, as nodes do, but is no one's child,
+ * and it is made a label, which no stage that goes through all the nodes looks at.
+ */
+void ast_call_context_take_out(Ast_Node *nodes, Ast_Node_Index call);
+
+/**
  * Returns whether `definition`, an `AST_NODE_TYPE_CONSTANT_DEFINITION`, is a type that the parser
  * added to a file for `type_info_of`, whose name is not in any source.
  */
