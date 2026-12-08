@@ -250,6 +250,10 @@ enum {
      * Bounds the text that says what a call gives and what the procedure takes, in bytes.
      */
     SPECIALIZE_CALL_NOTE_SIZE_BYTES = 512,
+    /**
+     * Bounds the example of a struct literal that an error shows, in bytes.
+     */
+    SPECIALIZE_FIELDS_HELP_SIZE_BYTES = 1536,
 };
 
 /**
@@ -320,6 +324,29 @@ void specialize_call_describe(Array_Slice nodes, Semantic_Result semantic, Str n
  */
 void specialize_results_describe(Array_Slice nodes, Semantic_Result semantic, Array_Slice written,
                                  Str subject, Specialize_Call *call);
+
+/**
+ * What an error about the fields that a struct literal does not give tells besides the literal:
+ * `name` is the name of the definition of the struct, `last_field` the name of its last field, so
+ * that all of the struct can be shown, and `note` holds `note_length` bytes of text that names the
+ * missing fields and their types. `help` holds `help_length` bytes of text with an example of the
+ * literal that gives the missing fields their default values, one on each line.
+ */
+typedef struct {
+    Str name;
+    Str last_field;
+    size_t note_length;
+    char note[SPECIALIZE_CALL_NOTE_SIZE_BYTES];
+    size_t help_length;
+    char help[SPECIALIZE_FIELDS_HELP_SIZE_BYTES];
+} Specialize_Fields;
+
+/**
+ * Describes in `fields` the missing fields `missing` of a struct of the tree `nodes`. `written` is
+ * the tree before the specialization, see `specialize_results_describe`.
+ */
+void specialize_fields_describe(Array_Slice nodes, Array_Slice written, Ast_Missing_Fields missing,
+                                Specialize_Fields *fields);
 
 /**
  * Returns the text of a source that `subject` stands for: `subject` itself when it is not one of

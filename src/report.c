@@ -76,6 +76,8 @@ typedef struct {
     // A name in some source, such as that of a definition, which the error is also about and whose
     // line is shown too. Its `bytes` is NULL when there is none.
     Str related;
+    // A later place of the source of `related`, up to whose line it is shown.
+    Str related_end;
 } Report_Texts;
 
 /**
@@ -101,6 +103,8 @@ typedef struct {
     Str related_source;
     size_t related_offset;
     size_t related_length;
+    // How many lines after the line of the related place are shown.
+    size_t related_line_count;
 } Report_Error;
 
 /**
@@ -1092,8 +1096,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                  "not where a struct is wanted",
     },
     [ERROR_CODE_X64_STRUCT_FIELD_MISSING] = {
-        .title = "the literal of '{subject}' gives some fields and not all of them",
-        .note = "a literal gives either every field or none",
+        .title = "the literal of '{other}' does not give every field a value",
+        .label = "this literal leaves out required fields",
+        .note = "{detail}",
+        .help = "{target}",
+        .related_label = "the struct is defined here",
     },
     [ERROR_CODE_X64_TYPE_INFO_MISPLACED] = {
         .title = "the information about '{subject}' is not a value",
@@ -1159,9 +1166,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .label = "not a struct",
     },
     [ERROR_CODE_WASM_STRUCT_FIELD_MISSING] = {
-        .title = "the field '{subject}' is not given a value",
-        .note = "either every field is given a value, or the braces are empty and every field has "
-                "its default value",
+        .title = "the literal of '{other}' does not give every field a value",
+        .label = "this literal leaves out required fields",
+        .note = "{detail}",
+        .help = "{target}",
+        .related_label = "the struct is defined here",
     },
     [ERROR_CODE_WASM_TYPE_INFO_MISPLACED] = {
         .title = "type_info_of('{subject}') exists only when the program is compiled",
@@ -1887,6 +1896,22 @@ void report_call_count_error(Reporter const *reporter, char const *path, Str sou
                            subject, texts);
 }
 
+void report_fields_error(Reporter const *reporter, Error_Code code, char const *path, Str source,
+                         Str subject, Specialize_Fields const *fields) {
+    assert(reporter != NULL);
+    assert(path != NULL);
+    assert(fields != NULL);
+
+    Report_Texts texts = {
+        .detail = str_make(fields->note, fields->note_length),
+        .target = str_make(fields->help, fields->help_length),
+        .other = fields->name,
+        .related = fields->name,
+        .related_end = fields->last_field,
+    };
+    report_emit_at_subject(reporter, code, path, source, subject, texts);
+}
+
 void report_result_count_error(Reporter const *reporter, char const *path, Str source, Str subject,
                                Specialize_Call const *call) {
     assert(reporter != NULL);
@@ -2153,6 +2178,14 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
             error.related_source = related_source;
             error.related_offset = (size_t)(related.bytes - related_source.bytes);
             error.related_length = related.length;
+            Str end = packages_source_of(reporter->packages,
+                                         specialize_source_of(reporter->texts, texts.related_end));
+            if (end.bytes != NULL && end.bytes > related.bytes &&
+                end.bytes <= related_source.bytes + related_source.length) {
+                for (char const *byte = related.bytes; byte < end.bytes; byte += 1) {
+                    error.related_line_count += *byte == '\n' ? 1u : 0u;
+                }
+            }
         }
     }
     report_emit(reporter, &error);
@@ -2367,6 +2400,7 @@ static void report_emit(Reporter const *reporter, Report_Error const *error) {
         diagnostic.related_source = error->related_source;
         diagnostic.related_offset = error->related_offset;
         diagnostic.related_length = error->related_length;
+        diagnostic.related_line_count = error->related_line_count;
         diagnostic.related_label = report_expand(entry->related_label, error, related,
                                                  sizeof(related));
     }

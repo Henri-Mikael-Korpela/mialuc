@@ -350,6 +350,7 @@ typedef struct {
     uint32_t value_offset;
     int64_t length_first;
     int64_t length_second;
+    Ast_Missing_Fields missing;
     size_t node_count;
     Ast_Node_Index module;
     // The number of foreign procedures. They are imported functions, which come before the
@@ -1256,6 +1257,7 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
         .value_offset = builder.value_offset,
         .length_first = builder.length_first,
         .length_second = builder.length_second,
+        .missing = builder.missing,
         .status = builder.status,
     };
 }
@@ -13165,7 +13167,13 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
                                   str_equals(given_member, case_member);
                 }
                 if (is_required) {
-                    return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_FIELD_MISSING, field_name);
+                    // Every missing field is collected, and the error is after the loop.
+                    if (builder->missing.count < AST_MISSING_FIELD_COUNT_MAX) {
+                        builder->missing.fields[builder->missing.count] = field;
+                        builder->missing.count += 1;
+                    }
+                    field = builder->nodes[field].next_sibling;
+                    continue;
                 }
             }
             wasm_default_write(builder, field_type);
@@ -13222,6 +13230,16 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
         field = builder->nodes[field].next_sibling;
     }
 
+    if (builder->missing.count > 0) {
+        builder->missing.struct_type = struct_node;
+        Str subject = builder->nodes[literal].payload.struct_literal.name;
+        if (subject.bytes == NULL) {
+            // A literal without a name is pointed at by its first field.
+            subject = builder->nodes[builder->nodes[literal].first_child]
+                          .payload.field_initializer.name;
+        }
+        return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_FIELD_MISSING, subject);
+    }
     return true;
 }
 

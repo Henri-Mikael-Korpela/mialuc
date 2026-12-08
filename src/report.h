@@ -283,6 +283,13 @@ typedef struct {
 void report_general(Reporter const *reporter, Error_Code code, char const *path, int64_t number);
 
 /**
+ * Reports that a struct literal does not give every field that it has to, with the error `code` of
+ * the target and what `fields` says. `subject` is the name of the literal.
+ */
+void report_fields_error(Reporter const *reporter, Error_Code code, char const *path, Str source,
+                         Str subject, Specialize_Fields const *fields);
+
+/**
  * Reports that a definition of variables or an assignment has another number of names than it is
  * given values, with what `call` says about the two, see `specialize_results_describe`.
  */

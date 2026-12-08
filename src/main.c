@@ -2658,6 +2658,12 @@ static int32_t main_run_command_build(Command command, Buffers const *buffers, S
                                         &call);
             report_result_count_error(&command.reporter, path, source, build_result.subject,
                                       &call);
+        } else if (build_result.status == WASM_BUILD_STATUS_STRUCT_FIELD_MISSING) {
+            Specialize_Fields fields;
+            specialize_fields_describe(parse_result.nodes, command.written_nodes,
+                                       build_result.missing, &fields);
+            report_fields_error(&command.reporter, ERROR_CODE_WASM_STRUCT_FIELD_MISSING, path,
+                                source, build_result.subject, &fields);
         } else {
             report_wasm_error(&command.reporter, path, source, build_result);
         }
@@ -2762,6 +2768,12 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
                                         &call);
             report_result_count_error(&command.reporter, path, source, build_result.subject,
                                       &call);
+        } else if (build_result.status == X64_BUILD_STATUS_STRUCT_FIELD_MISSING) {
+            Specialize_Fields fields;
+            specialize_fields_describe(parse_result.nodes, command.written_nodes,
+                                       build_result.missing, &fields);
+            report_fields_error(&command.reporter, ERROR_CODE_X64_STRUCT_FIELD_MISSING, path,
+                                source, build_result.subject, &fields);
         } else {
             report_x64_error(&command.reporter, path, source, build_result);
         }

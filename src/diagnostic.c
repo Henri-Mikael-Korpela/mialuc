@@ -89,6 +89,9 @@ static void            diagnostic_print_lines       (FILE *output, Diagnostic co
 static void            diagnostic_print_location    (FILE *output, Diagnostic const *diagnostic,
                                                      size_t width, Str_Position position,
                                                      bool is_color);
+static void            diagnostic_print_following   (FILE *output, Str source, size_t offset,
+                                                     size_t count, size_t width, size_t line,
+                                                     bool is_color);
 static void            diagnostic_print_snippet     (FILE *output, Str source,
                                                      Diagnostic_Span span, size_t width,
                                                      Str_Position position, bool is_color);
@@ -134,8 +137,9 @@ void diagnostic_print(FILE *output, Diagnostic const *diagnostic, bool is_color)
     Str_Position related_position = {.line = 0, .column = 0};
     if (diagnostic->related_path.bytes != NULL) {
         related_position = str_position_at(diagnostic->related_source, diagnostic->related_offset);
-        if (diagnostic_digit_count(related_position.line) > width) {
-            width = diagnostic_digit_count(related_position.line);
+        size_t related_last = related_position.line + diagnostic->related_line_count;
+        if (diagnostic_digit_count(related_last) > width) {
+            width = diagnostic_digit_count(related_last);
         }
     }
 
@@ -166,6 +170,9 @@ void diagnostic_print(FILE *output, Diagnostic const *diagnostic, bool is_color)
                                 .length = diagnostic->related_length};
         diagnostic_print_snippet(output, diagnostic->related_source, span, width,
                                  related_position, is_color);
+        diagnostic_print_following(output, diagnostic->related_source, diagnostic->related_offset,
+                                   diagnostic->related_line_count, width, related_position.line,
+                                   is_color);
     }
 
     // A blank line of the gutter separates what points at the source from what is said about it.
@@ -458,6 +465,35 @@ static void diagnostic_print_snippet(FILE *output, Str source, Diagnostic_Span s
 }
 
 /**
+ * Prints the `count` lines of `source` after the one that has `offset`, which is the line number
+ * `line`, each with its number.
+ */
+static void diagnostic_print_following(FILE *output, Str source, size_t offset, size_t count,
+                                       size_t width, size_t line, bool is_color) {
+    size_t index = offset;
+    for (size_t i = 0; i < count; i += 1) {
+        while (index < source.length && source.bytes[index] != '\n') {
+            index += 1;
+        }
+        if (index == source.length) {
+            return;
+        }
+        index += 1;
+        size_t end = index;
+        while (end < source.length && source.bytes[end] != '\n' && source.bytes[end] != '\r') {
+            end += 1;
+        }
+        diagnostic_style_begin(output, DIAGNOSTIC_STYLE_FRAME, is_color);
+        fprintf(output, "%*zu |", (int)width, line + 1 + i);
+        diagnostic_style_end(output, is_color);
+        if (end > index) {
+            fprintf(output, " %.*s", (int)(end - index), source.bytes + index);
+        }
+        fputc('\n', output);
+    }
+}
+
+/**
  * Prints a line of the form `  = note: text`, which is broken into lines if the text is long, so
  * that the lines after the first are under the text.
  */
@@ -483,8 +519,26 @@ static void diagnostic_print_hint(FILE *output, size_t width, char const *kind,
     while (kind[kind_width] != '\0') {
         kind_width += 1;
     }
-    diagnostic_print_wrapped(output, text, width + 1 + 1 + 1 + kind_width + 1 + 1);
-    fputc('\n', output);
+    // The first line of the text is broken into lines as it fits. The ones after a line break, such
+    // as those of an example of code, are printed as they are, under the first.
+    size_t indent_width = width + 1 + 1 + 1 + kind_width + 1 + 1;
+    size_t start = 0;
+    for (size_t end = 0; end <= text.length; end += 1) {
+        if (end < text.length && text.bytes[end] != '\n') {
+            continue;
+        }
+        Str line = str_make(text.bytes + start, end - start);
+        if (start == 0) {
+            diagnostic_print_wrapped(output, line, indent_width);
+        } else {
+            for (size_t i = 0; i < indent_width; i += 1) {
+                fputc(' ', output);
+            }
+            fwrite(line.bytes, sizeof(byte), line.length, output);
+        }
+        fputc('\n', output);
+        start = end + 1;
+    }
 }
 
 /**

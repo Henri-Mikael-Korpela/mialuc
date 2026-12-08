@@ -59,6 +59,9 @@ typedef struct {
     Str related_label;
     size_t related_offset;
     size_t related_length;
+    // The lines after the one of the related place that are shown too, such as the fields of a
+    // struct.
+    size_t related_line_count;
     size_t second_length;
     // The number of the error, which is printed as `E` and four digits, such as `E0101`. Every kind
     // of error has one, and no other has the same.

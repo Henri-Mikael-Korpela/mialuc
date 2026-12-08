@@ -590,6 +590,8 @@ typedef struct {
     // The two lengths of `X64_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH`.
     int64_t length_first;
     int64_t length_second;
+    // The fields of `X64_BUILD_STATUS_STRUCT_FIELD_MISSING`.
+    Ast_Missing_Fields missing;
     X64_Build_Status status;
 } X64_Build_Result;
 

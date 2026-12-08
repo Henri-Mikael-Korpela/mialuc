@@ -603,6 +603,7 @@ typedef struct {
     uint32_t value_offset;
     int64_t length_first;
     int64_t length_second;
+    Ast_Missing_Fields missing;
     // What the debug information needs, or NULL when the file has none.
     X64_Debug const *debug;
     X64_Debug_Row *rows;
@@ -1483,6 +1484,7 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
         .value_offset = builder.value_offset,
         .length_first = builder.length_first,
         .length_second = builder.length_second,
+        .missing = builder.missing,
         .status = builder.status,
     };
 }
@@ -4466,9 +4468,21 @@ static bool x64_node_enter(X64_Builder *builder, X64_Expression_Frame const *fra
                 builder->nodes[builder->nodes[union_match].first_child].payload.union_case.member;
             is_required = given_member.bytes != NULL && str_equals(given_member, case_member);
         }
-        if (not is_given && is_required) {
-            return x64_fail(builder, X64_BUILD_STATUS_STRUCT_FIELD_MISSING, field_name);
+        if (not is_given && is_required &&
+            builder->missing.count < AST_MISSING_FIELD_COUNT_MAX) {
+            builder->missing.fields[builder->missing.count] = field;
+            builder->missing.count += 1;
         }
+    }
+    if (builder->missing.count > 0) {
+        builder->missing.struct_type = type.definition;
+        Str subject = builder->nodes[node].payload.struct_literal.name;
+        if (subject.bytes == NULL) {
+            // A literal without a name is pointed at by its first field.
+            subject = builder->nodes[builder->nodes[node].first_child]
+                          .payload.field_initializer.name;
+        }
+        return x64_fail(builder, X64_BUILD_STATUS_STRUCT_FIELD_MISSING, subject);
     }
 
     size_t word_count = x64_type_word_count(builder, type);

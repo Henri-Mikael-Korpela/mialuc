@@ -3392,6 +3392,160 @@ static Str specialize_written_name(Array_Slice written, Str name) {
     return name;
 }
 
+/**
+ * Appends `part` to the help of `fields`, as much of it as fits.
+ */
+static void specialize_fields_help_append(Specialize_Fields *fields, Str part) {
+    size_t room = sizeof(fields->help) - fields->help_length;
+    size_t count = part.length < room ? part.length : room;
+    if (count > 0) {
+        memcpy(fields->help + fields->help_length, part.bytes, count);
+    }
+    fields->help_length += count;
+}
+
+/**
+ * Returns the default value of the type that is called `name`, as a source writes it, or an empty
+ * text when the type has none that can be written.
+ */
+static Str specialize_default_of_name(Ast_Node const *tree, size_t node_count, Str name,
+                                      Str *member) {
+    char const *const zeros[] = {"Int", "I32", "I64", "U32", "U64", "Byte", "C_Int", "C_UInt"};
+    for (size_t i = 0; i < sizeof(zeros) / sizeof(zeros[0]); i += 1) {
+        if (str_equals(name, str_make(zeros[i], strlen(zeros[i])))) {
+            return STR("0");
+        }
+    }
+    if (str_equals(name, STR("F32")) || str_equals(name, STR("F64")) ||
+        str_equals(name, STR("C_Float")) || str_equals(name, STR("C_Double"))) {
+        return STR("0.0");
+    }
+    if (str_equals(name, STR("Bool"))) {
+        return STR("false");
+    }
+    if (str_equals(name, STR("Str")) || str_equals(name, STR("C_Str"))) {
+        return STR("\"\"");
+    }
+    if (str_equals(name, STR("Rune"))) {
+        return STR("'\\x00'");
+    }
+    for (size_t i = 0; i < node_count; i += 1) {
+        if (tree[i].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION ||
+            not str_equals(ast_definition_name(&tree[i]), name)) {
+            continue;
+        }
+        Ast_Node_Index value = tree[i].first_child;
+        if (tree[value].node_type == AST_NODE_TYPE_STRUCT_TYPE) {
+            return STR("{}");
+        }
+        if (tree[value].node_type == AST_NODE_TYPE_ENUM_TYPE) {
+            // The first member, which is the default value of an enum.
+            for (Ast_Node_Index child = tree[value].first_child; child != AST_NODE_INDEX_NONE;
+                 child = tree[child].next_sibling) {
+                if (tree[child].node_type == AST_NODE_TYPE_ENUM_MEMBER) {
+                    *member = tree[child].payload.enum_member.name;
+                    return STR(".");
+                }
+            }
+        }
+        break;
+    }
+    return STR_EMPTY;
+}
+
+/**
+ * Appends the line of the example that gives `field` its default value, or says that the value is
+ * for the reader to choose when its type has none that can be written.
+ */
+static void specialize_fields_help_field(Ast_Node const *tree, size_t node_count,
+                                         Ast_Node_Index field, Specialize_Fields *fields) {
+    specialize_fields_help_append(fields, STR("\n    "));
+    specialize_fields_help_append(fields, tree[field].payload.field.name);
+    specialize_fields_help_append(fields, STR(" = "));
+
+    Ast_Node_Index type = tree[field].first_child;
+    Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+    bool is_written = specialize_type_node_text(tree, type, &text);
+    Str value = STR_EMPTY;
+    Str member = STR_EMPTY;
+    if (tree[type].node_type == AST_NODE_TYPE_POINTER_TYPE) {
+        value = STR("nil");
+    } else if (tree[type].node_type == AST_NODE_TYPE_TYPE_NAME) {
+        value = specialize_default_of_name(tree, node_count, tree[type].payload.type_name.name,
+                                           &member);
+    } else if (tree[type].node_type == AST_NODE_TYPE_ARRAY_TYPE && is_written &&
+               tree[type].payload.array_type.length_kind == AST_ARRAY_LENGTH_DYNAMIC) {
+        // `[dynamic]Int` is the empty one. An array slice has no value that can be written.
+        value = specialize_text_str(&text);
+    }
+    if (value.length == 0) {
+        specialize_fields_help_append(fields, STR("<the value you want to use"));
+        if (is_written) {
+            specialize_fields_help_append(fields, STR(", of the type "));
+            specialize_fields_help_append(fields, specialize_text_str(&text));
+        }
+        specialize_fields_help_append(fields, STR(">,"));
+        return;
+    }
+    specialize_fields_help_append(fields, value);
+    specialize_fields_help_append(fields, member);
+    specialize_fields_help_append(fields, STR(","));
+}
+
+void specialize_fields_describe(Array_Slice nodes, Array_Slice written, Ast_Missing_Fields missing,
+                                Specialize_Fields *fields) {
+    assert(fields != NULL);
+    assert(missing.count > 0);
+
+    Ast_Node const *tree = nodes.elements;
+    *fields = (Specialize_Fields){.name = STR_EMPTY, .last_field = STR_EMPTY, .note_length = 0};
+    for (size_t i = 0; i < nodes.length; i += 1) {
+        if (tree[i].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+            tree[i].first_child == missing.struct_type) {
+            fields->name = specialize_written_name(written, ast_definition_name(&tree[i]));
+            break;
+        }
+    }
+    for (Ast_Node_Index field = tree[missing.struct_type].first_child;
+         field != AST_NODE_INDEX_NONE; field = tree[field].next_sibling) {
+        fields->last_field = tree[field].payload.field.name;
+    }
+
+    // The note is put together in the one of a call, which has the procedures that append to it.
+    Specialize_Call text = {.procedure = STR_EMPTY, .note_length = 0};
+    specialize_call_note_append(&text, missing.count == 1 ? STR("the field ") : STR("the fields "));
+    for (size_t i = 0; i < missing.count; i += 1) {
+        if (i > 0) {
+            specialize_call_note_append(&text, i + 1 == missing.count ? STR(" and ") : STR(", "));
+        }
+        Ast_Node const *field = &tree[missing.fields[i]];
+        specialize_call_note_append(&text, STR("'"));
+        specialize_call_note_append(&text, field->payload.field.name);
+        Specialize_Type_Text type = {.length = 0, .is_overflowed = false};
+        if (specialize_type_node_text(tree, field->first_child, &type)) {
+            specialize_call_note_append(&text, STR(": "));
+            specialize_call_note_append(&text, specialize_text_str(&type));
+        }
+        specialize_call_note_append(&text, STR("'"));
+    }
+    specialize_call_note_append(&text, missing.count == 1
+                                           ? STR(" is required, but was never given a value")
+                                           : STR(" are required, but were never given values"));
+    fields->note_length = text.note_length;
+    memcpy(fields->note, text.note, text.note_length);
+
+    specialize_fields_help_append(
+        fields, STR("give the missing fields values, as here with their default values:\n"));
+    specialize_fields_help_append(fields, fields->name);
+    specialize_fields_help_append(fields, STR(" {\n    // ...the fields that you give already"));
+    for (size_t i = 0; i < missing.count; i += 1) {
+        specialize_fields_help_field(tree, nodes.length, missing.fields[i], fields);
+    }
+    specialize_fields_help_append(fields, STR("\n}\nor give no field at all, as in '"));
+    specialize_fields_help_append(fields, fields->name);
+    specialize_fields_help_append(fields, STR(" {}', so that every field has its default value"));
+}
+
 void specialize_results_describe(Array_Slice nodes, Semantic_Result semantic, Array_Slice written,
                                  Str subject, Specialize_Call *call) {
     assert(call != NULL);

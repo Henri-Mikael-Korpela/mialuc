@@ -563,6 +563,8 @@ typedef struct {
     // The two lengths of `WASM_BUILD_STATUS_COMPARISON_ARRAY_LENGTH_MISMATCH`.
     int64_t length_first;
     int64_t length_second;
+    // The fields of `WASM_BUILD_STATUS_STRUCT_FIELD_MISSING`.
+    Ast_Missing_Fields missing;
     Wasm_Build_Status status;
 } Wasm_Build_Result;
 

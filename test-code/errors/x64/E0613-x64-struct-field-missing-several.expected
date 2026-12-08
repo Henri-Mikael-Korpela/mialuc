@@ -1,0 +1,25 @@
+error[E0613]: the literal of 'Box' does not give every field a value
+  --> test-code/errors/x64/E0613-x64-struct-field-missing-several.mu:12:30
+   |
+10 |
+11 | main :: proc() Int ->
+12 |     shelf := Shelf { box = { width = 1 } }
+   |                              ^^^^^ this literal leaves out required fields
+13 |     return 0
+   |
+  ::: test-code/errors/x64/E0613-x64-struct-field-missing-several.mu:3:1
+   |
+ 3 | Box :: struct ->
+   | ^^^ the struct is defined here
+ 4 |     width: Int
+ 5 |     height: Int
+ 6 |     label: Str
+   |
+   = note: the fields 'height: Int' and 'label: Str' are required, but were never given values
+   = help: give the missing fields values, as here with their default values:
+           Box {
+               // ...the fields that you give already
+               height = 0,
+               label = "",
+           }
+           or give no field at all, as in 'Box {}', so that every field has its default value

@@ -254,7 +254,7 @@ These are about the `x64-win32` target, see [x64-win32](build-target-x64-win32.m
 | E0610 | the match has no case for a member of the enum, and no default case | Add a case for each member, or a default case 'case ->', or write 'match #(partial)' to leave members out. |
 | E0611 | the program is larger than N bytes | The compiler allocates the memory for the program once, when it starts. |
 | E0612 | 'name' is not a struct that is defined, or the literal without a name is not where a struct is wanted |  |
-| E0613 | the literal of 'name' gives some fields and not all of them | A literal gives either every field or none. |
+| E0613 | the literal of 'name' does not give every field a value | Give a value to every field, or leave the braces empty, so that every field has its default value. The message shows the missing fields with their default values, ready to copy, and marks where a value of yours is needed. |
 | E0614 | the information about 'name' is not a value | Read a field of it right away, such as '.members' or '.name'. |
 | E0615 | 'type_info_of' at 'name' is about a type that the x64 target gives no information about | There is information about an enum and, for 'name' and 'member_ids', a struct. |
 | E0616 | 'name' has something that the x64 target does not build yet |  |
@@ -275,7 +275,7 @@ These are about the `wasm` and `wat` targets, see [WebAssembly](build-target-was
 | E0708 | the match has no case for the member 'name' of the enum | Add a case for it, a default case 'case ->', or write 'match #(partial)' to leave members out. |
 | E0709 | the WebAssembly module is larger than N bytes | The compiler allocates the memory for the module once, when it starts. |
 | E0710 | 'name' is not a struct or a pointer to one, so it has no fields | Not a struct. |
-| E0711 | the field 'name' is not given a value | Either every field is given a value, or the braces are empty and every field has its default value. |
+| E0711 | the literal of 'name' does not give every field a value | Give a value to every field, or leave the braces empty, so that every field has its default value. The message shows the missing fields with their default values, ready to copy, and marks where a value of yours is needed. |
 | E0712 | type_info_of('name') exists only when the program is compiled | A global variable can be given that and nothing more. Write a field after it right away, as in type_info_of(name).members. |
 | E0713 | there is no information about 'name', which is neither an enum nor a struct |  |
 

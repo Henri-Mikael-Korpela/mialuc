@@ -940,6 +940,24 @@ Str ast_reflection_type_name(void);
  */
 Str ast_context_name(void);
 
+enum {
+    /**
+     * The most missing fields of a struct literal that an error names.
+     */
+    AST_MISSING_FIELD_COUNT_MAX = 16,
+};
+
+/**
+ * The fields that a struct literal has to give values to and does not: `struct_type` is the
+ * `AST_NODE_TYPE_STRUCT_TYPE` of the literal, and `fields` holds `count` of its
+ * `AST_NODE_TYPE_FIELD` nodes, in the order of the struct.
+ */
+typedef struct {
+    Ast_Node_Index struct_type;
+    uint32_t count;
+    Ast_Node_Index fields[AST_MISSING_FIELD_COUNT_MAX];
+} Ast_Missing_Fields;
+
 /**
  * Returns the name of the field of a built-in allocator that holds its procedures, which is what
  * the parser gives a literal of one that does not say them.
