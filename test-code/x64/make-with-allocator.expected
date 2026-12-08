@@ -5,4 +5,5 @@ at a multiple of 8
 strings too
 all of it
 and then nothing
+an allocator of its own gives the elements
 exit code: 0

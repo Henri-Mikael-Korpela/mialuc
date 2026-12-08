@@ -59,8 +59,8 @@ main :: proc() Int ->
     memory := make([]Byte, 4096)
     defer destroy(memory)
     arena := Arena_Allocator { memory = memory, used = 0 }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
-    kept := list_make(@allocator)
+    allocator := @arena
+    kept := list_make(allocator)
     used_before := arena.used
     wrong += check("bytes of the arena in use: %lld", used_before, 24)
     for i in 0..<20 ->
@@ -72,12 +72,12 @@ main :: proc() Int ->
     // The elements of an arena are not given back one array at a time.
     destroy(kept.items)
 
-    bytes := make([dynamic]Byte, 0, @allocator)
+    bytes := make([dynamic]Byte, 0, allocator)
     defer destroy(bytes)
     append(@bytes, 'o', 'k')
     wrong += check("bytes of an arena: %lld", length_of(bytes), 2)
 
-    builder := mu.str_builder_make(@allocator)
+    builder := mu.str_builder_make(allocator)
     defer mu.str_builder_destroy(@builder)
     mu.str_builder_append_str(@builder, "héllo")
     wrong += check("bytes of a built text: %lld", length_of(builder.data), 6)

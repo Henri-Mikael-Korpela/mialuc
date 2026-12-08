@@ -188,6 +188,12 @@ static Ast_Node_Index parse_statement           (Parser *parser);
 static Ast_Node_Index parse_string_literal      (Parser *parser);
 static void           parse_skip_indentation    (Parser *parser);
 static Ast_Node_Index parse_struct_literal      (Parser *parser);
+static bool           parse_allocator_literal_complete(Parser *parser, Ast_Node_Index literal);
+static bool           parse_allocator_procedure_type_append(Parser *parser, Ast_Node_Index field,
+                                                            bool is_allocate);
+static Ast_Node_Index parse_type_node_append    (Parser *parser, Ast_Node_Index parent,
+                                                 bool is_slice);
+static bool           parse_type_name_append    (Parser *parser, Ast_Node_Index parent, Str name);
 static bool           parse_struct_literal_is_polymorphic(Parser const *parser);
 static Ast_Node_Index parse_struct_type         (Parser *parser, uint32_t indentation_level,
                                                  Ast_Node_Index *type_parameters,
@@ -367,21 +373,24 @@ static bool parse_reflection_types_append(Parser *parser, Ast_Node_Index module)
  * Appends the definitions of the types of the hidden context to `module`, as if the program had
  * them at its end:
  *
+ *     Allocator :: struct ->
+ *         allocate: ^proc(^Allocator, Int) ([]Byte, Bool)
+ *         deallocate: ^proc(^Allocator, []Byte)
+ *
  *     Arena_Allocator :: struct ->
+ *         allocator: Allocator
  *         memory: []Byte
  *         used: Int
  *
  *     General_Purpose_Allocator :: struct ->
+ *         allocator: Allocator
  *         allocation_count: Int
- *
- *     Allocator :: struct ->
- *         arena: ^Arena_Allocator
- *         general_purpose: ^General_Purpose_Allocator
  *
  *     Context :: struct ->
  *         allocator: ^Allocator
  *
- * An `Allocator` is of the kind whose pointer is not nil, so that the context can hold either.
+ * Every allocator starts with an `Allocator`, so that a pointer to it is a pointer to an
+ * `Allocator`, whose procedures know what it is.
  *
  * Every procedure besides the foreign ones has a parameter `context` of the type `^Context`, see
  * `parse_context_parameter_make`, so every program needs them, and they are built in: no import
@@ -394,32 +403,34 @@ static bool parse_context_types_append(Parser *parser, Ast_Node_Index module) {
     assert(module < parser->node_count);
 
     // The fields of a struct, in the order of the source: the name of the field, and the way that
-    // its type is written. 0 is a type name, 1 a pointer to one and 2 a slice of one.
+    // its type is written. 0 is a type name, 1 a pointer to one, 2 a slice of one, 3 the type of
+    // `allocate` and 4 the type of `deallocate`.
     struct Field {
         Str name;
         Str type_name;
         int kind;
     };
+    static struct Field const ALLOCATOR_FIELDS[] = {
+        {{"allocate", 8}, {"Byte", 4}, 3},
+        {{"deallocate", 10}, {"Byte", 4}, 4},
+    };
     static struct Field const ARENA_FIELDS[] = {
+        {{"allocator", 9}, {"Allocator", 9}, 0},
         {{"memory", 6}, {"Byte", 4}, 2},
         {{"used", 4}, {"Int", 3}, 0},
     };
     static struct Field const GENERAL_FIELDS[] = {
+        {{"allocator", 9}, {"Allocator", 9}, 0},
         {{"allocation_count", 16}, {"Int", 3}, 0},
-    };
-    static struct Field const ALLOCATOR_FIELDS[] = {
-        {{"arena", 5}, {"Arena_Allocator", 15}, 1},
-        {{"general_purpose", 15}, {"General_Purpose_Allocator", 25}, 1},
     };
     static struct Field const CONTEXT_FIELDS[] = {
         {{"allocator", 9}, {"Allocator", 9}, 1},
     };
-    Str const names[] = {ast_arena_allocator_type_name(),
-                         ast_general_purpose_allocator_type_name(), ast_allocator_type_name(),
-                         ast_context_type_name()};
-    struct Field const *const fields[] = {ARENA_FIELDS, GENERAL_FIELDS, ALLOCATOR_FIELDS,
+    Str const names[] = {ast_allocator_type_name(), ast_arena_allocator_type_name(),
+                         ast_general_purpose_allocator_type_name(), ast_context_type_name()};
+    struct Field const *const fields[] = {ALLOCATOR_FIELDS, ARENA_FIELDS, GENERAL_FIELDS,
                                           CONTEXT_FIELDS};
-    size_t const field_counts[] = {2, 1, 2, 1};
+    size_t const field_counts[] = {2, 3, 2, 1};
 
     for (size_t definition_index = 0; definition_index < 4; definition_index += 1) {
         Ast_Node_Index definition = parse_node_make(parser, AST_NODE_TYPE_CONSTANT_DEFINITION);
@@ -444,32 +455,94 @@ static bool parse_context_types_append(Parser *parser, Ast_Node_Index module) {
             parser->nodes[field].payload.field.name = source->name;
             parse_node_append_child(parser, struct_type, field);
 
-            Ast_Node_Index outer = AST_NODE_INDEX_NONE;
-            if (source->kind == 1) {
-                outer = parse_node_make(parser, AST_NODE_TYPE_POINTER_TYPE);
-            } else if (source->kind == 2) {
-                outer = parse_node_make(parser, AST_NODE_TYPE_ARRAY_TYPE);
-                if (outer != AST_NODE_INDEX_NONE) {
-                    parser->nodes[outer].payload.array_type.length = 0;
-                    parser->nodes[outer].payload.array_type.length_kind = AST_ARRAY_LENGTH_OMITTED;
-                }
-            }
-            if (source->kind != 0) {
-                if (outer == AST_NODE_INDEX_NONE) {
+            if (source->kind >= 3) {
+                if (not parse_allocator_procedure_type_append(parser, field, source->kind == 3)) {
                     return false;
                 }
-                parse_node_append_child(parser, field, outer);
+                continue;
             }
-            Ast_Node_Index type_name = parse_node_make(parser, AST_NODE_TYPE_TYPE_NAME);
-            if (type_name == AST_NODE_INDEX_NONE) {
+            Ast_Node_Index parent = field;
+            if (source->kind != 0) {
+                parent = parse_type_node_append(parser, field, source->kind == 2);
+                if (parent == AST_NODE_INDEX_NONE) {
+                    return false;
+                }
+            }
+            if (not parse_type_name_append(parser, parent, source->type_name)) {
                 return false;
             }
-            parser->nodes[type_name].payload.type_name.name = source->type_name;
-            parse_node_append_child(parser, source->kind == 0 ? field : outer, type_name);
         }
     }
 
     return true;
+}
+
+/**
+ * Appends a pointer type, or the type of an array slice with `is_slice`, to `parent`, and returns
+ * it, or `AST_NODE_INDEX_NONE` after it recorded an error.
+ */
+static Ast_Node_Index parse_type_node_append(Parser *parser, Ast_Node_Index parent,
+                                             bool is_slice) {
+    Ast_Node_Index node = parse_node_make(parser, is_slice ? AST_NODE_TYPE_ARRAY_TYPE
+                                                           : AST_NODE_TYPE_POINTER_TYPE);
+    if (node == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    if (is_slice) {
+        parser->nodes[node].payload.array_type.length = 0;
+        parser->nodes[node].payload.array_type.length_kind = AST_ARRAY_LENGTH_OMITTED;
+    }
+    parse_node_append_child(parser, parent, node);
+    return node;
+}
+
+/**
+ * Appends the type name `name` to `parent`. Returns false after it recorded an error.
+ */
+static bool parse_type_name_append(Parser *parser, Ast_Node_Index parent, Str name) {
+    Ast_Node_Index node = parse_node_make(parser, AST_NODE_TYPE_TYPE_NAME);
+    if (node == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parser->nodes[node].payload.type_name.name = name;
+    parse_node_append_child(parser, parent, node);
+    return true;
+}
+
+/**
+ * Appends to `field` the type `^proc(^Allocator, Int) ([]Byte, Bool)` with `is_allocate`, and
+ * `^proc(^Allocator, []Byte)` without it, as `parse_procedure_type` makes them, with the context
+ * first. Returns false after it recorded an error.
+ */
+static bool parse_allocator_procedure_type_append(Parser *parser, Ast_Node_Index field,
+                                                  bool is_allocate) {
+    Ast_Node_Index pointer = parse_type_node_append(parser, field, false);
+    if (pointer == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    Ast_Node_Index procedure = parse_node_make(parser, AST_NODE_TYPE_PROCEDURE_TYPE);
+    if (procedure == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parser->nodes[procedure].payload.procedure.return_type =
+        is_allocate ? STR("([]Byte, Bool)") : STR("proc");
+    parse_node_append_child(parser, pointer, procedure);
+
+    Ast_Node_Index context = parse_context_pointer_type_make(parser);
+    if (context == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parse_node_append_child(parser, procedure, context);
+    Ast_Node_Index self = parse_type_node_append(parser, procedure, false);
+    if (self == AST_NODE_INDEX_NONE ||
+        not parse_type_name_append(parser, self, ast_allocator_type_name())) {
+        return false;
+    }
+    if (is_allocate) {
+        return parse_type_name_append(parser, procedure, STR("Int"));
+    }
+    Ast_Node_Index slice = parse_type_node_append(parser, procedure, true);
+    return slice != AST_NODE_INDEX_NONE && parse_type_name_append(parser, slice, STR("Byte"));
 }
 
 /**
@@ -3689,7 +3762,59 @@ static Ast_Node_Index parse_struct_literal(Parser *parser) {
         return AST_NODE_INDEX_NONE;
     }
 
+    if (not parse_allocator_literal_complete(parser, literal)) {
+        return AST_NODE_INDEX_NONE;
+    }
     return literal;
+}
+
+/**
+ * Gives the literal of a built-in allocator, `Arena_Allocator { ... }` or
+ * `General_Purpose_Allocator { ... }`, its field `allocator` with the procedures of `mu:allocator`
+ * for it, unless the literal gives the field itself. Returns false after it recorded an error.
+ */
+static bool parse_allocator_literal_complete(Parser *parser, Ast_Node_Index literal) {
+    Str name = parser->nodes[literal].payload.struct_literal.name;
+    bool is_arena = str_equals(name, ast_arena_allocator_type_name());
+    if (not is_arena && not str_equals(name, ast_general_purpose_allocator_type_name())) {
+        return true;
+    }
+    for (Ast_Node_Index field = parser->nodes[literal].first_child; field != AST_NODE_INDEX_NONE;
+         field = parser->nodes[field].next_sibling) {
+        if (str_equals(parser->nodes[field].payload.field_initializer.name, STR("allocator"))) {
+            return true;
+        }
+    }
+
+    Ast_Node_Index initializer = parse_node_make(parser, AST_NODE_TYPE_FIELD_INITIALIZER);
+    Ast_Node_Index header = parse_node_make(parser, AST_NODE_TYPE_STRUCT_LITERAL);
+    if (initializer == AST_NODE_INDEX_NONE || header == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parser->nodes[initializer].payload.field_initializer.name = ast_allocator_field_name();
+    parse_node_append_child(parser, literal, initializer);
+    parser->nodes[header].payload.struct_literal.name = ast_allocator_type_name();
+    parse_node_append_child(parser, initializer, header);
+
+    Str const fields[] = {STR("allocate"), STR("deallocate")};
+    Str const procedures[] = {
+        is_arena ? STR("mu.arena_allocator_allocate")
+                 : STR("mu.general_purpose_allocator_allocate"),
+        is_arena ? STR("mu.arena_allocator_deallocate")
+                 : STR("mu.general_purpose_allocator_deallocate"),
+    };
+    for (size_t i = 0; i < 2; i += 1) {
+        Ast_Node_Index field = parse_node_make(parser, AST_NODE_TYPE_FIELD_INITIALIZER);
+        Ast_Node_Index value = parse_node_make(parser, AST_NODE_TYPE_IDENTIFIER);
+        if (field == AST_NODE_INDEX_NONE || value == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parser->nodes[field].payload.field_initializer.name = fields[i];
+        parse_node_append_child(parser, header, field);
+        parser->nodes[value].payload.identifier.name = procedures[i];
+        parse_node_append_child(parser, field, value);
+    }
+    return true;
 }
 
 /**
@@ -4297,8 +4422,24 @@ static Ast_Node_Index parse_procedure_type(Parser *parser) {
         // Every parameter consumes at least a token, so there are fewer parameters than tokens,
         // which bounds the loop. A comma means that another parameter has to follow.
         for (size_t i = 0; i < parser->token_count; i += 1) {
+            // A parameter can be an array slice, `[]Byte`, which has no length.
+            Ast_Node_Index slice = AST_NODE_INDEX_NONE;
+            if (parse_token_current(parser)->kind == TOKEN_KIND_BRACKET_LEFT) {
+                slice = parse_node_make(parser, AST_NODE_TYPE_ARRAY_TYPE);
+                parse_token_advance(parser);
+                if (slice == AST_NODE_INDEX_NONE ||
+                    not parse_token_expect(parser, TOKEN_KIND_BRACKET_RIGHT, STR("']'"))) {
+                    return AST_NODE_INDEX_NONE;
+                }
+                parser->nodes[slice].payload.array_type.length = 0;
+                parser->nodes[slice].payload.array_type.length_kind = AST_ARRAY_LENGTH_OMITTED;
+            }
             Ast_Node_Index parameter =
                 parse_type_name(parser, STR("the type of a parameter"), false);
+            if (parameter != AST_NODE_INDEX_NONE && slice != AST_NODE_INDEX_NONE) {
+                parse_node_append_child(parser, slice, parameter);
+                parameter = slice;
+            }
             if (parameter == AST_NODE_INDEX_NONE) {
                 return AST_NODE_INDEX_NONE;
             }

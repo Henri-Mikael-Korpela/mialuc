@@ -2851,21 +2851,53 @@ Context :: struct ->
     allocator: ^Allocator
 
 Allocator :: struct ->
-    arena: ^Arena_Allocator
-    general_purpose: ^General_Purpose_Allocator
+    allocate: ^proc(^Allocator, Int) ([]Byte, Bool)
+    deallocate: ^proc(^Allocator, []Byte)
+
+Arena_Allocator :: struct ->
+    allocator: Allocator
+    memory: []Byte
+    used: Int
+
+General_Purpose_Allocator :: struct ->
+    allocator: Allocator
+    allocation_count: Int
 ```
 
-`Allocator`, `Arena_Allocator` and `General_Purpose_Allocator` are built in as well. The two kinds of [allocator](mialu-standard-library.md#allocator) are an arena, with the fields `memory: []Byte` and `used: Int`, and a general purpose allocator, with the field `allocation_count: Int`. An `Allocator` is of the kind whose pointer is not `nil`, and `mu.allocate` and `mu.deallocate` of `mu:allocator` work with either. A program starts with a general purpose allocator. A procedure can give the context another allocator, and the procedures that it calls use it, as the context is passed on to each of them, so it is how a part of a program changes what everything below it does, without a parameter for it. The built-in `make`, `destroy` and `append` do not use the allocator of the context by themselves: they get memory from the system, and `make` takes it of an allocator that it is [given](#make).
+These are built in as well. An `Allocator` is the two procedures of an [allocator](mialu-standard-library.md#allocator): `allocate` gives out that many bytes, which are zero, and whether it could, and `deallocate` gives a piece back. Every allocator starts with an `Allocator`, and a pointer to a struct whose first field is one is accepted wherever a `^Allocator` is wanted, so `@arena` is given to a parameter of that type as it is. The type of what the pointer points to is erased there: the procedures of the allocator are what know it, and they get it back with a [transmute](#transmutes). The compiler gives a literal of `Arena_Allocator` or `General_Purpose_Allocator` its field `allocator`, so it is not written. For that `mu:allocator`, which has the procedures, is part of every program, though its names can only be written in a file that imports it.
+
+A program can make allocators of its own in the same way, and it writes their `allocator` field itself:
+
+```mialu
+Counting_Allocator :: struct ->
+    allocator: Allocator
+    given: Int
+
+counting_allocate :: proc(allocator: ^Allocator, size: Int) ([]Byte, Bool) ->
+    counting := transmute(^Counting_Allocator)allocator
+    counting.given += 1
+    return make([]Byte, size), true
+
+counting_deallocate :: proc(allocator: ^Allocator, piece: []Byte) ->
+    destroy(piece)
+
+use_counting :: proc() ->
+    header := Allocator { allocate = counting_allocate, deallocate = counting_deallocate }
+    counting := Counting_Allocator { allocator = header, given = 0 }
+    numbers := make([]Int, 3, @counting)
+```
+
+A program starts with a general purpose allocator. A procedure can give the context another allocator, and the procedures that it calls use it, as the context is passed on to each of them, so it is how a part of a program changes what everything below it does, without a parameter for it. The built-in `make`, `destroy` and `append` do not use the allocator of the context by themselves: they get memory from the system, and `make` takes it of an allocator that it is [given](#make).
 
 ```mialu
 used_by_caller :: proc() Int ->
-    return context.allocator.arena.used
+    arena := transmute(^Arena_Allocator)context.allocator
+    return arena.used
 
 with_arena :: proc(memory: []Byte) Int ->
     arena := Arena_Allocator { memory = memory, used = 0 }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
     previous := context.allocator
-    context.allocator = @allocator
+    context.allocator = @arena
     used := used_by_caller()
     context.allocator = previous
     return used
@@ -3273,11 +3305,10 @@ numbers := make([]Int, 3, context.allocator)
 memory := make([]Byte, 4096)
 defer destroy(memory)
 arena := Arena_Allocator { memory = memory, used = 0 }
-allocator := Allocator { arena = @arena, general_purpose = nil }
-words := make([]Str, 16, @allocator)
+words := make([]Str, 16, @arena)
 ```
 
-The elements are given out by the allocator, and are zero as without one. An arena gives them out of its memory, from the next multiple of 8, and they are given back with the rest of the arena, so `destroy` must not be given such a slice. A dynamic array remembers its allocator, which must live as long as the array: `append` takes more room from the same arena, where the old place stays in use, and `destroy` of the array leaves the memory of an arena alone. A general purpose allocator gets them from the system and counts them, and `destroy` gives them back. The program stops for an allocator that is `nil` or of neither kind, and for an arena that does not have room. Without the third argument the memory is of the system, whatever the allocator of the context is.
+The elements are given out by the `allocate` of the allocator, which must give bytes that are zero. An arena gives them out of its memory, from the next multiple of 8, and they are given back with the rest of the arena, so `destroy` must not be given such a slice. `destroy` of an array slice gives its memory back to the system, so it suits the slices of a general purpose allocator and not of an arena. A dynamic array remembers its allocator, which must live as long as the array: `append` takes more room from it and gives the old place to its `deallocate`, and `destroy` of the array gives the room to it. The program stops for an allocator that is `nil`, and when the allocator cannot give the bytes. A count of zero calls nothing. Without the third argument the memory is of the system, whatever the allocator of the context is.
 
 ### destroy
 

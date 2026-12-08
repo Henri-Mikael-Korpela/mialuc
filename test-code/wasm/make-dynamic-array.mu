@@ -40,8 +40,8 @@ grown_in_an_arena :: proc() Int ->
     memory := make([]Byte, 4096)
     defer destroy(memory)
     arena := Arena_Allocator { memory = memory, used = 0 }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
-    kept := list_make(@allocator)
+    allocator := @arena
+    kept := list_make(allocator)
     used_before := arena.used
     for i in 0..<20 ->
         append(@kept.items, i)

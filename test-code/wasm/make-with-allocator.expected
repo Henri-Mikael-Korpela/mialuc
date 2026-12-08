@@ -1,4 +1,5 @@
 Elements of an arena, 56n: 56n
 Elements of the heap, 13n: 13n
 An arena without room traps: yes
+An allocator of the program's own, 3 + 20 + 19, 42n: 42n
 exit code: 0

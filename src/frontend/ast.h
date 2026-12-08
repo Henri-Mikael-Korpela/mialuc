@@ -941,6 +941,19 @@ Str ast_reflection_type_name(void);
 Str ast_context_name(void);
 
 /**
+ * Returns the name of the field of a built-in allocator that holds its procedures, which is what
+ * the parser gives a literal of one that does not say them.
+ */
+Str ast_allocator_field_name(void);
+
+/**
+ * Returns whether the struct literal `literal` gives no field a value, so that the others have
+ * their default values: it has no initializer, or only the one that the parser gave it, see
+ * `ast_allocator_field_name`.
+ */
+bool ast_literal_is_empty(Ast_Node const *nodes, Ast_Node_Index literal);
+
+/**
  * Returns the names of the types that the parser adds to every file, `Context`,
  * `Arena_Allocator`, `General_Purpose_Allocator` and `Allocator`, see `ast_definition_is_context_type`.
  */

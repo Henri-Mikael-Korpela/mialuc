@@ -432,6 +432,21 @@ static char const AST_GENERAL_PURPOSE_ALLOCATOR_TYPE_NAME[] = "General_Purpose_A
 
 static char const AST_ALLOCATOR_TYPE_NAME[] = "Allocator";
 
+static char const AST_ALLOCATOR_FIELD_NAME[] = "allocator";
+
+Str ast_allocator_field_name(void) {
+    return str_make(AST_ALLOCATOR_FIELD_NAME, sizeof(AST_ALLOCATOR_FIELD_NAME) - 1);
+}
+
+bool ast_literal_is_empty(Ast_Node const *nodes, Ast_Node_Index literal) {
+    assert(nodes[literal].node_type == AST_NODE_TYPE_STRUCT_LITERAL);
+
+    Ast_Node_Index first = nodes[literal].first_child;
+    return first == AST_NODE_INDEX_NONE ||
+           (nodes[first].next_sibling == AST_NODE_INDEX_NONE &&
+            nodes[first].payload.field_initializer.name.bytes == AST_ALLOCATOR_FIELD_NAME);
+}
+
 Str ast_context_name(void) {
     return str_make(AST_CONTEXT_NAME, sizeof(AST_CONTEXT_NAME) - 1);
 }

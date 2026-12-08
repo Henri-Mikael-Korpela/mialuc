@@ -95,12 +95,12 @@ answer :: proc() Int ->
     return length_of(line)
 ```
 
-`Allocator` is built in too, and it is what `context.allocator` points to. It has the fields `arena: ^Arena_Allocator` and `general_purpose: ^General_Purpose_Allocator`, and it is of the kind whose pointer is not `nil`.
+`Allocator` is built in too, and it is what `context.allocator` points to, and what every allocator starts with: the procedures `allocate` and `deallocate`. A pointer to an `Arena_Allocator`, a `General_Purpose_Allocator` or a struct of the program that starts with an `Allocator` is given as a `^Allocator`, see [The context](mialu-programming-language.md#the-context).
 
 | Procedure | What it does |
 |---|---|
-| `allocate(allocator: ^Allocator, size: Int) ([]Byte, Bool)` | Gives out `size` bytes, which are zero, with the allocator of either kind, and whether it could. An allocator that is `nil`, or of no kind, gives no bytes and `false`. |
-| `deallocate(allocator: ^Allocator, piece: []Byte)` | Gives back a piece that `allocate` of the same allocator gave out. An arena keeps it until it is reset. |
+| `allocate(allocator: ^Allocator, size: Int) ([]Byte, Bool)` | Gives out `size` bytes, which are zero, with the `allocate` of the allocator, and whether it could. An allocator that is `nil` gives no bytes and `false`. |
+| `deallocate(allocator: ^Allocator, piece: []Byte)` | Gives back a piece that `allocate` of the same allocator gave out, with its `deallocate`. An arena keeps it until it is reset. |
 
 ```
 import "mu:allocator"

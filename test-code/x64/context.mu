@@ -24,9 +24,10 @@ check :: proc(label: C_Str, holds: Bool) Int ->
 
 /// How many bytes of the arena that the caller is using are given out, or -1 when it uses none.
 used_by_caller :: proc() Int ->
-    if context.allocator.arena == nil ->
+    if not (context.allocator.allocate == mu.arena_allocator_allocate) ->
         return -1
-    return context.allocator.arena.used
+    arena := transmute(^Arena_Allocator)context.allocator
+    return arena.used
 
 /// Calls `used_by_caller`, which gets the context of this procedure from it.
 used_deeper :: proc() Int ->
@@ -40,9 +41,8 @@ call_with_context :: proc(f: ^proc() Int) Int ->
 /// gives back what a procedure that it calls saw.
 with_arena :: proc(memory: []Byte) Int ->
     arena := Arena_Allocator { memory = memory, used = 5 }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
     previous := context.allocator
-    context.allocator = @allocator
+    context.allocator = @arena
     seen := used_deeper()
     context.allocator = previous
     return seen
@@ -50,12 +50,13 @@ with_arena :: proc(memory: []Byte) Int ->
 main :: proc() Int ->
     failures := 0
 
-    failures += check(str_to_c_str("the program starts with a general purpose allocator"), not (context.allocator.general_purpose == nil) and context.allocator.arena == nil)
+    failures += check(str_to_c_str("the program starts with a general purpose allocator"), context.allocator.allocate == mu.general_purpose_allocator_allocate)
     failures += check(str_to_c_str("a procedure sees no arena"), used_by_caller() == -1)
 
     piece, is_given := mu.allocate(context.allocator, 10)
     failures += check(str_to_c_str("it gives out memory"), is_given and length_of(piece) == 10)
-    failures += check(str_to_c_str("and counts it"), context.allocator.general_purpose.allocation_count == 1)
+    general := transmute(^General_Purpose_Allocator)context.allocator
+    failures += check(str_to_c_str("and counts it"), general.allocation_count == 1)
     mu.deallocate(context.allocator, piece)
 
     memory := make([]Byte, 16)
@@ -64,8 +65,7 @@ main :: proc() Int ->
     failures += check(str_to_c_str("the caller has the allocator back"), context.allocator == previous)
 
     arena := Arena_Allocator { memory = memory, used = 7 }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
-    context.allocator = @allocator
+    context.allocator = @arena
     failures += check(str_to_c_str("the allocator is passed down a call"), used_deeper() == 7)
     f := used_by_caller
     failures += check(str_to_c_str("and through a pointer to a procedure"), call_with_context(f) == 7)

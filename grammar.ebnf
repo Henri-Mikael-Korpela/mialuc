@@ -486,8 +486,12 @@ type_arguments = "(" , ws , type , { ws , "," , ws , type } , ws , ")" ;
 procedure_pointer_type = "^" , ws , { "^" , ws } , procedure_type ;
 
 procedure_type =
-    "proc" , ws , [ procedure_attributes , ws ] , "(" , ws , [ plain_type , { ws , "," , ws , plain_type } , ws ] , ")" ,
+    "proc" , ws , [ procedure_attributes , ws ] , "(" , ws ,
+    [ procedure_type_parameter , { ws , "," , ws , procedure_type_parameter } , ws ] , ")" ,
     [ ws , return_type ] ;
+
+(* A parameter of a procedure type is a name or a pointer, or an array slice of one. *)
+procedure_type_parameter = [ "[" , ws , "]" , ws ] , plain_type ;
 
 array_type = "[" , ws , [ array_length , ws ] , "]" , ws , element_type ;
 

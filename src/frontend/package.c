@@ -200,6 +200,13 @@ Package_Result packages_load(Packages *packages, Package_Load const *load) {
         result = package_imports_load(packages, load, packages->files[i].code_tokens,
                                       packages->files[i].code_token_count, false, 0);
     }
+    // The context of every program starts with an allocator, whose procedures are in
+    // `mu:allocator`, so it is in every program. A file of the library has it as a file of its own
+    // package already.
+    if (result.status == PACKAGE_STATUS_OK && packages->program_name.bytes != NULL &&
+        not str_equals(packages->program_name, STR("mu"))) {
+        result = package_import(packages, load, STR("mu:allocator"), false, 0);
+    }
     if (result.status != PACKAGE_STATUS_OK) {
         return result;
     }

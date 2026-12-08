@@ -57,9 +57,9 @@ main :: proc() Int ->
 
     memory := [4]Byte { .. = 0 }
     arena := Arena_Allocator { memory = memory, used = 0 }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
+    allocator := @arena
     previous := context.allocator
-    context.allocator = @allocator
+    context.allocator = allocator
     too_large, is_given := mu.str_to_lowercase_unicode("ABCDE")
     context.allocator = previous
     wrong += check("no memory", not is_given and too_large == "")
@@ -76,9 +76,9 @@ main :: proc() Int ->
 
     room := make([]Byte, 128)
     parts_arena := Arena_Allocator { memory = room, used = 0 }
-    parts_allocator := Allocator { arena = @parts_arena, general_purpose = nil }
+    parts_allocator := @parts_arena
     kept := context.allocator
-    context.allocator = @parts_allocator
+    context.allocator = parts_allocator
     from_arena := mu.str_split_many("x y", " ")
     context.allocator = kept
     wrong += check("the parts are of the context allocator", parts_arena.used > 0 and from_arena[1] == "y")

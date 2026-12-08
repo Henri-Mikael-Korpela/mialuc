@@ -691,8 +691,13 @@ static bool         x64_built_in_write           (X64_Builder *builder,
                                                   X64_Expression_Frame const *frame);
 static bool         x64_c_str_write              (X64_Builder *builder, Ast_Node_Index literal,
                                                   byte register_number);
-static void x64_arena_allocate_write(X64_Builder *builder, int32_t size_place);
-static void x64_arena_test_write(X64_Builder *builder, uint32_t *not_arena);
+static void x64_allocator_test_write(X64_Builder *builder, uint32_t *not_allocator);
+static void x64_allocator_call_write(X64_Builder *builder, Str name);
+static void x64_allocator_release_write(X64_Builder *builder, int32_t allocator_place,
+                                        int32_t address_place, int32_t capacity_place,
+                                        size_t stride);
+static size_t x64_constant_position(X64_Builder const *builder, Str name);
+static bool x64_type_starts_with_allocator(X64_Builder const *builder, X64_Type type);
 static bool x64_call_is_dynamic_destroy(X64_Builder const *builder, Ast_Node_Index call);
 static bool x64_dynamic_destroy_write(X64_Builder *builder, Ast_Node_Index call);
 static bool x64_variable_is_made(X64_Builder const *builder, Ast_Node_Index variable);
@@ -2276,20 +2281,33 @@ static bool x64_code_write(X64_Builder *builder) {
     // The context of the program is above the space for the arguments of the calls, and it is the
     // first argument of `main`, as of every procedure. Its allocator is a general purpose one:
     //     [rsp + 32]  Context.allocator, which is rsp + 40
-    //     [rsp + 40]  Allocator.arena, which is nil
-    //     [rsp + 48]  Allocator.general_purpose, which is rsp + 56
+    //     [rsp + 40]  Allocator.allocate of the general purpose allocator
+    //     [rsp + 48]  Allocator.deallocate of it
     //     [rsp + 56]  General_Purpose_Allocator.allocation_count, which is 0
     static byte const START_CONTEXT[] = {
         0x48, 0x31, 0xC0,                // xor rax, rax
-        0x48, 0x89, 0x44, 0x24, 0x28,    // mov [rsp + 40], rax
         0x48, 0x89, 0x44, 0x24, 0x38,    // mov [rsp + 56], rax
         0x48, 0x8D, 0x44, 0x24, 0x28,    // lea rax, [rsp + 40]
         0x48, 0x89, 0x44, 0x24, 0x20,    // mov [rsp + 32], rax
-        0x48, 0x8D, 0x44, 0x24, 0x38,    // lea rax, [rsp + 56]
-        0x48, 0x89, 0x44, 0x24, 0x30,    // mov [rsp + 48], rax
-        0x48, 0x8D, 0x4C, 0x24, 0x20,    // lea rcx, [rsp + 32]
     };
     x64_write_bytes(writer, START_CONTEXT, sizeof(START_CONTEXT));
+    Str const procedures[] = {STR("mu.general_purpose_allocator_allocate"),
+                              STR("mu.general_purpose_allocator_deallocate")};
+    for (size_t i = 0; i < 2; i += 1) {
+        size_t position = x64_constant_position(builder, procedures[i]);
+        if (position == builder->constant_count) {
+            continue;
+        }
+        x64_write_rip_memory(builder, X64_OPCODE_LEA, X64_REGISTER_RAX,
+                             (uint64_t)builder->text_rva + builder->constants[position].offset);
+        // `mov [rsp + 40 + 8 * i], rax`
+        byte const store[] = {0x48, 0x89, 0x44, 0x24, (byte)(0x28 + 8 * i)};
+        x64_write_bytes(writer, store, sizeof(store));
+    }
+    static byte const START_ARGUMENT[] = {
+        0x48, 0x8D, 0x4C, 0x24, 0x20,    // lea rcx, [rsp + 32]
+    };
+    x64_write_bytes(writer, START_ARGUMENT, sizeof(START_ARGUMENT));
     x64_write_call_local(builder, builder->constants[main_position].offset);
 
     // The result of `main` is the exit code. `exit` ends the process after it flushed what the
@@ -4428,7 +4446,8 @@ static bool x64_node_enter(X64_Builder *builder, X64_Expression_Frame const *fra
         }
     }
     for (Ast_Node_Index field = builder->nodes[type.definition].first_child;
-         field != AST_NODE_INDEX_NONE && given_count != 0;
+         field != AST_NODE_INDEX_NONE && given_count != 0 &&
+         not ast_literal_is_empty(builder->nodes, node);
          field = builder->nodes[field].next_sibling) {
         Str field_name = builder->nodes[field].payload.field.name;
         bool is_given = false;
@@ -7263,6 +7282,12 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
         // copied, and otherwise `realloc` of the C library gives room for twice what is needed,
         // moves the elements there and gives the old place back.
         x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_RAX);
+        // The room that there was is what an allocator is given back.
+        int32_t old_capacity_place = x64_stack_push(builder, 1);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                         capacity_place);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                         old_capacity_place);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
                          capacity_place);
         x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RDX);
@@ -7271,21 +7296,33 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
         int32_t size_place = x64_stack_push(builder, 1);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RDX, X64_REGISTER_RBP,
                          size_place);
-        uint32_t not_arena = X64_JUMP_NONE;
+        uint32_t not_allocator = X64_JUMP_NONE;
         uint32_t grown = X64_JUMP_NONE;
+        int32_t source_place = place + 3 * (int32_t)X64_WORD_SIZE_BYTES;
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
-                         place + 3 * (int32_t)X64_WORD_SIZE_BYTES);
-        x64_arena_test_write(builder, &not_arena);
-        x64_arena_allocate_write(builder, size_place);
+                         source_place);
+        x64_allocator_test_write(builder, &not_allocator);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RBP,
+                         source_place);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R8, X64_REGISTER_RBP,
+                         size_place);
+        x64_allocator_call_write(builder, STR("mu.allocator_address"));
+        int32_t new_place = x64_stack_push(builder, 1);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                         new_place);
         x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R10);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R11, X64_REGISTER_RBP, place);
-        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, count_place);
         x64_write_load_integer(builder, X64_REGISTER_RAX, (int64_t)stride);
         x64_write_multiply(builder, X64_REGISTER_RCX, X64_REGISTER_RAX);
         x64_copy_write(builder);
+        x64_allocator_release_write(builder, source_place, place, old_capacity_place, stride);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                         new_place);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
+        x64_stack_pop(builder, 1);
         x64_jump_write(builder, X64_CONDITION_ALWAYS, &grown);
-        x64_jumps_resolve(builder, not_arena);
+        x64_jumps_resolve(builder, not_allocator);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RBP,
                          size_place);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, place);
@@ -7294,7 +7331,7 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
         x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
         x64_jumps_resolve(builder, grown);
-        x64_stack_pop(builder, 1);
+        x64_stack_pop(builder, 2);
     } else {
         // The new room is twice what is needed, in `rdx`, and its size in bytes, rounded up to 8, in
         // `r9`: `(room * stride + 7) & -8`.
@@ -7364,33 +7401,6 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
 }
 
 /**
- * Writes the giving out of the piece whose size is at `size_place` by the arena that `rdx` points
- * to, which leaves the address of the piece in `rax`. The program stops when the arena does not
- * have room. `rcx` and `r8` are used.
- */
-static void x64_arena_allocate_write(X64_Builder *builder, int32_t size_place) {
-    // The arena is `memory`, its address and length, and `used`. The piece starts at `used`
-    // rounded up to 8, in `rax`, and must not start after the length less the size, in `r8`,
-    // which is negative for a size that is larger than the memory.
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RDX,
-                     2 * X64_WORD_SIZE_BYTES);
-    x64_write_add_immediate(builder, X64_REGISTER_RAX, 7);
-    x64_write_and_immediate(builder, X64_REGISTER_RAX, -8);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R8, X64_REGISTER_RDX,
-                     X64_WORD_SIZE_BYTES);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
-                     size_place);
-    x64_write_registers(builder, X64_OPCODE_SUB, X64_REGISTER_RCX, X64_REGISTER_R8);
-    x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RAX, X64_REGISTER_R8);
-    x64_write_trap_unless(builder, X64_CONDITION_GREATER_EQUAL);
-    x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RAX, X64_REGISTER_RCX);
-    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RDX,
-                     2 * X64_WORD_SIZE_BYTES);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RDX, 0);
-    x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RCX, X64_REGISTER_RAX);
-}
-
-/**
  * Returns whether the variable `variable` is a dynamic array that `make` made, whose elements are
  * not in the temporary storage.
  */
@@ -7418,17 +7428,14 @@ static bool x64_call_is_dynamic_destroy(X64_Builder const *builder, Ast_Node_Ind
 
 /**
  * Writes the test of where the elements are of the dynamic array whose fourth word is in `rcx`: the
- * jumps of `not_arena` are taken unless they are of an arena, and `rdx` points to the arena
- * otherwise. The word is 0 for elements that `make` did not make, 1 for the ones that `make` made
- * without an allocator, and the address of the allocator that was given otherwise.
+ * jumps of `not_allocator` are taken unless they are of an allocator. The word is 0 for elements
+ * that `make` did not make, 1 for the ones that `make` made without an allocator, and the address
+ * of the allocator that was given otherwise. `rax` is used.
  */
-static void x64_arena_test_write(X64_Builder *builder, uint32_t *not_arena) {
+static void x64_allocator_test_write(X64_Builder *builder, uint32_t *not_allocator) {
     x64_write_load_integer(builder, X64_REGISTER_RAX, 1);
     x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RAX, X64_REGISTER_RCX);
-    x64_jump_write(builder, X64_CONDITION_BELOW_EQUAL, not_arena);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RCX, 0);
-    x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RDX, X64_REGISTER_RDX);
-    x64_jump_write(builder, X64_CONDITION_EQUAL, not_arena);
+    x64_jump_write(builder, X64_CONDITION_BELOW_EQUAL, not_allocator);
 }
 
 /**
@@ -7466,18 +7473,30 @@ static bool x64_dynamic_destroy_write(X64_Builder *builder, Ast_Node_Index call)
                          address_place);
     }
 
-    uint32_t not_arena = X64_JUMP_NONE;
+    // The four words are copied to the stack of values, where the calls find them.
+    int32_t words = x64_stack_push(builder, 4);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, address_place);
+    for (int32_t i = 0; i < 4; i += 1) {
+        int32_t word = i * (int32_t)X64_WORD_SIZE_BYTES;
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RAX, word);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                         words + word);
+    }
+    uint32_t not_allocator = X64_JUMP_NONE;
     uint32_t done = X64_JUMP_NONE;
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, address_place);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RAX,
-                     3 * X64_WORD_SIZE_BYTES);
-    x64_arena_test_write(builder, &not_arena);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                     words + 3 * (int32_t)X64_WORD_SIZE_BYTES);
+    x64_allocator_test_write(builder, &not_allocator);
+    size_t stride = x64_type_stride_bytes(
+        builder, x64_type_element(x64_expression_type(builder, target)));
+    x64_allocator_release_write(builder, words + 3 * (int32_t)X64_WORD_SIZE_BYTES, words,
+                                words + 2 * (int32_t)X64_WORD_SIZE_BYTES, stride);
     x64_jump_write(builder, X64_CONDITION_ALWAYS, &done);
-    x64_jumps_resolve(builder, not_arena);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, address_place);
-    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RAX, 0);
+    x64_jumps_resolve(builder, not_allocator);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, words);
     x64_write_call_import(builder, X64_IMPORT_SLOT_FREE);
     x64_jumps_resolve(builder, done);
+    x64_stack_pop(builder, 4);
 
     x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, address_place);
     x64_write_load_integer(builder, X64_REGISTER_RCX, 0);
@@ -7542,6 +7561,85 @@ static bool x64_type_is_allocator_pointer(X64_Builder const *builder, X64_Type t
 }
 
 /**
+ * Returns whether `type` is a pointer to a struct whose first field is an `Allocator`.
+ */
+static bool x64_type_starts_with_allocator(X64_Builder const *builder, X64_Type type) {
+    if (type.kind != X64_TYPE_KIND_POINTER || type.depth != 1 ||
+        type.pointee_kind != X64_TYPE_KIND_STRUCT) {
+        return false;
+    }
+    Ast_Node_Index node = type.definition;
+    if (builder->nodes[node].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION) {
+        node = builder->nodes[node].first_child;
+    }
+    Ast_Node_Index field = builder->nodes[node].first_child;
+    if (field == AST_NODE_INDEX_NONE || builder->nodes[field].node_type != AST_NODE_TYPE_FIELD) {
+        return false;
+    }
+    Ast_Node const *field_type = &builder->nodes[builder->nodes[field].last_child];
+    return field_type->node_type == AST_NODE_TYPE_TYPE_NAME &&
+           str_equals(field_type->payload.type_name.name, ast_allocator_type_name());
+}
+
+/**
+ * Returns the position of the constant called `name`, or the number of constants for none.
+ */
+static size_t x64_constant_position(X64_Builder const *builder, Str name) {
+    for (size_t i = 0; i < builder->constant_count; i += 1) {
+        if (str_equals(builder->nodes[builder->constants[i].definition]
+                           .payload.constant_definition.name,
+                       name)) {
+            return i;
+        }
+    }
+    return builder->constant_count;
+}
+
+/**
+ * Writes a call of the procedure of `mu:allocator` called `name`, whose arguments after the
+ * context are in `rdx` and `r8` already. The context is the one of the procedure that is being
+ * written, or nil in a contextless one.
+ */
+static void x64_allocator_call_write(X64_Builder *builder, Str name) {
+    Ast_Node_Index procedure = builder->nodes[builder->definition].first_child;
+    if (ast_signature_takes_context(builder->nodes, procedure)) {
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                         (int32_t)(X64_ARGUMENT_HOME_OFFSET_BYTES +
+                                   x64_argument_word_offset(builder, procedure, 0) *
+                                       X64_WORD_SIZE_BYTES));
+    } else {
+        x64_write_load_integer(builder, X64_REGISTER_RCX, 0);
+    }
+    size_t position = x64_constant_position(builder, name);
+    assert(position < builder->constant_count);
+    x64_write_call_local(builder, builder->constants[position].offset);
+}
+
+/**
+ * Writes the giving back of the elements of a dynamic array of an allocator: the allocator is at
+ * `allocator_place`, the address of the elements at `address_place` and the room, in elements of
+ * `stride` bytes, at `capacity_place`.
+ */
+static void x64_allocator_release_write(X64_Builder *builder, int32_t allocator_place,
+                                        int32_t address_place, int32_t capacity_place,
+                                        size_t stride) {
+    int32_t piece = x64_stack_push(builder, 2);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, address_place);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, piece);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                     capacity_place);
+    x64_write_load_integer(builder, X64_REGISTER_RCX, (int64_t)stride);
+    x64_write_multiply(builder, X64_REGISTER_RAX, X64_REGISTER_RCX);
+    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                     piece + (int32_t)X64_WORD_SIZE_BYTES);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RBP,
+                     allocator_place);
+    x64_write_memory(builder, X64_OPCODE_LEA, X64_REGISTER_R8, X64_REGISTER_RBP, piece);
+    x64_allocator_call_write(builder, STR("mu.allocator_release"));
+    x64_stack_pop(builder, 2);
+}
+
+/**
  * Returns whether `expression` is a call of the built-in procedure `destroy`.
  */
 static bool x64_call_is_destroy(X64_Builder const *builder, Ast_Node_Index expression) {
@@ -7584,7 +7682,8 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
         return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH, name);
     }
     if (allocator != AST_NODE_INDEX_NONE &&
-        not x64_type_is_allocator_pointer(builder, x64_expression_type(builder, allocator))) {
+        not x64_type_is_allocator_pointer(builder, x64_expression_type(builder, allocator)) &&
+        not x64_type_starts_with_allocator(builder, x64_expression_type(builder, allocator))) {
         return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
     }
     X64_Type type = x64_type_of_node(builder, type_node);
@@ -7618,33 +7717,17 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
     int32_t size_place = x64_stack_push(builder, 1);
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, size_place);
 
-    // The memory of an arena is given out here, and jumps over the call of `malloc`, with the
+    // The memory of an allocator is given out by it, and jumps over the call of `malloc`, with the
     // address in `rax`.
-    uint32_t from_arena = X64_JUMP_NONE;
+    uint32_t from_allocator = X64_JUMP_NONE;
     if (allocator != AST_NODE_INDEX_NONE) {
-        // `rcx` is the allocator, which must not be `nil`, and `rdx` its arena.
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RBP,
                          allocator_place);
-        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RCX, X64_REGISTER_RCX);
-        x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RCX, 0);
-        uint32_t general_purpose = X64_JUMP_NONE;
-        x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RDX, X64_REGISTER_RDX);
-        x64_jump_write(builder, X64_CONDITION_EQUAL, &general_purpose);
-
-        x64_arena_allocate_write(builder, size_place);
-        x64_jump_write(builder, X64_CONDITION_ALWAYS, &from_arena);
-
-        // A general purpose allocator counts the piece, which `malloc` gives below.
-        x64_jumps_resolve(builder, general_purpose);
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_RCX,
-                         X64_WORD_SIZE_BYTES);
         x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RDX, X64_REGISTER_RDX);
         x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RDX, 0);
-        x64_write_add_immediate(builder, X64_REGISTER_RCX, 1);
-        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RCX, X64_REGISTER_RDX, 0);
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, size_place);
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R8, X64_REGISTER_RBP, size_place);
+        x64_allocator_call_write(builder, STR("mu.allocator_address"));
+        x64_jump_write(builder, X64_CONDITION_ALWAYS, &from_allocator);
     }
 
     // `malloc(size)` of at least one byte: `cmp rcx, 1` sets the carry for a size of 0, and
@@ -7657,7 +7740,7 @@ static bool x64_make_write(X64_Builder *builder, X64_Expression_Frame const *fra
     x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
 
     if (allocator != AST_NODE_INDEX_NONE) {
-        x64_jumps_resolve(builder, from_arena);
+        x64_jumps_resolve(builder, from_allocator);
     }
 
     // `memset(address, 0, size)`, which gives the address back in `rax`.
@@ -8027,7 +8110,11 @@ static bool x64_type_accepts(X64_Builder const *builder, X64_Type wanted,
     if (wanted.kind == X64_TYPE_KIND_NONE) {
         return false;
     }
-    return x64_type_equals(x64_expression_type_for(builder, expression, wanted), wanted);
+    X64_Type type = x64_expression_type_for(builder, expression, wanted);
+    // A pointer to a struct that starts with an `Allocator` is a pointer to an `Allocator`.
+    return x64_type_equals(type, wanted) ||
+           (x64_type_is_allocator_pointer(builder, wanted) &&
+            x64_type_starts_with_allocator(builder, type));
 }
 
 /**

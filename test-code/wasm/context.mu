@@ -12,9 +12,10 @@ import "mu:allocator"
 
 /// How many bytes of the arena that the caller is using are given out, or -1 when it uses none.
 used_by_caller :: proc() Int ->
-    if context.allocator.arena == nil ->
+    if not (context.allocator.allocate == mu.arena_allocator_allocate) ->
         return -1
-    return context.allocator.arena.used
+    arena := transmute(^Arena_Allocator)context.allocator
+    return arena.used
 
 /// Calls `used_by_caller`, which gets the context of this procedure from it.
 used_deeper :: proc() Int ->
@@ -29,9 +30,8 @@ call_with_context :: proc(f: ^proc() Int) Int ->
 with_arena :: proc(used: Int) Int ->
     memory := [4]Byte { 0, 0, 0, 0 }
     arena := Arena_Allocator { memory = memory[:], used = used }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
     previous := context.allocator
-    context.allocator = @allocator
+    context.allocator = @arena
     seen := used_deeper()
     context.allocator = previous
     return seen * 10 + used_by_caller() * -1
@@ -40,9 +40,8 @@ with_arena :: proc(used: Int) Int ->
 through_pointer :: proc(first: Int, second: Int) Int ->
     memory := [4]Byte { 0, 0, 0, 0 }
     arena := Arena_Allocator { memory = memory[:], used = first + second }
-    allocator := Allocator { arena = @arena, general_purpose = nil }
     previous := context.allocator
-    context.allocator = @allocator
+    context.allocator = @arena
     f := used_by_caller
     result := call_with_context(f)
     context.allocator = previous
@@ -55,4 +54,5 @@ allocate_default :: proc(size: Int) Int ->
     if not is_given or not (length_of(piece) == size) ->
         return -1
     mu.deallocate(context.allocator, piece)
-    return context.allocator.general_purpose.allocation_count
+    general := transmute(^General_Purpose_Allocator)context.allocator
+    return general.allocation_count

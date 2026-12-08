@@ -6,3 +6,4 @@ try {
 } catch (error) {
     console.log("An arena without room traps: yes");
 }
+console.log("An allocator of the program's own, 3 + 20 + 19, 42n:", own_allocator());
