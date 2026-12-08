@@ -7,4 +7,5 @@ has 4 bytes, as an e with an accent has 2
 which are the UTF-8 of it
 a slice of the bytes
 the bytes of an empty text
+a pointer is transmuted to another pointer
 exit code: 0

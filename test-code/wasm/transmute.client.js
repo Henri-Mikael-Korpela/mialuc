@@ -6,3 +6,4 @@ console.log("Bytes and characters of an e with an accent, h and ! around it, 4 b
 console.log("Sum of the bytes of abc, 97 + 98 + 99, 294n:", byte_sum());
 console.log("The bytes are the text, 1:", bytes_are_text());
 console.log("Bytes of an empty text, 0n:", empty_length());
+console.log("A pointer transmuted to another pointer, 3n:", transmuted_count());

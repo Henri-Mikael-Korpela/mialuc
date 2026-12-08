@@ -38,3 +38,21 @@ bytes_are_text :: proc() Bool ->
 empty_length :: proc() Int ->
     bytes := transmute([]Byte)""
     return length_of(bytes)
+
+/// A struct that starts with another one, which a pointer to the first part is transmuted back to.
+Head :: struct ->
+    kind: Int
+
+Counter :: struct ->
+    head: Head
+    count: Int
+
+/// Gets the whole `Counter` back from a pointer to its first part, and counts.
+count_through_head :: proc(head: ^Head) ->
+    counter := transmute(^Counter)head
+    counter.count += 1
+
+transmuted_count :: proc() Int ->
+    counter := Counter { head = Head { kind = 1 }, count = 2 }
+    count_through_head(@counter.head)
+    return counter.count

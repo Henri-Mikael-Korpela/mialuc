@@ -23,6 +23,19 @@ check :: proc(label: C_Str, holds: Bool) Int ->
 bytes_of_text :: proc(text: Str) []Byte ->
     return transmute([]Byte)text
 
+/// A struct that starts with another one, which a pointer to the first part is transmuted back to.
+Head :: struct ->
+    kind: Int
+
+Counter :: struct ->
+    head: Head
+    count: Int
+
+/// Gets the whole `Counter` back from a pointer to its first part, and counts.
+count_through_head :: proc(head: ^Head) ->
+    counter := transmute(^Counter)head
+    counter.count += 1
+
 main :: proc() Int ->
     failures := 0
 
@@ -44,4 +57,8 @@ main :: proc() Int ->
     empty := transmute([]Byte)""
     failures += check(str_to_c_str("the bytes of an empty text"), length_of(empty) == 0)
 
+
+    counter := Counter { head = Head { kind = 1 }, count = 2 }
+    count_through_head(@counter.head)
+    failures += check(str_to_c_str("a pointer is transmuted to another pointer"), counter.count == 3)
     return failures

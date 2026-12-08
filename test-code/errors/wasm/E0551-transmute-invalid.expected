@@ -7,6 +7,6 @@ error[E0551]: the value cannot be transmuted to 'Str'
   |                       ^^^
 6 |     return 0
   |
-  = note: only a Str can be transmuted, to []Byte, which views the same bytes without a copy. Bytes
+  = note: only a Str, to []Byte, and a pointer, to another pointer type, can be transmuted. Bytes
           are not transmuted to a Str, as a Str is always valid UTF-8, so use mu.utf8_decode, and
           any other value is converted with cast

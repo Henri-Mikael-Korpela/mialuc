@@ -1208,7 +1208,7 @@ degree_sign :: proc() Byte ->
 
 ### Transmutes
 
-A cast makes a new value of another type, and a transmute does not: `transmute(Type)` is written before an operand, as `cast` is, and reinterprets the memory of its value as the type, so the result is not a copy, and it views the same memory as the operand. It is how a [`Str`](#strings) is read as bytes, which a program that sends text, counts its bytes or looks at them one by one needs. Only a `Str` can be transmuted for now, and only to `[]Byte`, an [array slice](#array-slices) of [`Byte`](#bytes):
+A cast makes a new value of another type, and a transmute does not: `transmute(Type)` is written before an operand, as `cast` is, and reinterprets the memory of its value as the type, so the result is not a copy, and it views the same memory as the operand. It is how a [`Str`](#strings) is read as bytes, which a program that sends text, counts its bytes or looks at them one by one needs. A pointer can be transmuted to a pointer of another type, see below, and otherwise only a `Str` can be transmuted, and only to `[]Byte`, an [array slice](#array-slices) of [`Byte`](#bytes):
 
 ```mialu
 s: Str = "Hello, world!"
@@ -1216,6 +1216,14 @@ bytes: []Byte = transmute([]Byte)s
 ```
 
 `bytes` has the 13 bytes of the UTF-8 of `s`, and `length_of(bytes)` is the number of bytes, where `length_of(s)` is the number of characters, so they are different for a text that has a character above the ASCII range: `"é"` is 1 character and 2 bytes. The slice has the memory of the string, which a program cannot change, so it must not be written to, and it is valid as long as the string is, which for a string that is known when the program is compiled is always. Nothing is checked or moved when it runs: a `Str` and an array slice are both an address and a number of bytes, so the transmute writes no instruction.
+
+A pointer is transmuted to say that it points to something else, such as a custom allocator that gets its own struct back from the `^Allocator` that it is given:
+
+```mialu
+mine := transmute(^My_Allocator)allocator
+```
+
+Nothing checks that the memory holds what the new type says, so using the result is only right when it does.
 
 A transmute has the same place in the syntax and the same precedence as a cast, so `transmute([]Byte)text` is an operand, which can be given to a call, to a definition or to an assignment, and `transmute` cannot follow another `transmute` or `cast`. A transmute is not a constant, so `BYTES :: transmute([]Byte)"abc"` is an error, as it is for a cast, and the type is written with `[]` and the name of the type of the elements. The other direction is not a transmute, because a `Str` is always valid UTF-8, which bytes may not be: [`bytes_to_str`](#bytes_to_str) gives the `Str` of bytes that are known to be valid, and `mu.utf8_decode` of `mu:encoding` checks them first. A transmute of anything else, or to another type, is the error [E0551](error-codes.md).
 

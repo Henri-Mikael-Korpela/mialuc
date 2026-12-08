@@ -808,10 +808,13 @@ cast_prefix = "cast" , ws , "(" , ws , ( qualified_name | cast_array_type ) , ws
 cast_array_type = "[" , ws , decimal_literal , ws , "]" , ws , qualified_name ;
 
 (* `transmute([]Byte)` before an operand, which gives the memory of its value another type, without
-   a copy. The type is a name or an array slice, which has no length. It binds like a cast, and
-   only one of a cast and a transmute can be written. The compiler checks after parsing which types
-   a value can be transmuted to: for now a `Str` to `[]Byte`. *)
-transmute_prefix = "transmute" , ws , "(" , ws , ( qualified_name | transmute_slice_type ) , ws , ")" , ws ;
+   a copy. The type is a name, an array slice, which has no length, or a pointer. It binds like a
+   cast, and only one of a cast and a transmute can be written. The compiler checks after parsing
+   which types a value can be transmuted to: a `Str` to `[]Byte`, and a pointer to a pointer. *)
+transmute_prefix = "transmute" , ws , "(" , ws ,
+    ( qualified_name | transmute_slice_type | transmute_pointer_type ) , ws , ")" , ws ;
+
+transmute_pointer_type = "^" , ws , { "^" , ws } , qualified_name ;
 
 transmute_slice_type = "[" , ws , "]" , ws , qualified_name ;
 

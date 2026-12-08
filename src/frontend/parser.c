@@ -3048,8 +3048,19 @@ static Ast_Node_Index parse_operand(Parser *parser) {
         Token const *array_start = NULL;
         // The type of an array, as in `cast([4]Byte)r`: a length between brackets, which is part
         // of the text of the type, and the name of the type of the elements. A transmute has no
-        // length there, as in `transmute([]Byte)s`, because it gives an array slice.
-        if (type_name->kind == TOKEN_KIND_BRACKET_LEFT) {
+        // length there, as in `transmute([]Byte)s`, because it gives an array slice. A transmute
+        // can also be to a pointer, as in `transmute(^Node)p`, whose carets are part of the text.
+        if (is_transmute && type_name->kind == TOKEN_KIND_CARET) {
+            array_start = type_name;
+            // Every step consumes a token, which bounds the loop.
+            for (size_t i = 0; i < parser->token_count; i += 1) {
+                if (parse_token_current(parser)->kind != TOKEN_KIND_CARET) {
+                    break;
+                }
+                parse_token_advance(parser);
+            }
+            type_name = parse_token_current(parser);
+        } else if (type_name->kind == TOKEN_KIND_BRACKET_LEFT) {
             array_start = type_name;
             parse_token_advance(parser);
             if (not is_transmute) {

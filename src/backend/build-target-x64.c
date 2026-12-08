@@ -5491,10 +5491,11 @@ static void x64_sequence_length_load(X64_Builder *builder, X64_Type type, byte r
 }
 
 /**
- * Writes the transmute of `frame`, whose operand is on the stack of values. Only a `Str` is
- * transmuted, to `[]Byte`. Both are an address and a number of bytes, in the same two words, so the
- * words that are on the stack are the value already, and no instruction is needed: the slice views
- * the memory of the string, which is not copied. Returns false after it recorded an error.
+ * Writes the transmute of `frame`, whose operand is on the stack of values: a `Str` is transmuted
+ * to `[]Byte`, and a pointer to a pointer of another type. A `Str` and a slice are an address and a
+ * number of bytes, in the same two words, and a pointer is one word, so the words that are on the
+ * stack are the value already, and no instruction is needed: the result views the same memory,
+ * which is not copied. Returns false after it recorded an error.
  */
 static bool x64_transmute_write(X64_Builder *builder, X64_Expression_Frame const *frame) {
     assert(builder->nodes[frame->node].node_type == AST_NODE_TYPE_TRANSMUTE);
@@ -5502,8 +5503,10 @@ static bool x64_transmute_write(X64_Builder *builder, X64_Expression_Frame const
     Ast_Node const *transmute = &builder->nodes[frame->node];
     X64_Type target = x64_cast_target(builder, frame->node);
     X64_Type source = x64_expression_type(builder, transmute->first_child);
-    if (source.kind != X64_TYPE_KIND_STR || target.kind != X64_TYPE_KIND_SLICE ||
-        target.element_kind != X64_TYPE_KIND_BYTE) {
+    bool is_bytes = source.kind == X64_TYPE_KIND_STR && target.kind == X64_TYPE_KIND_SLICE &&
+                    target.element_kind == X64_TYPE_KIND_BYTE;
+    bool is_pointer = source.kind == X64_TYPE_KIND_POINTER && target.kind == X64_TYPE_KIND_POINTER;
+    if (not is_bytes && not is_pointer) {
         return x64_fail(builder, X64_BUILD_STATUS_TRANSMUTE_INVALID,
                         transmute->payload.cast.type_name);
     }

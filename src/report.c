@@ -810,7 +810,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     },
     [ERROR_CODE_TRANSMUTE_INVALID] = {
         .title = "the value cannot be transmuted to '{subject}'",
-        .note = "only a Str can be transmuted, to []Byte, which views the same bytes without a copy. "
+        .note = "only a Str, to []Byte, and a pointer, to another pointer type, can be transmuted. "
                 "Bytes are not transmuted to a Str, as a Str is always valid UTF-8, so use "
                 "mu.utf8_decode, and any other value is converted with cast",
     },

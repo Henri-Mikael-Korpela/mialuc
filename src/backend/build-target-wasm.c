@@ -5734,12 +5734,17 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
 
     if (node->node_type == AST_NODE_TYPE_TRANSMUTE) {
         assert(right == left);
-        // Only a `Str` is transmuted, to an array slice of `Byte`. Both are the address and the
-        // number of bytes, so the two values that are on the stack are the value already, and
-        // nothing is written for it: the slice views the memory of the string, which is not copied.
+        // A `Str` is transmuted to an array slice of `Byte`, and a pointer to a pointer of another
+        // type. The values that are on the stack are the value already, the address and the number
+        // of bytes or the address, so nothing is written: the result views the same memory.
         Wasm_Type target = wasm_cast_target(builder, operation);
-        if (wasm_expression_type(builder, left).kind != WASM_VALUE_TYPE_STR ||
-            target.kind != WASM_VALUE_TYPE_SLICE || target.element_kind != WASM_VALUE_TYPE_BYTE) {
+        Wasm_Type source = wasm_expression_type(builder, left);
+        bool is_bytes = source.kind == WASM_VALUE_TYPE_STR &&
+                        target.kind == WASM_VALUE_TYPE_SLICE &&
+                        target.element_kind == WASM_VALUE_TYPE_BYTE;
+        bool is_pointer = source.kind == WASM_VALUE_TYPE_POINTER &&
+                          target.kind == WASM_VALUE_TYPE_POINTER;
+        if (not is_bytes && not is_pointer) {
             return wasm_fail(builder, WASM_BUILD_STATUS_TRANSMUTE_INVALID,
                              node->payload.cast.type_name);
         }
