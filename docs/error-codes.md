@@ -186,7 +186,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0503 | 'name' is not an array or an array slice | Not an array or an array slice. |
 | E0504 | the array 'name' must be given an array literal | An array is not copied, so it is defined with an array literal and is not assigned to as a whole. Write an array literal, such as [const]Int { 1, 2 }. |
 | E0505 | the array of 'name' has a different number of elements than the length in its type |  |
-| E0506 | the call of 'name' has a different number of arguments than the procedure has parameters | A different number of arguments. |
+| E0506 | the call of 'name' has a different number of arguments than the procedure has parameters | A call gives fewer or more arguments than what it calls takes. The error also shows the definition of the procedure, how many arguments it takes and the types of the arguments that the call gives. |
 | E0507 | an argument of the call of 'name' is not of the type of its parameter |  |
 | E0508 | the procedure 'name' returns no value, so its call cannot be used as one |  |
 | E0509 | 'name' does not hold a pointer to a procedure, so it cannot be called |  |

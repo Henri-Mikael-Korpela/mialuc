@@ -55,6 +55,8 @@ typedef struct {
     char const *note;
     char const *help;
     char const *second_label;
+    // For the place that `Report_Texts.related` is, which may be in another file.
+    char const *related_label;
 } Report_Entry;
 
 /**
@@ -71,6 +73,9 @@ typedef struct {
     // given when `has_second` is set.
     size_t second_offset;
     bool has_second;
+    // A name in some source, such as that of a definition, which the error is also about and whose
+    // line is shown too. Its `bytes` is NULL when there is none.
+    Str related;
 } Report_Texts;
 
 /**
@@ -91,6 +96,11 @@ typedef struct {
     Error_Code code;
     bool has_second;
     bool has_span;
+    // The place of `Report_Texts.related`, with a `related_path` of NULL when there is none.
+    char const *related_path;
+    Str related_source;
+    size_t related_offset;
+    size_t related_length;
 } Report_Error;
 
 /**
@@ -778,6 +788,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "the call of '{subject}' has a different number of arguments than the procedure "
                  "has parameters",
         .label = "a different number of arguments",
+        .note = "{detail}",
+        .related_label = "the procedure is defined here",
     },
     [ERROR_CODE_CALL_ARGUMENT_TYPE_MISMATCH] = {
         .title = "an argument of the call of '{subject}' is not of the type of its parameter",
@@ -1778,8 +1790,8 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
     Error_Code code = ERROR_CODE_SPECIALIZATION_LIMIT;
     switch (result.status) {
     case SPECIALIZE_STATUS_ARGUMENT_COUNT_MISMATCH:
-        code = ERROR_CODE_CALL_ARGUMENT_COUNT_MISMATCH;
-        break;
+        report_call_count_error(reporter, path, source, result.subject, &result.call);
+        return;
     case SPECIALIZE_STATUS_ARGUMENT_TYPE_MISMATCH:
         code = ERROR_CODE_CALL_ARGUMENT_TYPE_MISMATCH;
         break;
@@ -1855,6 +1867,20 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         .has_second = false,
     };
     report_emit_at_subject(reporter, code, path, source, result.subject, texts);
+}
+
+void report_call_count_error(Reporter const *reporter, char const *path, Str source, Str subject,
+                             Specialize_Call const *call) {
+    assert(reporter != NULL);
+    assert(path != NULL);
+    assert(call != NULL);
+
+    Report_Texts texts = {
+        .detail = str_make(call->note, call->note_length),
+        .related = call->procedure,
+    };
+    report_emit_at_subject(reporter, ERROR_CODE_CALL_ARGUMENT_COUNT_MISMATCH, path, source,
+                           subject, texts);
 }
 
 void report_x64_error(Reporter const *reporter, char const *path, Str source,
@@ -2091,6 +2117,26 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
         error.span_offset = (size_t)(place.bytes - file_source.bytes);
         error.has_second = texts.has_second;
     }
+    Str related = packages_source_of(reporter->packages,
+                                     specialize_source_of(reporter->texts, texts.related));
+    if (related.bytes != NULL) {
+        char const *related_path = path;
+        Str related_source = source;
+        char const *imported_path = NULL;
+        Str imported_source = STR_EMPTY;
+        if (reporter->packages != NULL &&
+            packages_locate(reporter->packages, related, &imported_path, &imported_source)) {
+            related_path = imported_path;
+            related_source = imported_source;
+        }
+        if (related.bytes >= related_source.bytes &&
+            related.bytes <= related_source.bytes + related_source.length) {
+            error.related_path = related_path;
+            error.related_source = related_source;
+            error.related_offset = (size_t)(related.bytes - related_source.bytes);
+            error.related_length = related.length;
+        }
+    }
     report_emit(reporter, &error);
 }
 
@@ -2292,6 +2338,19 @@ static void report_emit(Reporter const *reporter, Report_Error const *error) {
     };
     if (error->path != NULL) {
         diagnostic.path = str_make(error->path, strlen(error->path));
+    }
+    // A note that is all detail is not there when there is no detail.
+    if (diagnostic.note.length == 0) {
+        diagnostic.note = STR_EMPTY;
+    }
+    char related[REPORT_PART_SIZE_BYTES] = {0};
+    if (error->related_path != NULL) {
+        diagnostic.related_path = str_make(error->related_path, strlen(error->related_path));
+        diagnostic.related_source = error->related_source;
+        diagnostic.related_offset = error->related_offset;
+        diagnostic.related_length = error->related_length;
+        diagnostic.related_label = report_expand(entry->related_label, error, related,
+                                                 sizeof(related));
     }
     diagnostic_print(stderr, &diagnostic, reporter->is_color);
 }

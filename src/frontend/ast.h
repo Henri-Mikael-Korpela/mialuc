@@ -969,6 +969,12 @@ bool ast_parameter_is_context(Ast_Node const *parameter);
 bool ast_signature_takes_context(Ast_Node const *nodes, Ast_Node_Index signature);
 
 /**
+ * Returns whether `argument`, a child of an `AST_NODE_TYPE_CALL`, is the hidden context that the
+ * parser gave the call.
+ */
+bool ast_argument_is_context(Ast_Node const *argument);
+
+/**
  * Takes the hidden first argument, the context, out of `call`, an `AST_NODE_TYPE_CALL`, when it has
  * one: what is called takes none. The node stays in the buffer, as nodes do, but is no one's child,
  * and it is made a label, which no stage that goes through all the nodes looks at.

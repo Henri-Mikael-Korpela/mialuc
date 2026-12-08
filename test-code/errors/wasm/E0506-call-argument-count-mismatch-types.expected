@@ -1,0 +1,16 @@
+error[E0506]: the call of 'move' has a different number of arguments than the procedure has parameters
+  --> test-code/errors/wasm/E0506-call-argument-count-mismatch-types.mu:12:5
+   |
+10 | main :: proc() Int ->
+11 |     point := Point { x = 1 }
+12 |     move(@point, 2, "up", nil)
+   |     ^^^^ a different number of arguments
+13 |     return point.x
+   |
+  ::: test-code/errors/wasm/E0506-call-argument-count-mismatch-types.mu:7:1
+   |
+ 7 | move :: proc(point: ^Point, by: Int) ->
+   | ^^^^ the procedure is defined here
+   |
+   = note: the procedure takes 2 arguments, and the call gives 4: (^Point, untyped integer, untyped
+           string, nil)

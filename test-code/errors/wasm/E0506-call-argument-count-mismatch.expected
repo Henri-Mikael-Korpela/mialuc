@@ -6,3 +6,10 @@ error[E0506]: the call of 'add' has a different number of arguments than the pro
 7 |     x := add(1)
   |          ^^^ a different number of arguments
 8 |     return 0
+  |
+ ::: test-code/errors/wasm/E0506-call-argument-count-mismatch.mu:3:1
+  |
+3 | add :: proc(a: Int, b: Int) Int ->
+  | ^^^ the procedure is defined here
+  |
+  = note: the procedure takes 2 arguments, and the call gives 1: (untyped integer)

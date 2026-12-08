@@ -51,6 +51,14 @@ typedef struct {
     // does not fit where the first place is. It is shown below the first, with its own label.
     Str second_label;
     size_t second_offset;
+    // A place that the error is also about and that may be in another file, such as the definition
+    // of what the first place uses. It is shown after the others. Its `related_path.bytes` is NULL
+    // when there is none.
+    Str related_path;
+    Str related_source;
+    Str related_label;
+    size_t related_offset;
+    size_t related_length;
     size_t second_length;
     // The number of the error, which is printed as `E` and four digits, such as `E0101`. Every kind
     // of error has one, and no other has the same.

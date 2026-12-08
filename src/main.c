@@ -2643,7 +2643,14 @@ static int32_t main_run_command_build(Command command, Buffers const *buffers, S
                    semantic_result.definitions, parse_result.root, buffers->node_entries,
                    buffers->output);
     if (build_result.status != WASM_BUILD_STATUS_OK) {
-        report_wasm_error(&command.reporter, path, source, build_result);
+        if (build_result.status == WASM_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH) {
+            Specialize_Call call;
+            specialize_call_describe(parse_result.nodes, semantic_result, build_result.subject,
+                                     &call);
+            report_call_count_error(&command.reporter, path, source, build_result.subject, &call);
+        } else {
+            report_wasm_error(&command.reporter, path, source, build_result);
+        }
         return 1;
     }
 
@@ -2733,7 +2740,14 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
                   semantic_result.definitions, parse_result.root, buffers->layouts, buffers->output, buffers->symbols,
                   buffers->x64_constants, buffers->node_entries, build_debug);
     if (build_result.status != X64_BUILD_STATUS_OK) {
-        report_x64_error(&command.reporter, path, source, build_result);
+        if (build_result.status == X64_BUILD_STATUS_CALL_ARGUMENT_COUNT_MISMATCH) {
+            Specialize_Call call;
+            specialize_call_describe(parse_result.nodes, semantic_result, build_result.subject,
+                                     &call);
+            report_call_count_error(&command.reporter, path, source, build_result.subject, &call);
+        } else {
+            report_x64_error(&command.reporter, path, source, build_result);
+        }
         return 1;
     }
 

@@ -232,6 +232,7 @@ typedef struct {
     Str other;
     Str target_text;
     int64_t number;
+    Specialize_Call call;
     Specialize_Status status;
 } Specializer;
 
@@ -262,6 +263,16 @@ static bool             specialize_built_in_result_text(Str name, size_t result_
 static bool             specialize_definition_type     (Specializer const *specializer,
                                                         Ast_Node_Index target, size_t depth,
                                                         Specialize_Type_Text *text);
+static Ast_Node_Index   specialize_call_arguments      (Specializer const *specializer,
+                                                        Ast_Node_Index call);
+static void             specialize_call_count_parameters(Specializer const *specializer,
+                                                         Ast_Node_Index definition,
+                                                         size_t *parameter_count,
+                                                         size_t *value_count);
+static void             specialize_call_note           (Specializer const *specializer,
+                                                        Ast_Node_Index node,
+                                                        Ast_Node_Index definition,
+                                                        Specialize_Call *call);
 static bool             specialize_expression_type     (Specializer const *specializer,
                                                         Ast_Node_Index expression, size_t depth,
                                                         Specialize_Type_Text *text);
@@ -507,6 +518,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         result.other = specializer->other;
         result.target = specializer->target_text;
         result.number = specializer->number;
+        result.call = specializer->call;
         result.status = specializer->status;
         return result;
     }
@@ -531,6 +543,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
     if (not specialize_copy_tree(specializer, true)) {
         result.subject = specializer->subject;
         result.number = specializer->number;
+        result.call = specializer->call;
         result.status = specializer->status;
         return result;
     }
@@ -884,6 +897,7 @@ static Specialize_Deduction specialize_call_deduce(Specializer *specializer, Ast
     }
     *is_explicit = parameter_count != value_count && argument_count == parameter_count;
     if (not *is_explicit && argument_count != value_count) {
+        specialize_call_note(specializer, call, definition, &specializer->call);
         (void)specialize_fail(specializer, SPECIALIZE_STATUS_ARGUMENT_COUNT_MISMATCH, name);
         return SPECIALIZE_DEDUCTION_FAILED;
     }
@@ -3173,6 +3187,192 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         break;
     }
     return false;
+}
+
+void specialize_call_describe(Array_Slice nodes, Semantic_Result semantic, Str name,
+                              Specialize_Call *call) {
+    assert(call != NULL);
+
+    // Static, because it has the plans of a round, which is too large for the stack. Only what
+    // the types of expressions are found with is filled in.
+    static Specializer typer;
+    typer = (Specializer){
+        .nodes = nodes.elements,
+        .bindings = semantic.bindings.elements,
+        .constants = semantic.constants.elements,
+        .definitions = semantic.definitions,
+        .node_count = nodes.length,
+    };
+    *call = (Specialize_Call){.procedure = STR_EMPTY, .note_length = 0};
+
+    // The copies of a polymorphic definition have calls with the same name, of which the wrong
+    // one is the one whose number of arguments is not that of its procedure.
+    Ast_Node_Index found = AST_NODE_INDEX_NONE;
+    Ast_Node_Index found_definition = AST_NODE_INDEX_NONE;
+    for (Ast_Node_Index i = 0; i < nodes.length; i += 1) {
+        Ast_Node const *node = &typer.nodes[i];
+        if (node->node_type != AST_NODE_TYPE_CALL || node->payload.call.name.bytes != name.bytes) {
+            continue;
+        }
+        Semantic_Binding binding = typer.bindings[i];
+        Ast_Node_Index definition = AST_NODE_INDEX_NONE;
+        if (binding.kind == SEMANTIC_BINDING_KIND_CONSTANT) {
+            definition = binding.target;
+        }
+        found = i;
+        found_definition = definition;
+        if (definition == AST_NODE_INDEX_NONE) {
+            break;
+        }
+        size_t parameter_count = 0;
+        size_t value_count = 0;
+        specialize_call_count_parameters(&typer, definition, &parameter_count, &value_count);
+        size_t argument_count = 0;
+        for (Ast_Node_Index argument = specialize_call_arguments(&typer, i);
+             argument != AST_NODE_INDEX_NONE; argument = typer.nodes[argument].next_sibling) {
+            argument_count += 1;
+        }
+        if (parameter_count != argument_count) {
+            break;
+        }
+    }
+    if (found != AST_NODE_INDEX_NONE) {
+        specialize_call_note(&typer, found, found_definition, call);
+    }
+}
+
+/**
+ * Returns the first argument of `call` that the source writes, after the hidden context.
+ */
+static Ast_Node_Index specialize_call_arguments(Specializer const *specializer,
+                                                Ast_Node_Index call) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index first = nodes[call].first_child;
+    if (first != AST_NODE_INDEX_NONE && ast_argument_is_context(&nodes[first])) {
+        return nodes[first].next_sibling;
+    }
+    return first;
+}
+
+/**
+ * Counts the parameters of the procedure that `definition` defines which the source writes, in
+ * `parameter_count`, and the ones among them that are not types, in `value_count`.
+ */
+static void specialize_call_count_parameters(Specializer const *specializer,
+                                             Ast_Node_Index definition, size_t *parameter_count,
+                                             size_t *value_count) {
+    Ast_Node const *nodes = specializer->nodes;
+    for (Ast_Node_Index parameter = nodes[nodes[definition].first_child].first_child;
+         parameter != AST_NODE_INDEX_NONE &&
+         nodes[parameter].node_type == AST_NODE_TYPE_PARAMETER;
+         parameter = nodes[parameter].next_sibling) {
+        if (ast_parameter_is_context(&nodes[parameter])) {
+            continue;
+        }
+        *parameter_count += 1;
+        if (not ast_parameter_is_type(nodes, parameter)) {
+            *value_count += 1;
+        }
+    }
+}
+
+/**
+ * Appends `part` to the note of `call`, as much of it as fits.
+ */
+static void specialize_call_note_append(Specialize_Call *call, Str part) {
+    size_t room = sizeof(call->note) - call->note_length;
+    size_t count = part.length < room ? part.length : room;
+    if (count > 0) {
+        memcpy(call->note + call->note_length, part.bytes, count);
+    }
+    call->note_length += count;
+}
+
+static void specialize_call_note_append_count(Specialize_Call *call, size_t count) {
+    char digits[24] = {0};
+    size_t length = 0;
+    for (size_t value = count; length == 0 || value > 0; value /= 10) {
+        digits[sizeof(digits) - 1 - length] = (char)('0' + value % 10);
+        length += 1;
+    }
+    specialize_call_note_append(call, str_make(digits + sizeof(digits) - length, length));
+}
+
+/**
+ * Fills in `call` for the call `node` of the procedure that `definition` defines, which is
+ * `AST_NODE_INDEX_NONE` for a call of anything else, such as a built-in procedure.
+ */
+static void specialize_call_note(Specializer const *specializer, Ast_Node_Index node,
+                                 Ast_Node_Index definition, Specialize_Call *call) {
+    Ast_Node const *nodes = specializer->nodes;
+    *call = (Specialize_Call){.procedure = STR_EMPTY, .note_length = 0};
+
+    if (definition != AST_NODE_INDEX_NONE) {
+        call->procedure = ast_definition_name(&nodes[definition]);
+        size_t parameter_count = 0;
+        size_t value_count = 0;
+        specialize_call_count_parameters(specializer, definition, &parameter_count, &value_count);
+        specialize_call_note_append(call, STR("the procedure takes "));
+        specialize_call_note_append_count(call, value_count);
+        specialize_call_note_append(call, value_count == 1 ? STR(" argument") : STR(" arguments"));
+        if (value_count != parameter_count) {
+            specialize_call_note_append(call, STR(", or "));
+            specialize_call_note_append_count(call, parameter_count);
+            specialize_call_note_append(call, STR(" with the types"));
+        }
+        specialize_call_note_append(call, STR(", and "));
+    }
+
+    size_t argument_count = 0;
+    for (Ast_Node_Index argument = specialize_call_arguments(specializer, node);
+         argument != AST_NODE_INDEX_NONE; argument = nodes[argument].next_sibling) {
+        argument_count += 1;
+    }
+    // A call of a value, such as a variable that holds a procedure, has no definition to show, and
+    // the type of the value says what it takes.
+    Semantic_Binding binding = specializer->bindings[node];
+    Specialize_Type_Text callee = {.length = 0, .is_overflowed = false};
+    if (definition == AST_NODE_INDEX_NONE && binding.kind != SEMANTIC_BINDING_KIND_NONE &&
+        specialize_definition_type(specializer, binding.target, 0, &callee)) {
+        specialize_call_note_append(call, STR("what is called is a "));
+        specialize_call_note_append(call, specialize_text_str(&callee));
+        specialize_call_note_append(call, STR(", and "));
+    }
+    specialize_call_note_append(call, STR("the call gives "));
+    if (argument_count == 0) {
+        specialize_call_note_append(call, STR("none"));
+        return;
+    }
+    specialize_call_note_append_count(call, argument_count);
+    specialize_call_note_append(call, STR(": ("));
+    for (Ast_Node_Index argument = specialize_call_arguments(specializer, node);
+         argument != AST_NODE_INDEX_NONE; argument = nodes[argument].next_sibling) {
+        if (argument != specialize_call_arguments(specializer, node)) {
+            specialize_call_note_append(call, STR(", "));
+        }
+        Specialize_Type_Text type = {.length = 0, .is_overflowed = false};
+        Constant_Value constant = specializer->constants[argument];
+        bool is_constant = constant.status == CONSTANT_STATUS_OK;
+        if (is_constant && constant.type == CONSTANT_TYPE_UNTYPED_BOOL) {
+            specialize_call_note_append(call, STR("untyped Bool"));
+        } else if (is_constant && constant.type == CONSTANT_TYPE_UNTYPED_FLOAT) {
+            specialize_call_note_append(call, STR("untyped float"));
+        } else if (is_constant && constant.type == CONSTANT_TYPE_UNTYPED_INTEGER) {
+            specialize_call_note_append(call, STR("untyped integer"));
+        } else if (is_constant && constant.type == CONSTANT_TYPE_UNTYPED_RUNE) {
+            specialize_call_note_append(call, STR("untyped rune"));
+        } else if (is_constant && constant.type == CONSTANT_TYPE_UNTYPED_STRING) {
+            specialize_call_note_append(call, STR("untyped string"));
+        } else if (nodes[argument].node_type == AST_NODE_TYPE_NIL_LITERAL) {
+            specialize_call_note_append(call, STR("nil"));
+        } else if (specialize_expression_type(specializer, argument, 0, &type)) {
+            specialize_call_note_append(call, specialize_text_str(&type));
+        } else {
+            // A type that depends on where the value is, such as that of `.RED`.
+            specialize_call_note_append(call, STR("?"));
+        }
+    }
+    specialize_call_note_append(call, STR(")"));
 }
 
 /**

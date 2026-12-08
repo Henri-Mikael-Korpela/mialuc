@@ -131,6 +131,13 @@ void diagnostic_print(FILE *output, Diagnostic const *diagnostic, bool is_color)
         }
         width = diagnostic_digit_count(line_last);
     }
+    Str_Position related_position = {.line = 0, .column = 0};
+    if (diagnostic->related_path.bytes != NULL) {
+        related_position = str_position_at(diagnostic->related_source, diagnostic->related_offset);
+        if (diagnostic_digit_count(related_position.line) > width) {
+            width = diagnostic_digit_count(related_position.line);
+        }
+    }
 
     diagnostic_print_header(output, diagnostic, is_color);
     if (diagnostic->path.bytes != NULL) {
@@ -140,6 +147,25 @@ void diagnostic_print(FILE *output, Diagnostic const *diagnostic, bool is_color)
         diagnostic_print_gutter(output, width, is_color);
         fputc('\n', output);
         diagnostic_print_lines(output, diagnostic, width, position, second_position, is_color);
+    }
+    if (diagnostic->related_path.bytes != NULL) {
+        diagnostic_print_gutter(output, width, is_color);
+        fputc('\n', output);
+        for (size_t i = 0; i < width; i += 1) {
+            fputc(' ', output);
+        }
+        diagnostic_style_begin(output, DIAGNOSTIC_STYLE_FRAME, is_color);
+        fputs(":::", output);
+        diagnostic_style_end(output, is_color);
+        fprintf(output, " %.*s:%zu:%zu\n", (int)diagnostic->related_path.length,
+                diagnostic->related_path.bytes, related_position.line, related_position.column);
+        diagnostic_print_gutter(output, width, is_color);
+        fputc('\n', output);
+        Diagnostic_Span span = {.label = diagnostic->related_label,
+                                .offset = diagnostic->related_offset,
+                                .length = diagnostic->related_length};
+        diagnostic_print_snippet(output, diagnostic->related_source, span, width,
+                                 related_position, is_color);
     }
 
     // A blank line of the gutter separates what points at the source from what is said about it.

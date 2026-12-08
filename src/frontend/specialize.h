@@ -245,6 +245,26 @@ typedef struct {
     Array_Slice names;
 } Specialize_Buffers;
 
+enum {
+    /**
+     * Bounds the text that says what a call gives and what the procedure takes, in bytes.
+     */
+    SPECIALIZE_CALL_NOTE_SIZE_BYTES = 512,
+};
+
+/**
+ * What an error about the number of arguments of a call tells besides the call: `procedure` is the
+ * name of the definition of the procedure that is called, a view of a source or of the texts of the
+ * specialization, whose `bytes` is NULL when the call is not of a procedure that is defined, such
+ * as a built-in one, and `note` holds `note_length` bytes of text with the number of arguments that
+ * the procedure takes and the types of the ones that the call gives.
+ */
+typedef struct {
+    Str procedure;
+    size_t note_length;
+    char note[SPECIALIZE_CALL_NOTE_SIZE_BYTES];
+} Specialize_Call;
+
 /**
  * What the specialization made. On `SPECIALIZE_STATUS_OK`, `nodes` is the tree without polymorphic
  * definitions, whose module is `root` and whose first node of the program is `imported_end`, and
@@ -265,6 +285,8 @@ typedef struct {
     Str detail;
     Str other;
     Str target;
+    // Only given on `SPECIALIZE_STATUS_ARGUMENT_COUNT_MISMATCH`.
+    Specialize_Call call;
     int64_t number;
     Ast_Node_Index root;
     size_t imported_end;
@@ -280,6 +302,13 @@ typedef struct {
 Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t imported_end,
                              Semantic_Result analyzed, Specialize_Buffers buffers,
                              Specialize_Texts *texts);
+
+/**
+ * Describes in `call` the call whose name is `name`, a view that a call of the tree `nodes` has,
+ * which `semantic` is the analysis of, for an error about the number of its arguments.
+ */
+void specialize_call_describe(Array_Slice nodes, Semantic_Result semantic, Str name,
+                              Specialize_Call *call);
 
 /**
  * Returns the text of a source that `subject` stands for: `subject` itself when it is not one of

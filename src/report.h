@@ -283,6 +283,13 @@ typedef struct {
 void report_general(Reporter const *reporter, Error_Code code, char const *path, int64_t number);
 
 /**
+ * Reports that a call gives a different number of arguments than its procedure has parameters,
+ * with what `call` says about the two. `subject` is the name of the call.
+ */
+void report_call_count_error(Reporter const *reporter, char const *path, Str source, Str subject,
+                             Specialize_Call const *call);
+
+/**
  * Reports an error of `tokenize` in `source`, the text of the file at `path`, which is the program
  * or a file that it imports.
  */

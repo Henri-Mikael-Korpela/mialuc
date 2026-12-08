@@ -490,14 +490,18 @@ bool ast_signature_takes_context(Ast_Node const *nodes, Ast_Node_Index signature
            target->payload.type_name.name.bytes == AST_CONTEXT_TYPE_NAME;
 }
 
+bool ast_argument_is_context(Ast_Node const *argument) {
+    return argument->node_type == AST_NODE_TYPE_IDENTIFIER &&
+           argument->result_count == AST_CONTEXT_ARGUMENT_MARK;
+}
+
 void ast_call_context_take_out(Ast_Node *nodes, Ast_Node_Index call) {
     assert(nodes[call].node_type == AST_NODE_TYPE_CALL);
 
     // A tree is analyzed and built more than once, so what is first is only taken out when it is
     // the one that the parser made.
     Ast_Node_Index context = nodes[call].first_child;
-    if (context == AST_NODE_INDEX_NONE || nodes[context].node_type != AST_NODE_TYPE_IDENTIFIER ||
-        nodes[context].result_count != AST_CONTEXT_ARGUMENT_MARK) {
+    if (context == AST_NODE_INDEX_NONE || not ast_argument_is_context(&nodes[context])) {
         return;
     }
 
