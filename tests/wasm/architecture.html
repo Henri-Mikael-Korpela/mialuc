@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,33 +20,126 @@
             line-height: 1.5;
         }
 
-        main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+        main {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 16px;
+        }
 
-        .intro { margin: 0 0 16px; color: var(--text-muted); max-width: 75ch; }
-        code { font-family: var(--font-code); font-size: 12px; }
+        .intro {
+            margin: 0 0 16px;
+            color: var(--text-muted);
+            max-width: 75ch;
+        }
 
-        .key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 12px; padding: 0; list-style: none; color: var(--text-muted); font-size: 12px; }
-        .key li { display: flex; align-items: center; gap: 6px; }
-        .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+        code {
+            font-family: var(--font-code);
+            font-size: 12px;
+        }
 
-        .diagram { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--background-panel); }
+        .key {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 20px;
+            margin: 0 0 12px;
+            padding: 0;
+            list-style: none;
+            color: var(--text-muted);
+            font-size: 12px;
+        }
 
-        .stage { cursor: pointer; outline: none; }
-        .stage rect { fill: var(--background); stroke: var(--kind); stroke-width: 1.5; transition: fill 0.1s; }
-        .stage:hover rect { fill: var(--raised); }
-        .stage:focus-visible rect { stroke: var(--text); stroke-width: 2.5; }
-        .stage[aria-pressed="true"] rect { fill: var(--kind); fill-opacity: 0.3; }
-        .stage .name { fill: var(--text); font: 600 14px system-ui, sans-serif; }
-        .stage .file { fill: var(--text-muted); font: 11px var(--font-code); }
+        .key li {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
 
-        .bar rect { fill: var(--background); stroke: var(--support); stroke-width: 1.5; stroke-dasharray: 5 4; }
-        .stage.bar rect { stroke-dasharray: 5 4; }
+        .swatch {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+        }
 
-        .edge { fill: none; stroke: var(--text-muted); stroke-width: 1.5; }
-        .edge.support { stroke-dasharray: 4 4; }
-        .arrow { fill: var(--text-muted); }
-        .edge-label { fill: var(--text-muted); font: 11px system-ui, sans-serif; }
-        .lane { fill: var(--text-muted); font: 600 10px system-ui, sans-serif; letter-spacing: 0.08em; }
+        .diagram {
+            width: 100%;
+            height: auto;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: var(--background-panel);
+        }
+
+        .stage {
+            cursor: pointer;
+            outline: none;
+        }
+
+        .stage rect {
+            fill: var(--background);
+            stroke: var(--kind);
+            stroke-width: 1.5;
+            transition: fill 0.1s;
+        }
+
+        .stage:hover rect {
+            fill: var(--raised);
+        }
+
+        .stage:focus-visible rect {
+            stroke: var(--text);
+            stroke-width: 2.5;
+        }
+
+        .stage[aria-pressed="true"] rect {
+            fill: var(--kind);
+            fill-opacity: 0.3;
+        }
+
+        .stage .name {
+            fill: var(--text);
+            font: 600 14px system-ui, sans-serif;
+        }
+
+        .stage .file {
+            fill: var(--text-muted);
+            font: 11px var(--font-code);
+        }
+
+        .bar rect {
+            fill: var(--background);
+            stroke: var(--support);
+            stroke-width: 1.5;
+            stroke-dasharray: 5 4;
+        }
+
+        .stage.bar rect {
+            stroke-dasharray: 5 4;
+        }
+
+        .edge {
+            fill: none;
+            stroke: var(--text-muted);
+            stroke-width: 1.5;
+        }
+
+        .edge.support {
+            stroke-dasharray: 4 4;
+        }
+
+        .arrow {
+            fill: var(--text-muted);
+        }
+
+        .edge-label {
+            fill: var(--text-muted);
+            font: 11px system-ui, sans-serif;
+        }
+
+        .lane {
+            fill: var(--text-muted);
+            font: 600 10px system-ui, sans-serif;
+            letter-spacing: 0.08em;
+        }
 
         .detail {
             margin-top: 16px;
@@ -56,10 +150,26 @@
             background: var(--background-panel);
         }
 
-        .detail h2 { margin: 0 0 2px; font-size: 16px; }
-        .detail .files { margin: 0 0 8px; color: var(--text-muted); }
-        .detail p { margin: 0 0 8px; max-width: 80ch; }
-        .detail ul { margin: 0; padding-left: 20px; max-width: 80ch; }
+        .detail h2 {
+            margin: 0 0 2px;
+            font-size: 16px;
+        }
+
+        .detail .files {
+            margin: 0 0 8px;
+            color: var(--text-muted);
+        }
+
+        .detail p {
+            margin: 0 0 8px;
+            max-width: 80ch;
+        }
+
+        .detail ul {
+            margin: 0;
+            padding-left: 20px;
+            max-width: 80ch;
+        }
 
         h2.section {
             margin: 24px 0 8px;
@@ -72,13 +182,35 @@
             text-transform: uppercase;
         }
 
-        .table-wrap { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 6px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-        th { color: var(--text-muted); font-size: 12px; font-weight: 600; }
-        td:first-child { white-space: nowrap; }
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            padding: 6px 12px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            vertical-align: top;
+        }
+
+        th {
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        td:first-child {
+            white-space: nowrap;
+        }
     </style>
 </head>
+
 <body>
     <header class="topbar">
         <a href="/"><img src="/logo.png" alt="">Mialu</a>
@@ -95,7 +227,8 @@
         <h1>Architecture</h1>
         <p class="intro">
             How <code>mialuc</code>, the compiler of Mialu, which is written in C, turns a source file into a program.
-            The stages run one after the other, in the order of the arrows, and each is one file of <code>src</code>.
+            The stages run one after the other, in the order of the arrows. Their files are in <code>src/frontend</code> and
+            <code>src/backend</code>, and what the stages share is in <code>src</code> itself.
             Choose a stage to read what it takes, what it gives and where its code is.
         </p>
 
@@ -106,7 +239,8 @@
             <li><span class="swatch" style="background: var(--support)"></span>Support: used by the stages</li>
         </ul>
 
-        <svg class="diagram" id="diagram" viewBox="0 0 960 500" role="group" aria-label="The stages of the compiler"></svg>
+        <svg class="diagram" id="diagram" viewBox="0 0 960 500" role="group"
+            aria-label="The stages of the compiler"></svg>
 
         <div class="detail" id="detail" aria-live="polite"></div>
 
@@ -114,14 +248,38 @@
         <div class="table-wrap">
             <table>
                 <thead>
-                    <tr><th scope="col">Mode</th><th scope="col">Stages that run</th></tr>
+                    <tr>
+                        <th scope="col">Mode</th>
+                        <th scope="col">Stages that run</th>
+                    </tr>
                 </thead>
                 <tbody>
-                    <tr><td><code>build</code>, <code>run</code></td><td>Everything, to the target that is chosen: <code>x64-win32</code>, <code>wasm</code> or <code>wat</code>. <code>run</code> then starts the program.</td></tr>
-                    <tr><td><code>dump-asm</code></td><td>Everything, to the x64 text.</td></tr>
-                    <tr><td><code>dump-ast</code></td><td>The tokenizer and the parser: the tokens and the syntax tree as written.</td></tr>
-                    <tr><td><code>dump-types</code></td><td>Up to the specializer: the type of each name, with the copies that it makes.</td></tr>
-                    <tr><td><code>dump-outline</code>, <code>dump-struct-sizes</code></td><td>Up to the semantic analysis: what an editor shows for a file.</td></tr>
+                    <tr>
+                        <td><code>build</code></td>
+                        <td>Everything, to the target that is chosen: <code>x64-win32</code>, <code>wasm</code> or
+                            <code>wat</code>. <code>--debug</code> adds debug information to <code>x64-win32</code>.
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><code>run</code></td>
+                        <td>Everything, to <code>x64-win32</code>, and then starts the program.</td>
+                    </tr>
+                    <tr>
+                        <td><code>dump-asm</code></td>
+                        <td>Everything, to the x64 text.</td>
+                    </tr>
+                    <tr>
+                        <td><code>dump-ast</code></td>
+                        <td>The tokenizer, the loading of imports and the parser: the tokens and the syntax tree as written.</td>
+                    </tr>
+                    <tr>
+                        <td><code>dump-types</code></td>
+                        <td>Up to the specializer: the type of each name, with the copies that it makes.</td>
+                    </tr>
+                    <tr>
+                        <td><code>dump-outline</code>, <code>dump-struct-sizes</code></td>
+                        <td>Up to the semantic analysis: what an editor shows for a file.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -136,46 +294,50 @@
         const WIDTH = 200;
         const HEIGHT = 64;
 
-        // The parts, with where they are in the diagram. `kind` is the color. The files are in `src`.
+        // The parts, with where they are in the diagram. `kind` is the color. The files are in `src`, or in
+        // its `folder`.
         const STAGES = [
             {
                 id: "source", name: "Source", file: "a .mu file", kind: "front", x: 20, y: 70,
-                gives: "Text that is UTF-8. Its size is limited, and a file that cannot be read is an error of its own.",
-                points: ["The program is one file, which imports others.", "The same text is shown in an error, with the line and the place."],
+                gives: "A Mialu source code file.",
+                points: [],
             },
             {
-                id: "tokenizer", name: "Tokenizer", file: "tokenizer.c", kind: "front", x: 260, y: 70,
-                gives: "The tokens of the source: names, reserved words, operators, literals and comments.",
+                id: "tokenizer", folder: "frontend/", name: "Tokenizer", file: "tokenizer.c", kind: "front", x: 260, y: 70,
+                gives: "Tokens of the source.",
                 points: [
-                    "Comments are tokens, for the sake of tools, but the parser never sees them: main.c takes them out first.",
+                    "Comments are tokens, for the sake of tools, but the parser never sees them: main.c takes them out.",
                     "The text of string literals is written to a buffer that the tokens view.",
-                    "The kinds of tokens are listed on the page of the compiler internals.",
                 ],
             },
             {
-                id: "packages", name: "Packages", file: "package.c", kind: "front", x: 500, y: 70,
-                gives: "The files that the program imports, tokenized and parsed before it, into the same buffer of nodes.",
+                id: "packages", folder: "frontend/", name: "Packages", file: "package.c", kind: "front", x: 500, y: 70,
+                gives: "The other files of the program and the files that it imports, in the same node buffer as the file that is compiled.",
                 points: [
                     "import \"mu:filesystem\" names a file of a vendor: mu is the standard library, src/mialu-std, or lib next to the compiler in a release.",
-                    "After the program is parsed, the definitions of the imported files are merged into it.",
+                    "A package is a folder: the files in it that have the same package name see the definitions of each other.",
+                    "Imported files are tokenized and parsed before the file that is compiled, and mu:allocator is part of every program.",
+                    "After the program is parsed, the definitions of all the files are merged into one module.",
                     "A node can be asked which file it came from, so an error names the right one.",
                 ],
             },
             {
-                id: "parser", name: "Parser", file: "parser.c, ast.c", kind: "front", x: 740, y: 70,
+                id: "parser", folder: "frontend/", name: "Parser", file: "parser.c, ast.c", kind: "front", x: 740, y: 70,
                 gives: "The syntax tree, as a flat buffer of nodes, with a module node as the root.",
                 points: [
                     "The grammar is written in EBNF in grammar.ebnf.",
                     "A node refers to others by their index, so the tree can be moved and copied freely.",
                     "ast.c has what is asked of nodes, such as whether a definition is polymorphic, and prints the tree for dump-ast.",
+                    "Gives a literal of a built-in allocator the procedures of mu:allocator, so that it can be used as an Allocator.",
                 ],
             },
             {
-                id: "semantic", name: "Semantic analysis", file: "semantic.c", kind: "middle", x: 740, y: 210,
+                id: "semantic", folder: "frontend/", name: "Semantic analysis", file: "semantic.c", kind: "middle", x: 740, y: 210,
                 gives: "A binding for each use of a name, and the type and the constant value of each node.",
                 points: [
                     "Finds the errors of names and types that the front end cannot.",
                     "Evaluates what must be known when the program is compiled.",
+                    "Finds a definition by its name with the hash table of src/name_table.c.",
                     "dump-types shows its result.",
                 ],
             },
@@ -188,37 +350,41 @@
                 ],
             },
             {
-                id: "specialize", name: "Specializer", file: "specialize.c", kind: "middle", x: 500, y: 210,
+                id: "specialize", folder: "frontend/", name: "Specializer", file: "specialize.c", kind: "middle", x: 500, y: 210,
                 gives: "A program with no polymorphic definitions: one copy of a procedure or struct for each set of types that is used.",
                 points: [
                     "A copy is named with its types, such as add(Int), which no name of the program can be.",
                     "Calls and uses that give the same types share a copy.",
                     "The program is analyzed once more, so the targets meet no type parameters.",
+                    "Does the reflection that depends on types, such as going through the members of a struct.",
+                    "Runs for build, run, dump-asm and dump-types.",
+                    "Describes some errors that a target finds, such as which fields a struct literal leaves out.",
                 ],
             },
             {
-                id: "wasm", name: "WebAssembly", file: "build-target-wasm.c", kind: "back", x: 260, y: 170,
+                id: "wasm", folder: "backend/", name: "WebAssembly", file: "build-target-wasm.c", kind: "back", x: 260, y: 170,
                 gives: "A module of WebAssembly, in the binary format.",
                 points: [
                     "Runs in a browser: the playground compiles with this target.",
                     "Shares its constants of the format with wasm-text.c.",
+                    "Keeps what it works out about each node in the table of node-table.c, as the x64 target does.",
                 ],
             },
             {
-                id: "x64", name: "x64 Windows", file: "build-target-x64.c", kind: "back", x: 260, y: 250,
-                gives: "The machine code of a Windows executable, with debug information.",
+                id: "x64", folder: "backend/", name: "x64 Windows", file: "build-target-x64.c", kind: "back", x: 260, y: 250,
+                gives: "The machine code of a Windows executable, with debug information when --debug is given.",
                 points: [
                     "Calls the foreign procedures that a program declares, such as those of Kernel32 and libc.",
                     "x64_struct_size_bytes gives the size of a struct, which dump-struct-sizes shows.",
                 ],
             },
             {
-                id: "wasm-text", name: "Wasm text", file: "wasm-text.c", kind: "back", x: 20, y: 170,
+                id: "wasm-text", folder: "backend/", name: "Wasm text", file: "wasm-text.c", kind: "back", x: 20, y: 170,
                 gives: "The text format, wat, which is read from the bytes of the module.",
                 points: ["Reads the binary that build-target-wasm.c wrote, so the two cannot disagree.", "The playground shows it next to the program."],
             },
             {
-                id: "x64-text", name: "x64 text", file: "x64-text.c", kind: "back", x: 20, y: 250,
+                id: "x64-text", folder: "backend/", name: "x64 text", file: "x64-text.c", kind: "back", x: 20, y: 250,
                 gives: "The assembly of the machine code, for dump-asm.",
                 points: ["Reads the bytes of build-target-x64.c, with its symbols."],
             },
@@ -320,7 +486,9 @@
             title.textContent = stage.name;
             const files = document.createElement("p");
             files.className = "files";
-            files.textContent = `src/${stage.file.split(", ").join(", src/")}`.replace("src/a .mu file", "the file that is compiled");
+            const path = `src/${stage.folder ?? ""}`;
+            files.textContent = stage.id === "source" ? "the file that is compiled"
+                : stage.file.split(", ").map((name) => path + name).join(", ");
             const gives = document.createElement("p");
             gives.textContent = stage.gives;
             const list = document.createElement("ul");
@@ -339,4 +507,5 @@
         show(STAGES.some((stage) => stage.id === wanted) ? wanted : "tokenizer");
     </script>
 </body>
+
 </html>
