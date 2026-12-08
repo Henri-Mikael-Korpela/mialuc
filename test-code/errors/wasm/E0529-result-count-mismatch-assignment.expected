@@ -1,0 +1,17 @@
+error[E0529]: mismatched number of values in assignment
+ --> test-code/errors/wasm/E0529-result-count-mismatch-assignment.mu:8:14
+  |
+6 | main :: proc() Int ->
+7 |     result := 0
+8 |     result = pair()
+  |              ^^^^ the number of names is not the number of values of this
+9 |     return result
+  |
+ ::: test-code/errors/wasm/E0529-result-count-mismatch-assignment.mu:3:1
+  |
+3 | pair :: proc() (Int, Bool) ->
+  | ^^^^ the procedure is defined here
+  |
+  = note: the call gives 2 values: (Int, Bool), and the left-hand side has 1 name: (result)
+  = help: define a name for each value, as in 'value, ok := call()', with '_' for one that is not
+          wanted

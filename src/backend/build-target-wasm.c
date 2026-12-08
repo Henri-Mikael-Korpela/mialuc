@@ -1016,6 +1016,7 @@ static void            wasm_type_info_region_write            (Wasm_Builder *bui
                                                                 Ast_Node_Index info);
 static Ast_Node_Index  wasm_parent_find                       (Wasm_Builder const *builder,
                                                                 Ast_Node_Index child);
+static bool wasm_call_gives_several(Wasm_Builder *builder, Ast_Node_Index value);
 static bool            wasm_call_gives_built_in_pair          (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static Constant_C_Conversion const *wasm_call_c_conversion(Wasm_Builder const *builder,
@@ -4805,6 +4806,26 @@ static void wasm_variable_store(Wasm_Builder *builder, Ast_Node_Index procedure,
 }
 
 /**
+ * Returns whether `value` is a call that gives several values.
+ */
+static bool wasm_call_gives_several(Wasm_Builder *builder, Ast_Node_Index value) {
+    assert(value < builder->node_count);
+
+    if (builder->nodes[value].node_type != AST_NODE_TYPE_CALL) {
+        return false;
+    }
+    if (wasm_call_gives_built_in_pair(builder, value)) {
+        return true;
+    }
+    if (wasm_call_is_built_in(builder, value)) {
+        return false;
+    }
+    Ast_Node_Index callee = wasm_call_signature(builder, value);
+    return callee != AST_NODE_INDEX_NONE &&
+           ast_procedure_return_count(&builder->nodes[callee]) > 1;
+}
+
+/**
  * Writes the definition of several names, `first, second := call(...)`, whose first name is
  * `leader`: the call leaves its values on the stack in the order of the names, so the last name is
  * stored first. Returns false after it recorded an error.
@@ -4832,7 +4853,10 @@ static bool wasm_build_code_section_body_results(Wasm_Builder *builder, Ast_Node
                          : (callee == AST_NODE_INDEX_NONE ||
                             ast_procedure_return_count(&builder->nodes[callee]) !=
                                 result_count)) {
-        return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH, name);
+        return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
+                         builder->nodes[call].node_type == AST_NODE_TYPE_CALL
+                             ? builder->nodes[call].payload.call.name
+                             : name);
     }
     if (not wasm_build_code_section_body_expression(builder, definition, call, false)) {
         return false;
@@ -4895,6 +4919,22 @@ static bool wasm_variables_check(Wasm_Builder *builder, Ast_Node_Index definitio
             }
         }
 
+        // An assignment and a definition with a type have one name, so they cannot take several
+        // values.
+        Ast_Node_Index single = AST_NODE_INDEX_NONE;
+        if (ast_node_type_is_assignment(statement_node->node_type)) {
+            single = builder->nodes[statement_node->first_child].next_sibling;
+        } else if (statement_node->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+                   statement_node->result_index == 0 && statement_node->result_count == 0 &&
+                   wasm_node_is_type(builder, statement_node->first_child) &&
+                   statement_node->first_child != statement_node->last_child) {
+            single = statement_node->last_child;
+        }
+        if (single != AST_NODE_INDEX_NONE && wasm_call_gives_several(builder, single)) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
+                             builder->nodes[single].payload.call.name);
+        }
+
         if (statement_node->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
             statement_node->result_index > 0) {
             // A name after the first of several has the type of the value of the call at its
@@ -4902,8 +4942,11 @@ static bool wasm_variables_check(Wasm_Builder *builder, Ast_Node_Index definitio
             // where the definition is written.
             if (wasm_variable_type(builder, statement).kind == WASM_VALUE_TYPE_NONE) {
                 Ast_Node_Index leader = ast_variable_leader(builder->nodes, statement);
+                Ast_Node_Index call = builder->nodes[leader].last_child;
                 return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
-                                 builder->nodes[leader].payload.variable_definition.name);
+                                 builder->nodes[call].node_type == AST_NODE_TYPE_CALL
+                                     ? builder->nodes[call].payload.call.name
+                                     : builder->nodes[leader].payload.variable_definition.name);
             }
             continue;
         }
@@ -4922,26 +4965,11 @@ static bool wasm_variables_check(Wasm_Builder *builder, Ast_Node_Index definitio
                 }
             } else if (wasm_variable_type(builder, statement).kind == WASM_VALUE_TYPE_NONE) {
                 // A call that returns several values needs a name for each of them.
-                if (statement_node->result_count == 0 &&
-                    builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
-                    wasm_call_gives_built_in_pair(builder, value)) {
+                if (builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
+                    (statement_node->result_count > 0 ||
+                     wasm_call_gives_several(builder, value))) {
                     return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
-                                     statement_node->payload.variable_definition.name);
-                }
-                if (statement_node->result_count == 0 &&
-                    builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
-                    not wasm_call_is_built_in(builder, value)) {
-                    Ast_Node_Index callee = wasm_call_signature(builder, value);
-                    if (callee != AST_NODE_INDEX_NONE &&
-                        ast_procedure_return_count(&builder->nodes[callee]) > 1) {
-                        return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
-                                         statement_node->payload.variable_definition.name);
-                    }
-                }
-                if (statement_node->result_count > 0 &&
-                    builder->nodes[value].node_type == AST_NODE_TYPE_CALL) {
-                    return wasm_fail(builder, WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH,
-                                     statement_node->payload.variable_definition.name);
+                                     builder->nodes[value].payload.call.name);
                 }
                 return wasm_expression_fail(builder, definition, value);
             }

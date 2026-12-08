@@ -1,8 +1,12 @@
-error[E0529]: the number of names of 'value' is not the number of values that the call gives
- --> test-code/errors/wasm/E0529-c-conversion-one-name.mu:5:5
+error[E0529]: mismatched number of values in assignment
+ --> test-code/errors/wasm/E0529-c-conversion-one-name.mu:5:14
   |
 3 | main :: proc() Int ->
 4 |     number : F64 = 1.5
 5 |     value := try_f64_to_c_float(number)
-  |     ^^^^^
+  |              ^^^^^^^^^^^^^^^^^^ the number of names is not the number of values of this
 6 |     return 0
+  |
+  = note: the call gives 2 values: (C_Float, Bool), and the left-hand side has 1 name: (value)
+  = help: define a name for each value, as in 'value, ok := call()', with '_' for one that is not
+          wanted

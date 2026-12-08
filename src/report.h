@@ -283,6 +283,13 @@ typedef struct {
 void report_general(Reporter const *reporter, Error_Code code, char const *path, int64_t number);
 
 /**
+ * Reports that a definition of variables or an assignment has another number of names than it is
+ * given values, with what `call` says about the two, see `specialize_results_describe`.
+ */
+void report_result_count_error(Reporter const *reporter, char const *path, Str source, Str subject,
+                               Specialize_Call const *call);
+
+/**
  * Reports that a call gives a different number of arguments than its procedure has parameters,
  * with what `call` says about the two. `subject` is the name of the call.
  */

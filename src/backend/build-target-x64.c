@@ -3703,7 +3703,11 @@ static bool x64_variable_definition_write(X64_Builder *builder, Ast_Node_Index s
     X64_Type type = builder->layouts[statement].type;
     if (type.kind == X64_TYPE_KIND_TUPLE) {
         // The call gives several values, which need as many names.
-        return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH, name);
+        Ast_Node_Index call = builder->nodes[statement].last_child;
+        return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH,
+                        builder->nodes[call].node_type == AST_NODE_TYPE_CALL
+                            ? builder->nodes[call].payload.call.name
+                            : name);
     }
     int32_t displacement = -(int32_t)builder->layouts[statement].frame_offset;
     if (type_node != AST_NODE_INDEX_NONE) {
@@ -3712,6 +3716,12 @@ static bool x64_variable_definition_write(X64_Builder *builder, Ast_Node_Index s
                             x64_type_subject(builder, type_node));
         }
         value = builder->nodes[type_node].next_sibling;
+        if (value != AST_NODE_INDEX_NONE && builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
+            (x64_call_gives_built_in_pair(builder, value) ||
+             x64_expression_type(builder, value).kind == X64_TYPE_KIND_TUPLE)) {
+            return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH,
+                            builder->nodes[value].payload.call.name);
+        }
     }
     // The members of an enum are an array that is in `.data`, whose address is not copied either.
     if (type.kind == X64_TYPE_KIND_ARRAY &&
@@ -3822,7 +3832,10 @@ static bool x64_results_definition_write(X64_Builder *builder, Ast_Node_Index le
                          : (procedure == AST_NODE_INDEX_NONE ||
                             ast_procedure_return_count(&builder->nodes[procedure]) !=
                                 result_count)) {
-        return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH, name);
+        return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH,
+                        builder->nodes[call].node_type == AST_NODE_TYPE_CALL
+                            ? builder->nodes[call].payload.call.name
+                            : name);
     }
     if (not x64_expression_write(builder, call, x64_type_make(X64_TYPE_KIND_NONE),
                                  X64_MODE_VALUE, true)) {
@@ -3869,6 +3882,13 @@ static bool x64_assignment_write(X64_Builder *builder, Ast_Node_Index statement)
     Ast_Node_Index value = builder->nodes[target].next_sibling;
     Ast_Node_Type target_type = builder->nodes[target].node_type;
     Str subject = x64_expression_subject(builder, target);
+    // An assignment has one place, so it cannot take several values.
+    if (builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
+        (x64_call_gives_built_in_pair(builder, value) ||
+         x64_expression_type(builder, value).kind == X64_TYPE_KIND_TUPLE)) {
+        return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH,
+                        builder->nodes[value].payload.call.name);
+    }
 
     X64_Type type = x64_type_make(X64_TYPE_KIND_NONE);
     X64_Build_Status mismatch = X64_BUILD_STATUS_VARIABLE_TYPE_MISMATCH;

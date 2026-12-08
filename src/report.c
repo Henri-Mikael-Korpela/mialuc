@@ -902,8 +902,12 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .label = "not an Int",
     },
     [ERROR_CODE_RESULT_COUNT_MISMATCH] = {
-        .title = "the number of names of '{subject}' is not the number of values that the call "
-                 "gives",
+        .title = "mismatched number of values in assignment",
+        .label = "the number of names is not the number of values of this",
+        .note = "{detail}",
+        .help = "define a name for each value, as in 'value, ok := call()', with '_' for one "
+                "that is not wanted",
+        .related_label = "the procedure is defined here",
     },
     [ERROR_CODE_RETURN_COUNT_MISMATCH] = {
         .title = "'{subject}' returns a number of values that is not the number of its return "
@@ -1881,6 +1885,20 @@ void report_call_count_error(Reporter const *reporter, char const *path, Str sou
     };
     report_emit_at_subject(reporter, ERROR_CODE_CALL_ARGUMENT_COUNT_MISMATCH, path, source,
                            subject, texts);
+}
+
+void report_result_count_error(Reporter const *reporter, char const *path, Str source, Str subject,
+                               Specialize_Call const *call) {
+    assert(reporter != NULL);
+    assert(path != NULL);
+    assert(call != NULL);
+
+    Report_Texts texts = {
+        .detail = str_make(call->note, call->note_length),
+        .related = call->procedure,
+    };
+    report_emit_at_subject(reporter, ERROR_CODE_RESULT_COUNT_MISMATCH, path, source, subject,
+                           texts);
 }
 
 void report_x64_error(Reporter const *reporter, char const *path, Str source,

@@ -209,7 +209,7 @@ These are found when a target builds the program, and are the same mistake in th
 | E0526 | 'name' is not a pointer, so '^' cannot follow it | Not a pointer. |
 | E0527 | the value assigned through 'name' is not of the type that it points to |  |
 | E0528 | 'name' is not an Int, so it cannot be the start or the end of a range | Not an Int. |
-| E0529 | the number of names of 'name' is not the number of values that the call gives |  |
+| E0529 | mismatched number of values in assignment | define a name for each value, as in 'value, ok := call()', with '_' for one that is not wanted |
 | E0530 | 'name' returns a number of values that is not the number of its return types |  |
 | E0531 | 'name' returns T, but its return type is U | The title names both types, and the label says which was expected and which was found. A call of a procedure that returns nothing is `no value`. |
 | E0532 | 'name' returns a value but has no return type | This has no return type. A procedure that returns nothing is left with `return` alone. |

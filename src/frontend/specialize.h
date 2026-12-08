@@ -311,6 +311,17 @@ void specialize_call_describe(Array_Slice nodes, Semantic_Result semantic, Str n
                               Specialize_Call *call);
 
 /**
+ * Describes in `call` the definition of variables or the assignment whose number of names is not
+ * the number of values that it is given, for an error about it. `subject` is a view that the tree
+ * `nodes` has: the name of the call that gives the values, or the first name of a definition whose
+ * value is not a call. The note has the types of the values and the names that take them.
+ * `written` is the tree before the specialization, which has the polymorphic definitions, so that
+ * the procedure of a copy is shown where it is written.
+ */
+void specialize_results_describe(Array_Slice nodes, Semantic_Result semantic, Array_Slice written,
+                                 Str subject, Specialize_Call *call);
+
+/**
  * Returns the text of a source that `subject` stands for: `subject` itself when it is not one of
  * the texts that the specialization wrote, and otherwise the source that the text is made of, such
  * as the name of the call in the source for the name that the call of a copy is given, so that an

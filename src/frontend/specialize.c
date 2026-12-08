@@ -273,6 +273,8 @@ static void             specialize_call_note           (Specializer const *speci
                                                         Ast_Node_Index node,
                                                         Ast_Node_Index definition,
                                                         Specialize_Call *call);
+static void             specialize_call_note_append    (Specialize_Call *call, Str part);
+static void             specialize_call_note_append_count(Specialize_Call *call, size_t count);
 static bool             specialize_expression_type     (Specializer const *specializer,
                                                         Ast_Node_Index expression, size_t depth,
                                                         Specialize_Type_Text *text);
@@ -3238,6 +3240,197 @@ void specialize_call_describe(Array_Slice nodes, Semantic_Result semantic, Str n
     }
     if (found != AST_NODE_INDEX_NONE) {
         specialize_call_note(&typer, found, found_definition, call);
+    }
+}
+
+/**
+ * Appends the place that an assignment stores in, as the source writes it: a name, a field of a
+ * place, an element or what a pointer points to.
+ */
+static void specialize_results_note_target(Specializer const *specializer, Ast_Node_Index target,
+                                           Specialize_Call *call) {
+    Ast_Node const *nodes = specializer->nodes;
+    // The places are inside of each other, so the walk goes in to the name, and then back out.
+    Ast_Node_Index path[SPECIALIZE_TYPE_DEPTH_MAX] = {0};
+    size_t depth = 0;
+    Ast_Node_Index current = target;
+    while (depth < SPECIALIZE_TYPE_DEPTH_MAX &&
+           (nodes[current].node_type == AST_NODE_TYPE_FIELD_ACCESS ||
+            nodes[current].node_type == AST_NODE_TYPE_SUBSCRIPT ||
+            nodes[current].node_type == AST_NODE_TYPE_DEREFERENCE)) {
+        path[depth] = current;
+        depth += 1;
+        current = nodes[current].first_child;
+    }
+    specialize_call_note_append(call, nodes[current].node_type == AST_NODE_TYPE_IDENTIFIER
+                                          ? nodes[current].payload.identifier.name
+                                          : STR("?"));
+    for (size_t i = depth; i > 0; i -= 1) {
+        Ast_Node const *place = &nodes[path[i - 1]];
+        if (place->node_type == AST_NODE_TYPE_FIELD_ACCESS) {
+            specialize_call_note_append(call, STR("."));
+            specialize_call_note_append(call, place->payload.field_access.name);
+        } else if (place->node_type == AST_NODE_TYPE_SUBSCRIPT) {
+            specialize_call_note_append(call, STR("[...]"));
+        } else {
+            specialize_call_note_append(call, STR("^"));
+        }
+    }
+}
+
+/**
+ * Fills in `call` for `statement`, a definition of variables or an assignment, whose value is
+ * `value`. Returns false, with `call` not filled in, when the statement has as many names as it is
+ * given values.
+ */
+static bool specialize_results_note(Specializer const *specializer, Ast_Node_Index statement,
+                                    Ast_Node_Index value, Specialize_Call *call) {
+    Ast_Node const *nodes = specializer->nodes;
+    bool is_definition = nodes[statement].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION;
+    size_t name_count = 1;
+    if (is_definition && nodes[statement].result_count > 0) {
+        name_count = nodes[statement].result_count;
+    }
+
+    // What is known about the values: how many there are, and the type of each.
+    bool is_call = nodes[value].node_type == AST_NODE_TYPE_CALL;
+    Semantic_Binding binding = specializer->bindings[value];
+    Ast_Node_Index definition = AST_NODE_INDEX_NONE;
+    Ast_Node_Index procedure = AST_NODE_INDEX_NONE;
+    if (is_call && binding.kind == SEMANTIC_BINDING_KIND_CONSTANT &&
+        nodes[nodes[binding.target].first_child].node_type == AST_NODE_TYPE_PROCEDURE) {
+        definition = binding.target;
+        procedure = nodes[definition].first_child;
+    }
+    Specialize_Type_Text first = {.length = 0, .is_overflowed = false};
+    bool is_built_in_pair = is_call && binding.kind == SEMANTIC_BINDING_KIND_NONE &&
+                            specialize_built_in_result_text(nodes[value].payload.call.name, 0,
+                                                            &first);
+    bool is_count_known = not is_call || procedure != AST_NODE_INDEX_NONE || is_built_in_pair;
+    size_t value_count = 1;
+    if (procedure != AST_NODE_INDEX_NONE) {
+        value_count = ast_procedure_return_count(&nodes[procedure]);
+    } else if (is_built_in_pair) {
+        value_count = 2;
+    }
+    if (is_count_known && value_count == name_count) {
+        return false;
+    }
+
+    *call = (Specialize_Call){.procedure = STR_EMPTY, .note_length = 0};
+    if (definition != AST_NODE_INDEX_NONE) {
+        call->procedure = ast_definition_name(&nodes[definition]);
+    }
+    specialize_call_note_append(call, is_call ? STR("the call gives ") : STR("the value is "));
+    if (not is_count_known) {
+        specialize_call_note_append(call, STR("another number of values"));
+    } else if (value_count == 0) {
+        specialize_call_note_append(call, STR("no value"));
+    } else {
+        specialize_call_note_append_count(call, value_count);
+        specialize_call_note_append(call, value_count == 1 ? STR(" value: (") : STR(" values: ("));
+        for (size_t i = 0; i < value_count; i += 1) {
+            if (i > 0) {
+                specialize_call_note_append(call, STR(", "));
+            }
+            Specialize_Type_Text type = {.length = 0, .is_overflowed = false};
+            if (procedure != AST_NODE_INDEX_NONE) {
+                specialize_call_note_append(call,
+                                            ast_procedure_return_type_at(&nodes[procedure], i));
+            } else if (is_built_in_pair
+                           ? specialize_built_in_result_text(nodes[value].payload.call.name, i,
+                                                             &type)
+                           : specialize_expression_type(specializer, value, 0, &type)) {
+                specialize_call_note_append(call, specialize_text_str(&type));
+            } else {
+                specialize_call_note_append(call, STR("?"));
+            }
+        }
+        specialize_call_note_append(call, STR(")"));
+    }
+
+    specialize_call_note_append(call, STR(", and the left-hand side has "));
+    specialize_call_note_append_count(call, name_count);
+    specialize_call_note_append(call, name_count == 1 ? STR(" name: (") : STR(" names: ("));
+    if (not is_definition) {
+        specialize_results_note_target(specializer, nodes[statement].first_child, call);
+    } else {
+        specialize_call_note_append(call, nodes[statement].payload.variable_definition.name);
+        size_t position = 1;
+        for (Ast_Node_Index node = statement + 1;
+             position < name_count && node < specializer->node_count; node += 1) {
+            if (nodes[node].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+                nodes[node].result_index == position &&
+                ast_variable_leader(nodes, node) == statement) {
+                specialize_call_note_append(call, STR(", "));
+                specialize_call_note_append(call, nodes[node].payload.variable_definition.name);
+                position += 1;
+            }
+        }
+    }
+    specialize_call_note_append(call, STR(")"));
+    return true;
+}
+
+/**
+ * Returns the name of the definition in `written` that `name` is the name of, or that it is the
+ * name of a copy of, as `add` is for `add(Int)`, and `name` itself when there is none.
+ */
+static Str specialize_written_name(Array_Slice written, Str name) {
+    Ast_Node const *nodes = written.elements;
+    size_t length = 0;
+    while (length < name.length && name.bytes[length] != '(') {
+        length += 1;
+    }
+    Str generic = str_make(name.bytes, length);
+    for (size_t i = 0; length < name.length && i < written.length; i += 1) {
+        if (nodes[i].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+            str_equals(ast_definition_name(&nodes[i]), generic)) {
+            return ast_definition_name(&nodes[i]);
+        }
+    }
+    return name;
+}
+
+void specialize_results_describe(Array_Slice nodes, Semantic_Result semantic, Array_Slice written,
+                                 Str subject, Specialize_Call *call) {
+    assert(call != NULL);
+
+    // Static for the reason that `specialize_call_describe` has.
+    static Specializer typer;
+    typer = (Specializer){
+        .nodes = nodes.elements,
+        .bindings = semantic.bindings.elements,
+        .constants = semantic.constants.elements,
+        .definitions = semantic.definitions,
+        .node_count = nodes.length,
+    };
+    *call = (Specialize_Call){.procedure = STR_EMPTY, .note_length = 0};
+
+    for (Ast_Node_Index i = 0; i < nodes.length; i += 1) {
+        Ast_Node const *node = &typer.nodes[i];
+        Ast_Node_Index value = AST_NODE_INDEX_NONE;
+        if (node->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION && node->result_index == 0) {
+            value = node->last_child;
+        } else if (ast_node_type_is_assignment(node->node_type)) {
+            value = typer.nodes[node->first_child].next_sibling;
+        }
+        if (value == AST_NODE_INDEX_NONE) {
+            continue;
+        }
+        bool is_subject =
+            typer.nodes[value].node_type == AST_NODE_TYPE_CALL
+                ? typer.nodes[value].payload.call.name.bytes == subject.bytes
+                : node->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
+                      node->payload.variable_definition.name.bytes == subject.bytes;
+        // The copies of a polymorphic definition have statements with the same texts, of which
+        // the wrong one is the one whose numbers are not the same.
+        if (is_subject && specialize_results_note(&typer, i, value, call)) {
+            if (call->procedure.bytes != NULL) {
+                call->procedure = specialize_written_name(written, call->procedure);
+            }
+            return;
+        }
     }
 }
 

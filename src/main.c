@@ -82,10 +82,12 @@ typedef enum {
  * The mode run has the arguments that are given to the program, which come after the source file:
  * `argument_count` C strings from `arguments`, which are the ones of `argv`. `reporter` is how the
  * errors of the command are reported, and goes where the command goes, so that every function that
- * finds an error can report it.
+ * finds an error can report it. `written_nodes` is the tree before the specialization, which
+ * an error shows polymorphic definitions from.
  */
 typedef struct {
     Reporter reporter;
+    Array_Slice written_nodes;
     char const *const *arguments;
     size_t argument_count;
     // The file that is read, and the path that it stands for, which is where the other files of its
@@ -829,6 +831,7 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
         .entry_count_max = buffers->specialize_entries.length,
     };
     command.reporter.texts = &texts;
+    command.written_nodes = parse_result.nodes;
     Parse_Result specialized_parse = parse_result;
     Semantic_Result specialized_semantic = semantic_result;
     Array_Slice specialized_origins = array_slice_make(NULL, 0);
@@ -2648,6 +2651,13 @@ static int32_t main_run_command_build(Command command, Buffers const *buffers, S
             specialize_call_describe(parse_result.nodes, semantic_result, build_result.subject,
                                      &call);
             report_call_count_error(&command.reporter, path, source, build_result.subject, &call);
+        } else if (build_result.status == WASM_BUILD_STATUS_RESULT_COUNT_MISMATCH) {
+            Specialize_Call call;
+            specialize_results_describe(parse_result.nodes, semantic_result, command.written_nodes,
+                                        build_result.subject,
+                                        &call);
+            report_result_count_error(&command.reporter, path, source, build_result.subject,
+                                      &call);
         } else {
             report_wasm_error(&command.reporter, path, source, build_result);
         }
@@ -2745,6 +2755,13 @@ static int32_t main_run_command_build_x64(Command command, Buffers const *buffer
             specialize_call_describe(parse_result.nodes, semantic_result, build_result.subject,
                                      &call);
             report_call_count_error(&command.reporter, path, source, build_result.subject, &call);
+        } else if (build_result.status == X64_BUILD_STATUS_RESULT_COUNT_MISMATCH) {
+            Specialize_Call call;
+            specialize_results_describe(parse_result.nodes, semantic_result, command.written_nodes,
+                                        build_result.subject,
+                                        &call);
+            report_result_count_error(&command.reporter, path, source, build_result.subject,
+                                      &call);
         } else {
             report_x64_error(&command.reporter, path, source, build_result);
         }
