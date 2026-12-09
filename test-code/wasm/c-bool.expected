@@ -1,0 +1,9 @@
+Constants of a C_Bool, which compare to 111: 111n
+A C_Bool is a truth value for if, not, and and or, which add to 1111: 1111n
+Casts to Bool, back, and to Int, 1 + 1 + 10 + 0: 12n
+JavaScript wrote 1, 0, 1, 0 and two of them are true: 2n
+Writing one element through a pointer leaves the others, 3: 3n
+A dynamic array of C_Bool has two true elements and a slice of two, 4: 4n
+A function of JavaScript gives a boolean, and 5 of 0 to 9 are even: 5n
+flipped(true) is false, and flipped(false) is true: false true
+exit code: 0

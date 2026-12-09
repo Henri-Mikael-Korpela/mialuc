@@ -44,10 +44,11 @@ typedef enum {
     CONSTANT_TYPE_BOOL,
     CONSTANT_TYPE_BYTE,
     /**
-     * A constant that has one of the types of C: `C_Double`, `C_Float`, `C_Int` or `C_UInt`, whose
-     * values are those of `F64`, `F32`, `I32` and `U32`, see `constant_type_base`, and which are
-     * types of their own.
+     * A constant that has one of the types of C: `C_Bool`, `C_Double`, `C_Float`, `C_Int` or
+     * `C_UInt`, whose values are those of `Bool`, `F64`, `F32`, `I32` and `U32`, see
+     * `constant_type_base`, and which are types of their own.
      */
+    CONSTANT_TYPE_C_BOOL,
     CONSTANT_TYPE_C_DOUBLE,
     CONSTANT_TYPE_C_FLOAT,
     CONSTANT_TYPE_C_INT,

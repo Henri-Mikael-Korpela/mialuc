@@ -1252,6 +1252,8 @@ static char const *main_constant_type_text(Constant_Type type, bool is_constant)
         return "Bool";
     case CONSTANT_TYPE_BYTE:
         return "Byte";
+    case CONSTANT_TYPE_C_BOOL:
+        return "C_Bool";
     case CONSTANT_TYPE_C_DOUBLE:
         return "C_Double";
     case CONSTANT_TYPE_C_FLOAT:
@@ -1846,6 +1848,7 @@ static bool main_constant_value_write(Ast_Node const *nodes, Semantic_Binding co
     int written = -1;
     switch (value.type) {
     case CONSTANT_TYPE_BOOL:
+    case CONSTANT_TYPE_C_BOOL:
     case CONSTANT_TYPE_UNTYPED_BOOL:
         written = snprintf(text, text_size_bytes, "%s", value.integer != 0 ? "true" : "false");
         break;

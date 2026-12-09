@@ -5607,6 +5607,10 @@ static Str wasm_expression_subject(Wasm_Builder const *builder, Ast_Node_Index d
  * of an `F64` that has more digits than an `F32` has.
  */
 static bool wasm_cast_is_valid(Wasm_Type target, Wasm_Type source) {
+    // A `Bool` and a `C_Bool` are cast to each other, and to nothing else that is a truth value.
+    if (target.kind == WASM_VALUE_TYPE_BOOL) {
+        return source.kind == WASM_VALUE_TYPE_BOOL && target.is_c != source.is_c;
+    }
     // A `U64` is made of every integer and of a `Rune`, and a `U32` holds every `Byte`, `Bool` and
     // `Rune`, and itself. Neither is made of a float.
     if (target.kind == WASM_VALUE_TYPE_U64) {
@@ -5980,7 +5984,12 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
         return wasm_comparison_fail(builder, left_type, right_type,
                          wasm_expression_subject(builder, definition, right));
     }
-    if (not is_address &&
+    // An untyped `true` or `false` is a `C_Bool` where the other operand is one.
+    bool is_untyped_truth = left_type.kind == WASM_VALUE_TYPE_BOOL &&
+                            right_type.kind == WASM_VALUE_TYPE_BOOL &&
+                            ((left_type.is_c && wasm_value_is_accepted(builder, left_type, right)) ||
+                             (right_type.is_c && wasm_value_is_accepted(builder, right_type, left)));
+    if (not is_address && not is_untyped_truth &&
         (right_type.kind != left_type.kind || right_type.is_c != left_type.is_c)) {
         return wasm_comparison_fail(builder, left_type, right_type,
                          wasm_expression_subject(builder, definition, right));
@@ -6577,9 +6586,10 @@ static void wasm_cast_write(Wasm_Builder *builder, Ast_Node_Index cast) {
         return;
     }
     if (target.kind == WASM_VALUE_TYPE_RUNE || target.kind == WASM_VALUE_TYPE_I32 ||
-        target.kind == WASM_VALUE_TYPE_U32) {
+        target.kind == WASM_VALUE_TYPE_U32 || target.kind == WASM_VALUE_TYPE_BOOL) {
         // A `Byte`, a `Bool`, a `Rune`, an `I32` and a `U32` are 32-bit integers, and the number of
-        // a byte is the same in an `I32`, as in a `Rune`.
+        // a byte is the same in an `I32`, as in a `Rune`. A `Bool` and a `C_Bool` are 0 or 1 in the
+        // same way.
         return;
     }
     if (target.kind == WASM_VALUE_TYPE_INT || target.kind == WASM_VALUE_TYPE_I64 ||
@@ -9998,6 +10008,9 @@ static Wasm_Type wasm_type_of_plain_name(Wasm_Builder const *builder, Str type_n
     if (str_equals(type_name, STR("Byte"))) {
         return wasm_type_make(WASM_VALUE_TYPE_BYTE);
     }
+    if (str_equals(type_name, STR("C_Bool"))) {
+        return wasm_type_make_c(WASM_VALUE_TYPE_BOOL);
+    }
     if (str_equals(type_name, STR("C_Double"))) {
         return wasm_type_make_c(WASM_VALUE_TYPE_F64);
     }
@@ -10232,6 +10245,7 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
                        not str_equals(name, STR("Byte")) &&
                        not str_equals(name, STR("I32")) &&
                        not str_equals(name, STR("U32")) &&
+                       not str_equals(name, STR("C_Bool")) &&
                        not str_equals(name, STR("C_Double")) &&
                        not str_equals(name, STR("C_Float")) &&
                        not str_equals(name, STR("C_Int")) &&
@@ -10382,6 +10396,10 @@ static byte wasm_type_slot_kind(Wasm_Builder const *builder, Wasm_Type type, siz
  */
 static size_t wasm_type_stride_bytes(Wasm_Builder const *builder, Wasm_Type element) {
     if (element.kind == WASM_VALUE_TYPE_BYTE) {
+        return 1;
+    }
+    // A `C_Bool` is one byte, as a `bool` is in C.
+    if (element.is_c && element.kind == WASM_VALUE_TYPE_BOOL) {
         return 1;
     }
     // A type of C takes its bytes in C: 4 for a `C_Float`, a `C_Int` and a `C_UInt`.
@@ -10573,6 +10591,8 @@ static Wasm_Type wasm_constant_type(Constant_Type type) {
         return wasm_type_make(WASM_VALUE_TYPE_BOOL);
     case CONSTANT_TYPE_BYTE:
         return wasm_type_make(WASM_VALUE_TYPE_BYTE);
+    case CONSTANT_TYPE_C_BOOL:
+        return wasm_type_make_c(WASM_VALUE_TYPE_BOOL);
     case CONSTANT_TYPE_C_DOUBLE:
         return wasm_type_make_c(WASM_VALUE_TYPE_F64);
     case CONSTANT_TYPE_C_FLOAT:
@@ -10626,6 +10646,7 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
     switch (value.type) {
     case CONSTANT_TYPE_BOOL:
     case CONSTANT_TYPE_BYTE:
+    case CONSTANT_TYPE_C_BOOL:
     case CONSTANT_TYPE_C_DOUBLE:
     case CONSTANT_TYPE_C_FLOAT:
     case CONSTANT_TYPE_C_INT:
@@ -11495,7 +11516,7 @@ static byte wasm_store_opcode(byte kind) {
  * loaded as one byte, and any other slot by its WebAssembly type.
  */
 static byte wasm_type_load_opcode(Wasm_Builder const *builder, Wasm_Type type, size_t slot) {
-    if (type.kind == WASM_VALUE_TYPE_BYTE) {
+    if (type.kind == WASM_VALUE_TYPE_BYTE || (type.is_c && type.kind == WASM_VALUE_TYPE_BOOL)) {
         return WASM_OPCODE_I32_LOAD8_U;
     }
     return wasm_load_opcode(wasm_type_slot_kind(builder, type, slot));
@@ -11506,7 +11527,7 @@ static byte wasm_type_load_opcode(Wasm_Builder const *builder, Wasm_Type type, s
  * `wasm_type_load_opcode`.
  */
 static byte wasm_type_store_opcode(Wasm_Builder const *builder, Wasm_Type type, size_t slot) {
-    if (type.kind == WASM_VALUE_TYPE_BYTE) {
+    if (type.kind == WASM_VALUE_TYPE_BYTE || (type.is_c && type.kind == WASM_VALUE_TYPE_BOOL)) {
         return WASM_OPCODE_I32_STORE8;
     }
     return wasm_store_opcode(wasm_type_slot_kind(builder, type, slot));
@@ -13259,6 +13280,9 @@ static Wasm_Type wasm_type_make_c(Wasm_Value_Type kind) {
 static Constant_Type wasm_c_constant_type(Wasm_Type type) {
     assert(type.is_c);
 
+    if (type.kind == WASM_VALUE_TYPE_BOOL) {
+        return CONSTANT_TYPE_C_BOOL;
+    }
     if (type.kind == WASM_VALUE_TYPE_F64) {
         return CONSTANT_TYPE_C_DOUBLE;
     }
@@ -13278,6 +13302,17 @@ static Constant_Type wasm_c_constant_type(Wasm_Type type) {
  */
 static Str wasm_c_type_text(Wasm_Value_Type kind, int shape) {
     switch (kind) {
+    case WASM_VALUE_TYPE_BOOL:
+        if (shape == 0) {
+            return STR("C_Bool");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Bool");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Bool");
+        }
+        return STR("an array slice of C_Bool");
     case WASM_VALUE_TYPE_F64:
         if (shape == 0) {
             return STR("C_Double");

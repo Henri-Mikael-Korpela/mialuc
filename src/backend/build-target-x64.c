@@ -491,6 +491,7 @@ typedef struct {
     uint32_t byte_type;
     uint32_t c_str_type;
     // The types of C, which are named apart from the ones that they work like.
+    uint32_t c_bool_type;
     uint32_t c_double_type;
     uint32_t c_float_type;
     uint32_t c_int_type;
@@ -895,6 +896,8 @@ static void         x64_match_string_write       (X64_Builder *builder, int32_t 
                                                   Ast_Node_Index literal, uint32_t *block_jumps);
 static bool         x64_member_write             (X64_Builder *builder, Ast_Node_Index enum_node,
                                                   Str member);
+static bool x64_type_is_c_bool(X64_Type type);
+static bool x64_type_accepts_truth(X64_Builder const *builder, Ast_Node_Index expression);
 static bool x64_type_is_c_word(X64_Type type);
 static bool x64_type_is_word_of_32(X64_Type type);
 static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
@@ -3162,7 +3165,7 @@ static void x64_jump_back_write(X64_Builder *builder, uint32_t target) {
 static bool x64_condition_write(X64_Builder *builder, Ast_Node_Index condition,
                                 uint32_t *false_jumps) {
     X64_Type bool_type = x64_type_make(X64_TYPE_KIND_BOOL);
-    if (not x64_type_accepts(builder, bool_type, condition)) {
+    if (not x64_type_accepts_truth(builder, condition)) {
         return x64_fail(builder, X64_BUILD_STATUS_CONDITION_TYPE_INVALID,
                         x64_expression_subject(builder, condition));
     }
@@ -5582,6 +5585,8 @@ static bool x64_cast_write(X64_Builder *builder, X64_Expression_Frame const *fra
                      (is_integer_source || source.kind == X64_TYPE_KIND_RUNE ||
                       x64_type_is_float(source))) ||
                     (target.kind == X64_TYPE_KIND_I32 && is_i32_source) ||
+                    (target.kind == X64_TYPE_KIND_BOOL && source.kind == X64_TYPE_KIND_BOOL &&
+                     target.is_c != source.is_c) ||
                     (target.kind == X64_TYPE_KIND_INT && source.kind == X64_TYPE_KIND_RUNE) ||
                     (target.kind == X64_TYPE_KIND_RUNE &&
                      (source.kind == X64_TYPE_KIND_BYTE || source.kind == X64_TYPE_KIND_RUNE)) ||
@@ -6002,8 +6007,9 @@ static void x64_array_fill_write(X64_Builder *builder, Ast_Node_Index literal, X
                                 offset);
         } else {
             x64_write_memory(builder,
-                             element.kind == X64_TYPE_KIND_BYTE ? X64_OPCODE_STORE_BYTE
-                                                                : X64_OPCODE_STORE,
+                             element.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(element)
+                                 ? X64_OPCODE_STORE_BYTE
+                                 : X64_OPCODE_STORE,
                              X64_REGISTER_RAX, X64_REGISTER_R10, offset);
         }
     }
@@ -6013,6 +6019,24 @@ static void x64_array_fill_write(X64_Builder *builder, Ast_Node_Index literal, X
     x64_jump_back_write(builder, loop);
     x64_jumps_resolve(builder, done_jumps);
     x64_stack_pop(builder, word_count);
+}
+
+/**
+ * Returns whether `type` is a `C_Bool`, a `bool` of C, which takes one byte in memory, and is read
+ * from that one byte wherever it is, because C writes no more through a pointer, and the upper
+ * bits of a `bool` that C returns or passes are not defined.
+ */
+static bool x64_type_is_c_bool(X64_Type type) {
+    return type.is_c && type.kind == X64_TYPE_KIND_BOOL;
+}
+
+/**
+ * Returns whether `expression` is a truth value, which is what a condition, `not`, `and` and `or`
+ * take: a `Bool`, or a `C_Bool`, which is read as one.
+ */
+static bool x64_type_accepts_truth(X64_Builder const *builder, Ast_Node_Index expression) {
+    X64_Type type = x64_expression_type_for(builder, expression, x64_type_make(X64_TYPE_KIND_BOOL));
+    return type.kind == X64_TYPE_KIND_BOOL;
 }
 
 /**
@@ -6062,7 +6086,7 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
 
     size_t word_count = x64_type_word_count(builder, type);
     int32_t target = x64_stack_push(builder, word_count);
-    if (type.kind == X64_TYPE_KIND_BYTE) {
+    if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
         x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RAX, base,
                                   0);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
@@ -6099,6 +6123,13 @@ static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
     }
+    if (x64_type_is_c_bool(type)) {
+        // Only the lowest byte is the `bool`, as the upper half of an argument from C is not said.
+        x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RAX, base,
+                                  0);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
+        return;
+    }
     for (size_t i = 0; i < word_count; i += 1) {
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, base, offset);
@@ -6122,7 +6153,7 @@ static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
                          source + offset);
-        if (type.kind == X64_TYPE_KIND_BYTE) {
+        if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
             x64_write_memory(builder, X64_OPCODE_STORE_BYTE, X64_REGISTER_RAX, base, offset);
         } else if (x64_type_is_c_word(type)) {
             x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
@@ -6237,11 +6268,14 @@ static bool x64_operation_write(X64_Builder *builder, X64_Expression_Frame const
     Ast_Node_Index left = builder->nodes[node].first_child;
     Ast_Node_Index right = builder->nodes[left].next_sibling;
     // A modulo and a remainder are of integers only, so floats are not what they take.
-    if (not x64_type_accepts(builder, operand_type, left) ||
+    if (not (is_logical ? x64_type_accepts_truth(builder, left)
+                        : x64_type_accepts(builder, operand_type, left)) ||
         (ast_node_type_is_remainder(node_type) && x64_type_is_float(operand_type))) {
         return x64_fail(builder, status, x64_expression_subject(builder, left));
     }
-    if (right != AST_NODE_INDEX_NONE && not x64_type_accepts(builder, operand_type, right)) {
+    if (right != AST_NODE_INDEX_NONE &&
+        not (is_logical ? x64_type_accepts_truth(builder, right)
+                        : x64_type_accepts(builder, operand_type, right))) {
         return x64_fail(builder, status, x64_expression_subject(builder, right));
     }
 
@@ -6478,8 +6512,7 @@ static bool x64_short_circuit_write(X64_Builder *builder, X64_Expression_Frame *
                                     X64_Expression_Frame const *child) {
     assert(builder->stack_words == parent->stack_start + 1);
 
-    X64_Type bool_type = x64_type_make(X64_TYPE_KIND_BOOL);
-    if (not x64_type_accepts(builder, bool_type, child->node)) {
+    if (not x64_type_accepts_truth(builder, child->node)) {
         return x64_fail(builder, X64_BUILD_STATUS_LOGICAL_OPERAND_TYPE_INVALID,
                         x64_expression_subject(builder, child->node));
     }
@@ -6503,7 +6536,7 @@ static bool x64_short_circuit_write(X64_Builder *builder, X64_Expression_Frame *
  */
 static bool x64_short_circuit_end(X64_Builder *builder, X64_Expression_Frame const *frame) {
     Ast_Node_Index right = builder->nodes[frame->node].last_child;
-    if (not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_BOOL), right)) {
+    if (not x64_type_accepts_truth(builder, right)) {
         return x64_fail(builder, X64_BUILD_STATUS_LOGICAL_OPERAND_TYPE_INVALID,
                         x64_expression_subject(builder, right));
     }
@@ -7186,6 +7219,9 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
         } else if (return_type.kind == X64_TYPE_KIND_U32) {
             // An `unsigned int` is in `eax` the same way, and its upper half is made zero.
             x64_write_zero_extend(builder);
+        } else if (x64_type_is_c_bool(return_type)) {
+            // A `bool` is in `al`, and the rest of `rax` is not said, so it is made zero.
+            x64_write_zero_extend_byte(builder);
         }
         int32_t target = x64_stack_push(builder, 1);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
@@ -8327,6 +8363,8 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
             return x64_type_make(X64_TYPE_KIND_BOOL);
         case CONSTANT_TYPE_BYTE:
             return x64_type_make(X64_TYPE_KIND_BYTE);
+        case CONSTANT_TYPE_C_BOOL:
+            return x64_type_make_c(X64_TYPE_KIND_BOOL);
         case CONSTANT_TYPE_C_DOUBLE:
             return x64_type_make_c(X64_TYPE_KIND_F64);
         case CONSTANT_TYPE_C_FLOAT:
@@ -9468,6 +9506,9 @@ static size_t x64_type_stride_bytes(X64_Builder const *builder, X64_Type type) {
     if (type.kind == X64_TYPE_KIND_BYTE) {
         return 1;
     }
+    if (x64_type_is_c_bool(type)) {
+        return 1;
+    }
     if (x64_type_is_c_word(type)) {
         return X64_C_WORD_SIZE_BYTES;
     }
@@ -9517,6 +9558,8 @@ static X64_Type x64_type_of_element_name(X64_Builder const *builder, Str name) {
         base = x64_type_make(X64_TYPE_KIND_BOOL);
     } else if (str_equals(base_name, STR("Byte"))) {
         base = x64_type_make(X64_TYPE_KIND_BYTE);
+    } else if (str_equals(base_name, STR("C_Bool"))) {
+        base = x64_type_make_c(X64_TYPE_KIND_BOOL);
     } else if (str_equals(base_name, STR("C_Double"))) {
         base = x64_type_make_c(X64_TYPE_KIND_F64);
     } else if (str_equals(base_name, STR("C_Float"))) {
@@ -9988,6 +10031,9 @@ static X64_Type x64_number_type(Constant_Type type) {
 static Constant_Type x64_c_constant_type(X64_Type type) {
     assert(type.is_c);
 
+    if (type.kind == X64_TYPE_KIND_BOOL) {
+        return CONSTANT_TYPE_C_BOOL;
+    }
     if (type.kind == X64_TYPE_KIND_F64) {
         return CONSTANT_TYPE_C_DOUBLE;
     }
@@ -10007,6 +10053,17 @@ static Constant_Type x64_c_constant_type(X64_Type type) {
  */
 static Str x64_c_type_text(X64_Type_Kind kind, int shape) {
     switch (kind) {
+    case X64_TYPE_KIND_BOOL:
+        if (shape == 0) {
+            return STR("C_Bool");
+        }
+        if (shape == 1) {
+            return STR("an array of C_Bool");
+        }
+        if (shape == 2) {
+            return STR("a dynamic array of C_Bool");
+        }
+        return STR("an array slice of C_Bool");
     case X64_TYPE_KIND_F64:
         if (shape == 0) {
             return STR("C_Double");
@@ -11335,6 +11392,11 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
     x64_write_string(writer, STR("Bool"));
     x64_write_byte(writer, X64_DWARF_ENCODING_BOOLEAN);
     x64_write_byte(writer, X64_WORD_SIZE_BYTES);
+    types.c_bool_type = (uint32_t)(writer->length - unit_start);
+    x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
+    x64_write_string(writer, STR("C_Bool"));
+    x64_write_byte(writer, X64_DWARF_ENCODING_BOOLEAN);
+    x64_write_byte(writer, 1);
     types.byte_type = (uint32_t)(writer->length - unit_start);
     x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
     x64_write_string(writer, STR("Byte"));
@@ -11864,6 +11926,9 @@ static uint32_t x64_debug_type_reference(X64_Builder const *builder, X64_Debug_T
                                          X64_Type_Kind kind, Ast_Node_Index definition,
                                          bool is_c) {
     if (is_c) {
+        if (kind == X64_TYPE_KIND_BOOL) {
+            return types.c_bool_type;
+        }
         if (kind == X64_TYPE_KIND_F64) {
             return types.c_double_type;
         }

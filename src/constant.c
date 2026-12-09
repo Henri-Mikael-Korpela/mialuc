@@ -264,6 +264,9 @@ bool constant_is_f32(Constant_Value value) {
 }
 
 Constant_Type constant_type_base(Constant_Type type) {
+    if (type == CONSTANT_TYPE_C_BOOL) {
+        return CONSTANT_TYPE_BOOL;
+    }
     if (type == CONSTANT_TYPE_C_DOUBLE) {
         return CONSTANT_TYPE_F64;
     }
@@ -318,6 +321,10 @@ bool constant_fits_c(Constant_Type target, Constant_Value value) {
     assert(value.status == CONSTANT_STATUS_OK);
 
     Constant_Type base = constant_type_base(target);
+    // A truth value that is untyped is a `C_Bool`, and no number is.
+    if (base == CONSTANT_TYPE_BOOL) {
+        return value.type == CONSTANT_TYPE_UNTYPED_BOOL;
+    }
     if (value.type == CONSTANT_TYPE_UNTYPED_INTEGER) {
         if (base == CONSTANT_TYPE_I32) {
             return constant_is_i32(value);
@@ -374,6 +381,7 @@ Constant_Type constant_type_default(Constant_Type type) {
     switch (type) {
     case CONSTANT_TYPE_BOOL:
     case CONSTANT_TYPE_BYTE:
+    case CONSTANT_TYPE_C_BOOL:
     case CONSTANT_TYPE_C_DOUBLE:
     case CONSTANT_TYPE_C_FLOAT:
     case CONSTANT_TYPE_C_INT:
@@ -508,8 +516,10 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         if (not constant_type_is_bool(value.type)) {
             return constant_step_done(constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, node));
         }
-        // The result has the type of the operand, so `not` of an untyped value is untyped.
-        return constant_step_done(constant_make(value.type, 1 - value.integer));
+        // The result has the type of the operand, so `not` of an untyped value is untyped, and a
+        // `C_Bool` is a truth value that `not` gives a `Bool` of.
+        Constant_Type result_type = value.type == CONSTANT_TYPE_C_BOOL ? CONSTANT_TYPE_BOOL : value.type;
+        return constant_step_done(constant_make(result_type, 1 - value.integer));
     }
     case AST_NODE_TYPE_ADDITION:
     case AST_NODE_TYPE_AND:
@@ -749,6 +759,10 @@ Constant_Value constant_convert_to(Ast_Node const *nodes, Ast_Node_Index type,
     } else if (str_equals(name, STR("Byte"))) {
         target = CONSTANT_TYPE_BYTE;
         untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
+    } else if (str_equals(name, STR("C_Bool"))) {
+        // An untyped truth value becomes a `C_Bool`, see `constant_fits_c`.
+        target = CONSTANT_TYPE_C_BOOL;
+        untyped = CONSTANT_TYPE_C_BOOL;
     } else if (str_equals(name, STR("C_Double"))) {
         // An untyped integer or float becomes a type of C, see `constant_fits_c`.
         target = CONSTANT_TYPE_C_DOUBLE;
@@ -798,8 +812,11 @@ Constant_Value constant_convert_to(Ast_Node const *nodes, Ast_Node_Index type,
     if (value.type == target) {
         return value;
     }
-    if (constant_type_is_c(target) && (value.type == CONSTANT_TYPE_UNTYPED_INTEGER ||
-                                       value.type == CONSTANT_TYPE_UNTYPED_FLOAT)) {
+    if (target == CONSTANT_TYPE_C_BOOL && value.type == CONSTANT_TYPE_UNTYPED_BOOL) {
+        return constant_to_c(target, value);
+    }
+    if (constant_type_is_c(target) && target != CONSTANT_TYPE_C_BOOL &&
+        (value.type == CONSTANT_TYPE_UNTYPED_INTEGER || value.type == CONSTANT_TYPE_UNTYPED_FLOAT)) {
         if (not constant_fits_c(target, value)) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
         }
@@ -1557,6 +1574,11 @@ static Constant_Value constant_comparison(Ast_Node const *nodes, Ast_Node_Index 
     } else if (constant_type_is_rune(left.type) && constant_type_is_rune(right.type)) {
         // Runes are compared by their code points, with every operator, like numbers.
     } else if (constant_type_is_bool(left.type) && constant_type_is_bool(right.type)) {
+        // A `C_Bool` is a type of its own: it is compared with a `C_Bool` or an untyped value only.
+        if ((left.type == CONSTANT_TYPE_C_BOOL && right.type == CONSTANT_TYPE_BOOL) ||
+            (left.type == CONSTANT_TYPE_BOOL && right.type == CONSTANT_TYPE_C_BOOL)) {
+            return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, comparison);
+        }
         if (not is_equality) {
             return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, comparison);
         }
@@ -1626,8 +1648,9 @@ static Constant_Value constant_logical(Ast_Node const *nodes, Ast_Node_Index ope
         assert(nodes[operation].node_type == AST_NODE_TYPE_AND);
     }
 
+    // A `C_Bool` is read as a truth value, so a `Bool` is what `and` and `or` of one give.
     Constant_Type type = CONSTANT_TYPE_UNTYPED_BOOL;
-    if (left.type == CONSTANT_TYPE_BOOL || right.type == CONSTANT_TYPE_BOOL) {
+    if (left.type != CONSTANT_TYPE_UNTYPED_BOOL || right.type != CONSTANT_TYPE_UNTYPED_BOOL) {
         type = CONSTANT_TYPE_BOOL;
     }
     int64_t integer = 0;
@@ -1653,7 +1676,8 @@ static Constant_Value constant_operand_failure(Constant_Value operand) {
 }
 
 static bool constant_type_is_bool(Constant_Type type) {
-    return type == CONSTANT_TYPE_BOOL || type == CONSTANT_TYPE_UNTYPED_BOOL;
+    return type == CONSTANT_TYPE_BOOL || type == CONSTANT_TYPE_C_BOOL ||
+           type == CONSTANT_TYPE_UNTYPED_BOOL;
 }
 
 static bool constant_type_is_float(Constant_Type type) {

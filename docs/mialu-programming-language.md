@@ -377,6 +377,7 @@ Every value has a type, which is written as an identifier. Mialu has the followi
 | `F32` | A 32-bit floating point number. Written as a number with a fractional part, such as `1.42`. See [Floats](#floating-point-numbers). |
 | `F64` | A 64-bit floating point number. Written as a number with a fractional part, such as `1.42`, and the type of one where nothing says. See [Floats](#floating-point-numbers). |
 | `Str` | A string, which is text encoded in UTF-8. Written in quotes, such as `"Bob"`. |
+| `C_Bool` | The `bool` of C, a truth value that takes one byte in memory. See [Types of C](#types-of-c). |
 | `C_Int` | The `int` of C, a signed 32-bit integer. See [Types of C](#types-of-c). |
 | `C_UInt` | The `unsigned int` of C, an unsigned 32-bit integer. See [Types of C](#types-of-c). |
 | `C_Float` | The `float` of C, a 32-bit floating point number. See [Types of C](#types-of-c). |
@@ -689,14 +690,17 @@ main :: proc() Str ->
 
 ### Types of C
 
-`C_Int`, `C_UInt`, `C_Float` and `C_Double` are for passing numbers to and from code written in C, as its `int`, `unsigned int`, `float` and `double`:
+`C_Bool`, `C_Int`, `C_UInt`, `C_Float` and `C_Double` are for passing truth values and numbers to and from code written in C, as its `bool`, `int`, `unsigned int`, `float` and `double`:
 
 | Type | In C | Works like | Bytes in an array |
 |------|------|------------|-------------------|
+| `C_Bool` | `bool` | [`Bool`](#booleans) | 1 |
 | `C_Int` | `int` | [`I32`](#32-bit-integers) | 4 |
 | `C_UInt` | `unsigned int` | [`U32`](#integers) | 4 |
 | `C_Float` | `float` | [`F32`](#floating-point-numbers) | 4 |
 | `C_Double` | `double` | [`F64`](#floating-point-numbers) | 8 |
+
+A `C_Bool` is a truth value, and has what a `Bool` has with these differences. It is a type of its own, so a `Bool` is made one with `cast(C_Bool)` and the other way round with `cast(Bool)`, and an untyped `true` or `false` is a `C_Bool` where one is wanted. It is a truth value for a condition, `not`, `and` and `or`, which give a `Bool`, and it is compared with `==` and `not=` with another `C_Bool`. It takes one byte in an array, an array slice and a dynamic array, and what a pointer to one points to is one byte, so an array of them is an array of `bool` in C. C says that the lowest byte of a `bool` is 0 or 1 and nothing of the rest of the register that has it, so only that byte is read from a result of C, from an argument that C passes to a procedure that it calls, and from memory that C wrote; and a `C_Bool` that the program gives to C is 0 or 1 in the whole register.
 
 A type of C has the values and the operators of the type that it works like, and the same range: arithmetic of a `C_Int` wraps around as that of an `I32` does. It is a type of its own, though, so nothing is converted between it and any other type implicitly, not even the type that it works like: a [cast](#casts) does. [Untyped numbers](#untyped-numbers-as-types-of-c), such as `3` and `2.0`, are values of it where one is wanted.
 
@@ -1167,7 +1171,7 @@ A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never lose
 count := cast(Int)small + cast(Int)flag
 ```
 
-A [type of C](#types-of-c) is cast like the type that it works like, both ways: whatever can be cast to an `I32` can be cast to a `C_Int`, and a `C_Int` can be cast to whatever an `I32` can, and the same for `C_UInt` and `U32`, `C_Float` and `F32`, and `C_Double` and `F64`. So `cast(C_Int)my_i32` and `cast(I32)my_c_int` keep the number, and `cast(C_Int)my_int` is an error, as `cast(I32)my_int` is.
+A [type of C](#types-of-c) is cast like the type that it works like, both ways: whatever can be cast to an `I32` can be cast to a `C_Int`, and a `C_Int` can be cast to whatever an `I32` can, and the same for `C_UInt` and `U32`, `C_Float` and `F32`, `C_Double` and `F64`, and `C_Bool` and `Bool`, which is also the way that a `Bool` and a `C_Bool` are made of each other. So `cast(C_Int)my_i32` and `cast(I32)my_c_int` keep the number, and `cast(C_Int)my_int` is an error, as `cast(I32)my_int` is.
 
 The cast of a rune to bytes makes an array of 4 bytes, which is used like the array that an array literal makes: it has a length, 4, it can be subscripted, gone through by a for statement and passed as an array slice, and it is in the frame of the procedure that makes it, so it does not outlive that. The bytes are those of the character in UTF-8, so `cast([4]Byte)'A'` is `[0x41, 0, 0, 0]`, `cast([4]Byte)'é'` is `[0xC3, 0xA9, 0, 0]`, `cast([4]Byte)'芋'` is `[0xE8, 0x8A, 0x8B, 0]` and `cast([4]Byte)'🚀'` is `[0xF0, 0x9F, 0x9A, 0x80]`. The bytes after the encoding are zero, so the array of an ASCII character is a C string of one character, and the number of bytes of the encoding is found by counting the bytes before the first zero, except for the character with the code point 0, which is one byte that is zero.
 
@@ -1289,7 +1293,7 @@ COUNT : Int : 3
 NAME : Str : "Mialu"
 ```
 
-The type of a constant is `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `C_Int`, `C_UInt`, `C_Float`, `C_Double`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
+The type of a constant is `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `C_Bool`, `C_Int`, `C_UInt`, `C_Float`, `C_Double`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
 
 That is how a literal is written once and used with every type that can hold it: no type is chosen for it until it is used, so it needs no conversion, which a [cast](#casts) and `try_int_to_byte` are for values that are known only when the program runs.
 

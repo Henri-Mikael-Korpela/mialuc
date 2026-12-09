@@ -1,0 +1,8 @@
+error[E0543]: variable 'ok' is given a value that is not of its type
+ --> test-code/errors/wasm/E0543-variable-c-bool-from-bool.mu:5:5
+  |
+3 | main :: proc() Int ->
+4 |     number := 1
+5 |     ok : C_Bool = number == 1
+  |     ^^
+6 |     return 0

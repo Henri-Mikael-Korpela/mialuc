@@ -1714,8 +1714,8 @@ static bool specialize_match_reflect(Specializer *specializer, Ast_Node_Index ma
 static bool specialize_type_is_known(Specializer const *specializer,
                                      Specialize_Type_Tokens const *tokens) {
     static char const *const primitives[] = {
-        "Bool", "Byte", "C_Double", "C_Float", "C_Int", "C_Str", "C_UInt", "F32",
-        "F64",  "I32",  "I64",      "Int",     "Rune",  "Str",   "U32",    "U64",
+        "Bool", "Byte", "C_Bool", "C_Double", "C_Float", "C_Int", "C_Str", "C_UInt", "F32",
+        "F64",  "I32",  "I64",    "Int",      "Rune",    "Str",   "U32",   "U64",
     };
 
     Str name = STR_EMPTY;
@@ -2924,6 +2924,9 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
             break;
         case CONSTANT_TYPE_BYTE:
             type = "Byte";
+            break;
+        case CONSTANT_TYPE_C_BOOL:
+            type = "C_Bool";
             break;
         case CONSTANT_TYPE_C_DOUBLE:
             type = "C_Double";
