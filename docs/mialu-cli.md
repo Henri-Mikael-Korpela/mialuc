@@ -145,7 +145,7 @@ Dump-struct-sizes reads the source file, checks it up to the names, as dump-ast 
 42	Node	16	8
 ```
 
-The sizes are those of the `x64-win32` target, see [Structs](build-target-x64-win32.md#structs): every field is made of whole words of 8 bytes, a `Str` is two words, and a struct has no padding, so the alignment is always 8. A struct that is defined where a field is has no name, and is not printed, but it is part of the size of the struct that has it. The command does not build the program, so it also shows programs that the target cannot build. It is what the [language server](../editors/vscode-lsp/README.md) shows above the structs in an editor.
+The sizes are those of the `x64-win32` target, see [Structs](build-target-x64-win32.md#structs): every field is made of whole words of 8 bytes, a `Str` is two words, and a struct has no padding, so the alignment is 8, except for a struct that a foreign procedure takes or returns by value, which has the layout of C, see [Structs by value in foreign procedures](mialu-programming-language.md#structs-by-value-in-foreign-procedures), where it is the size and the alignment that C gives. A struct that is defined where a field is has no name, and is not printed, but it is part of the size of the struct that has it. The command does not build the program, so it also shows programs that the target cannot build. It is what the [language server](../editors/vscode-lsp/README.md) shows above the structs in an editor.
 
 ## Print the types of the names
 

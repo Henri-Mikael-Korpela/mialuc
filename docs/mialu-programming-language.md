@@ -84,8 +84,8 @@
   - [Conversions to types of C](#conversions-to-types-of-c)
   - [try_int_to_byte](#try_int_to_byte)
   - [try_str_to_int](#try_str_to_int)
-  - [bytes_to_str](#bytes_to_str)
   - [type_member_get_attr](#type_member_get_attr)
+  - [bytes_to_str](#bytes_to_str)
   - [make](#make)
   - [destroy](#destroy)
 - [Scope resolution](#scope-resolution)
@@ -99,6 +99,7 @@
   - [Foreign procedures in WebAssembly](#foreign-procedures-in-webassembly)
   - [Foreign procedures in the libraries of the system](#foreign-procedures-in-the-libraries-of-the-system)
   - [Foreign procedures in the C library](#foreign-procedures-in-the-c-library)
+  - [Structs by value in foreign procedures](#structs-by-value-in-foreign-procedures)
 - [Errors](#errors)
 - [Compilation targets](#compilation-targets)
   - [WebAssembly](#webassembly)
@@ -3573,6 +3574,32 @@ The types are the ones that the procedure has in the library, as for the C libra
 ### Foreign procedures in the C library
 
 A foreign procedure of `libc` is a function of the C library of the platform, which the program links to and calls by the name of the procedure, as C code does. A parameter or a result that is an `I64` is a `long long`, an `int64_t` or a `size_t` in C, so `_abs64 :: proc(number: I64) I64 -> ...` and `strlen :: proc(text: C_Str) I64 -> ...` are functions of the C library, and an `Int` is the same size, so either is passed the same way, but the declaration says which the function is. A parameter or a result that is an `I32` is an `int` in C, so `abs :: proc(number: I32) I32 -> ...` and `atoi :: proc(text: C_Str) I32 -> ...` are the functions of `stdlib.h`, and an `Int` is a `long long`, which is not the same size, so a function that returns an `int` is declared with an `I32`, since the other half of what it returns is not said. A parameter or a result that is an `F32` is a `float` in C, and one that is an `F64` is a `double`, so `sqrtf :: proc(x: F32) F32 -> ...` and `sqrt :: proc(x: F64) F64 -> ...` are the functions of `math.h`, and `printf :: proc(format: C_Str, value: F64) Int -> ...` takes a `double` for `@f`. C converts a `float` to a `double` when it is one of the variable number of arguments of a procedure like `printf`, and Mialu does not, so an `F32` is made an `F64` with `cast` first. See [x64-win32](build-target-x64-win32.md#foreign-procedures).
+
+### Structs by value in foreign procedures
+
+A foreign procedure of `libc` or of a library of the system can take a struct as a parameter and return one, by value, as a function of C does. Such a struct has the layout of C instead of the layout of Mialu: the compiler infers it from the declaration, so no attribute is written. A struct has the layout of C when a foreign procedure takes it or returns it by value, and so do the structs that are fields of such a struct. A struct that a foreign procedure only points to keeps the layout of Mialu, and so does every struct that no foreign procedure takes or returns.
+
+```mialu
+package structs_by_value
+
+import foreign libc
+
+/// `div_t` of C.
+DivT :: struct ->
+    quot: C_Int
+    rem: C_Int
+
+foreign libc ->
+    div :: proc(numerator: C_Int, denominator: C_Int) DivT -> ...
+
+main :: proc() Int ->
+    result := div(17, 5)
+    return cast(Int)result.rem
+```
+
+The layout of C is the natural one: each field has the size and the alignment of its type, and is at the next multiple of its alignment, and the struct has the alignment of its widest field and a size that is a multiple of it. So `DivT` is 8 bytes with an alignment of 4, and a struct of a `Byte` and an `Int` is 16 bytes, where the 7 bytes after the `Byte` are padding. `mialuc dump-struct-sizes` and the language server show the size and the alignment that C gives. The fields of such a struct are of the types that C has: a `Byte` and a `C_Bool` are 1 byte, a `C_Int`, a `C_UInt` and a `C_Float` are 4 bytes, and an `Int`, an `I64`, a `U64`, an `F64` (the `C_Double`), a pointer, a `C_Str`, a pointer to a procedure are 8 bytes, and another struct is as large as it is in C. A field of any other type, such as a `Bool`, a `Str`, an `I32`, a slice or an array, is an error, because C has no such field. A struct that is a field of another is laid out in place, so `Measurement { value = Complex { x = 6.0, y = 8.0 } }` is the 16 bytes of the two doubles. In an array, or where a pointer points to one, such a struct takes its size, so an array of 8-byte structs is 8 bytes for each element, as in C.
+
+How the struct is passed is what the calling convention of Windows on x64 says for it, which the target does: a struct of 1, 2, 4 or 8 bytes is passed in a register as one integer, a struct of any other size is passed as the address of a copy that the program makes, and a result of 1, 2, 4 or 8 bytes is in `rax`, and a bigger one is written to a place that the program gives to the function. The value that is passed and the one that is returned are a copy, so the foreign procedure does not change the struct of the caller. Only the target `x64-win32` has foreign procedures of `libc` and of the system, so only it has structs by value. See [x64-win32](build-target-x64-win32.md#structs-by-value-in-foreign-procedures).
 
 ## Errors
 

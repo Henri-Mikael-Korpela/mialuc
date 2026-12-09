@@ -996,15 +996,17 @@ static void main_run_command_print_struct_sizes(Str source, Parse_Result parse_r
             continue;
         }
 
+        size_t alignment_bytes = 0;
         size_t size_bytes = x64_struct_size_bytes(parse_result.nodes, definitions,
-                                                  parse_result.root, node->first_child);
+                                                  parse_result.root, node->first_child,
+                                                  &alignment_bytes);
         if (size_bytes == SIZE_MAX) {
             continue;
         }
         Str name = node->payload.constant_definition.name;
         Str_Position position = str_position_move(source, &cursor, node->source_offset);
-        printf("%zu\t%.*s\t%zu\t%d\n", position.line, (int)name.length, name.bytes, size_bytes,
-               (int)X64_STRUCT_ALIGNMENT_BYTES);
+        printf("%zu\t%.*s\t%zu\t%zu\n", position.line, (int)name.length, name.bytes, size_bytes,
+               alignment_bytes);
     }
 }
 

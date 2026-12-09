@@ -703,7 +703,8 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
                            X64_Debug const *debug);
 
 // The alignment of a struct in memory, which is the size of a word, since every field is made of
-// whole words and a struct has no padding.
+// whole words and a struct has no padding. A struct that a foreign procedure takes or returns by
+// value has the layout of C instead, and the alignment of its widest field.
 enum {
     X64_STRUCT_ALIGNMENT_BYTES = 8,
 };
@@ -715,10 +716,12 @@ enum {
  * `AST_NODE_TYPE_MODULE` node of a successful `parse`, `nodes` holds its `Ast_Node` elements, and
  * `definitions` is the table of the names that the analysis of the tree made.
  * Every field is made of whole words of 8 bytes and there is no padding, see
- * `X64_STRUCT_ALIGNMENT_BYTES`. Returns `SIZE_MAX` when the structs are inside each other too deep,
- * which happens for a struct that contains itself.
+ * `X64_STRUCT_ALIGNMENT_BYTES`, except in a struct that a foreign procedure takes or returns by
+ * value, or that is a field of one, which is as large as it is in C, and `*alignment_bytes` is
+ * the alignment that C gives it. Returns `SIZE_MAX` when the structs are inside each other too
+ * deep, which happens for a struct that contains itself.
  */
 size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node_Index root,
-                             Ast_Node_Index struct_node);
+                             Ast_Node_Index struct_node, size_t *alignment_bytes);
 
 #endif // MIALU_H_BUILD_TARGET_X64

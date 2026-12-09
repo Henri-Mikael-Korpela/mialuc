@@ -1,0 +1,9 @@
+error[E0537]: type 'Str' is not supported by the x64 target
+ --> test-code/errors/x64/E0537-c-struct-field-type.mu:7:11
+  |
+5 | /// It is taken by value by a foreign procedure, so it has the layout of C, which has no `Str`.
+6 | Label :: struct ->
+7 |     text: Str
+  |           ^^^ not supported
+8 |     size: C_Int
+9 |

@@ -390,6 +390,12 @@ enum {
      */
     X64_STRUCT_STEP_MAX = 1 << 20,
     /**
+     * The most structs that are laid out as in C, which are the ones that a foreign procedure
+     * takes or returns by value, and the structs that are inside them, see
+     * `x64_c_structs_collect`.
+     */
+    X64_C_STRUCT_COUNT_MAX = 64,
+    /**
      * The most frames that the statements of a procedure need at once:
      * the body, and for each of the blocks that the parser accepts inside each other the statement
      * and the block, see `AST_BLOCK_DEPTH_MAX`, with room for more that later statements need.
@@ -664,6 +670,9 @@ typedef struct {
     // What the build knows about the constants, which are `constant_count` of the
     // `X64_CONSTANT_COUNT_MAX` that the caller has room for.
     X64_Constant *constants;
+    // The structs that have the layout of C, see `x64_c_structs_collect`.
+    Ast_Node_Index c_structs[X64_C_STRUCT_COUNT_MAX];
+    size_t c_struct_count;
 } X64_Builder;
 
 static int          x64_ascii_compare            (char const *left, char const *right,
@@ -1007,6 +1016,27 @@ static Ast_Node_Index x64_struct_find            (X64_Builder const *builder, St
 static size_t       x64_struct_word_count        (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node);
 static bool         x64_structs_check            (X64_Builder *builder);
+static bool         x64_c_structs_collect        (X64_Builder *builder);
+static bool         x64_c_struct_add             (X64_Builder *builder,
+                                                  Ast_Node_Index struct_node);
+static bool         x64_struct_is_c              (X64_Builder const *builder,
+                                                  Ast_Node_Index struct_node);
+static bool         x64_c_type_measure           (X64_Builder const *builder, X64_Type type,
+                                                  size_t depth, size_t *size, size_t *alignment);
+static bool         x64_c_struct_measure         (X64_Builder const *builder,
+                                                  Ast_Node_Index struct_node, size_t depth,
+                                                  size_t *size, size_t *alignment);
+static size_t       x64_struct_size_exact        (X64_Builder const *builder,
+                                                  Ast_Node_Index struct_node);
+static void         x64_bytes_copy               (X64_Builder *builder, byte from_base,
+                                                  int32_t from_offset, byte to_base,
+                                                  int32_t to_offset, size_t size);
+static bool         x64_struct_is_small          (X64_Builder const *builder, X64_Type type);
+static bool         x64_procedure_is_foreign     (X64_Builder const *builder,
+                                                  Ast_Node_Index procedure);
+static void         x64_argument_slot_load       (X64_Builder *builder, X64_Type type,
+                                                  bool is_struct_slot, int32_t source,
+                                                  size_t word, byte target);
 static bool         x64_type_accepts             (X64_Builder const *builder, X64_Type wanted,
                                                   Ast_Node_Index expression);
 static X64_Type     x64_type_element             (X64_Type sequence);
@@ -1406,7 +1436,10 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
         .constants = constant_buffer.elements,
     };
 
-    bool is_ok = x64_structs_check(&builder);
+    bool is_ok = x64_c_structs_collect(&builder);
+    if (is_ok) {
+        is_ok = x64_structs_check(&builder);
+    }
     if (is_ok) {
         is_ok = x64_unions_check(&builder);
     }
@@ -1619,7 +1652,8 @@ static bool x64_constants_collect(X64_Builder *builder) {
                                 builder->nodes[parameter].payload.parameter.name);
             }
             if (parameter_type.kind == X64_TYPE_KIND_NONE ||
-                (is_foreign && not x64_type_is_scalar(builder, parameter_type))) {
+                (is_foreign && parameter_type.kind != X64_TYPE_KIND_STRUCT &&
+                 not x64_type_is_scalar(builder, parameter_type))) {
                 Str subject = builder->nodes[parameter].payload.parameter.name;
                 if (builder->nodes[type].node_type == AST_NODE_TYPE_TYPE_NAME) {
                     subject = builder->nodes[type].payload.type_name.name;
@@ -1639,7 +1673,8 @@ static bool x64_constants_collect(X64_Builder *builder) {
         for (size_t i = 0; i < return_count; i += 1) {
             X64_Type type = x64_return_component(builder, procedure, i);
             if (type.kind == X64_TYPE_KIND_NONE ||
-                (is_foreign && not x64_type_is_scalar(builder, type))) {
+                (is_foreign && type.kind != X64_TYPE_KIND_STRUCT &&
+                 not x64_type_is_scalar(builder, type))) {
                 return x64_fail(builder, X64_BUILD_STATUS_TYPE_UNSUPPORTED,
                                 ast_procedure_return_type_at(&builder->nodes[procedure], i));
             }
@@ -4553,7 +4588,13 @@ static bool x64_child_done(X64_Builder *builder, X64_Expression_Frame const *par
                                             word_count);
     int32_t target = x64_stack_displacement(builder, parent->stack_start,
                                             x64_type_word_count(builder, type)) +
-                     (int32_t)(offset * X64_WORD_SIZE_BYTES);
+                     (int32_t)offset;
+    if (x64_struct_is_c(builder, type.definition)) {
+        // The field is at its own place and size, which the words around it do not share.
+        x64_write_memory(builder, X64_OPCODE_LEA, X64_REGISTER_R10, X64_REGISTER_RBP, target);
+        x64_memory_store(builder, field_type, X64_REGISTER_R10);
+        return true;
+    }
     for (size_t i = 0; i < word_count; i += 1) {
         int32_t word = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
@@ -5221,8 +5262,7 @@ static bool x64_field_address_write(X64_Builder *builder, X64_Expression_Frame c
         x64_write_trap_unless(builder, X64_CONDITION_NOT_EQUAL);
     }
     if (offset != 0) {
-        x64_write_load_integer(builder, X64_REGISTER_RCX,
-                               (int64_t)(offset * X64_WORD_SIZE_BYTES));
+        x64_write_load_integer(builder, X64_REGISTER_RCX, (int64_t)offset);
         x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RCX, X64_REGISTER_RAX);
     }
     x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
@@ -6086,6 +6126,12 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
 
     size_t word_count = x64_type_word_count(builder, type);
     int32_t target = x64_stack_push(builder, word_count);
+    if (type.kind == X64_TYPE_KIND_STRUCT && x64_struct_is_c(builder, type.definition)) {
+        // Only its own bytes: the memory after it can be the next field or element.
+        x64_bytes_copy(builder, base, 0, X64_REGISTER_RBP, target,
+                       x64_struct_size_exact(builder, type.definition));
+        return;
+    }
     if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
         x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RAX, base,
                                   0);
@@ -6149,6 +6195,12 @@ static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
     size_t word_count = x64_type_word_count(builder, type);
     int32_t source = x64_stack_displacement(builder, builder->stack_words - word_count,
                                             word_count);
+    if (type.kind == X64_TYPE_KIND_STRUCT && x64_struct_is_c(builder, type.definition)) {
+        x64_bytes_copy(builder, X64_REGISTER_RBP, source, base, 0,
+                       x64_struct_size_exact(builder, type.definition));
+        x64_stack_pop(builder, word_count);
+        return;
+    }
     for (size_t i = 0; i < word_count; i += 1) {
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
@@ -7122,6 +7174,15 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
         result_words = x64_type_word_count(builder, return_type);
     }
     size_t word_count = x64_parameter_word_count(builder, procedure);
+    // A struct that a foreign procedure takes is one place of its arguments, whatever its words.
+    bool is_foreign = callee != NULL && callee->kind == X64_CONSTANT_KIND_FOREIGN;
+    size_t place_count = is_hidden ? 1 : 0;
+    for (size_t i = 0; i < parameter_count; i += 1) {
+        X64_Type type = x64_parameter_type(builder, procedure, i);
+        place_count += is_foreign && type.kind == X64_TYPE_KIND_STRUCT
+                           ? 1
+                           : x64_type_word_count(builder, type);
+    }
     size_t arguments_start = frame->stack_start + result_words;
     size_t hidden_words = 0;
     if (is_hidden) {
@@ -7129,9 +7190,10 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
     }
     assert(builder->stack_words - arguments_start + hidden_words == word_count);
     (void)hidden_words;
-    if (word_count > X64_ARGUMENT_REGISTER_COUNT &&
-        word_count - X64_ARGUMENT_REGISTER_COUNT > builder->outgoing_words_max) {
-        builder->outgoing_words_max = word_count - X64_ARGUMENT_REGISTER_COUNT;
+    (void)word_count;
+    if (place_count > X64_ARGUMENT_REGISTER_COUNT &&
+        place_count - X64_ARGUMENT_REGISTER_COUNT > builder->outgoing_words_max) {
+        builder->outgoing_words_max = place_count - X64_ARGUMENT_REGISTER_COUNT;
     }
     size_t word = 0;
     if (is_hidden) {
@@ -7139,18 +7201,19 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
     }
     size_t argument_start = arguments_start;
     for (size_t i = 0; i < parameter_count; i += 1) {
-        size_t argument_words =
-            x64_type_word_count(builder, x64_parameter_type(builder, procedure, i));
+        X64_Type argument_type = x64_parameter_type(builder, procedure, i);
+        size_t argument_words = x64_type_word_count(builder, argument_type);
+        bool is_struct_place = is_foreign && argument_type.kind == X64_TYPE_KIND_STRUCT;
+        size_t argument_places = is_struct_place ? 1 : argument_words;
         int32_t source = x64_stack_displacement(builder, argument_start, argument_words);
-        for (size_t j = 0; j < argument_words; j += 1) {
-            int32_t source_word = source + (int32_t)(j * X64_WORD_SIZE_BYTES);
+        for (size_t j = 0; j < argument_places; j += 1) {
             if (word < X64_ARGUMENT_REGISTER_COUNT) {
                 // The registers are loaded after the stack words, see below.
                 word += 1;
                 continue;
             }
-            x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
-                             source_word);
+            x64_argument_slot_load(builder, argument_type, is_struct_place, source, j,
+                                   X64_REGISTER_RAX);
             x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RSP,
                              (int32_t)(X64_SHADOW_SPACE_BYTES +
                                        (word - X64_ARGUMENT_REGISTER_COUNT) *
@@ -7167,12 +7230,14 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
     }
     argument_start = arguments_start;
     for (size_t i = 0; i < parameter_count && word < X64_ARGUMENT_REGISTER_COUNT; i += 1) {
-        size_t argument_words =
-            x64_type_word_count(builder, x64_parameter_type(builder, procedure, i));
+        X64_Type argument_type = x64_parameter_type(builder, procedure, i);
+        size_t argument_words = x64_type_word_count(builder, argument_type);
+        bool is_struct_place = is_foreign && argument_type.kind == X64_TYPE_KIND_STRUCT;
+        size_t argument_places = is_struct_place ? 1 : argument_words;
         int32_t source = x64_stack_displacement(builder, argument_start, argument_words);
-        for (size_t j = 0; j < argument_words && word < X64_ARGUMENT_REGISTER_COUNT; j += 1) {
-            x64_write_memory(builder, X64_OPCODE_LOAD, X64_ARGUMENT_REGISTERS[word],
-                             X64_REGISTER_RBP, source + (int32_t)(j * X64_WORD_SIZE_BYTES));
+        for (size_t j = 0; j < argument_places && word < X64_ARGUMENT_REGISTER_COUNT; j += 1) {
+            x64_argument_slot_load(builder, argument_type, is_struct_place, source, j,
+                                   X64_ARGUMENT_REGISTERS[word]);
             if (x64_type_is_float(x64_parameter_type(builder, procedure, i))) {
                 // A float is passed in the register of floats of its word, and also in the
                 // register of integers, where a procedure that takes a variable number of
@@ -8803,6 +8868,256 @@ static Ast_Node_Index x64_struct_find(X64_Builder const *builder, Str name) {
 }
 
 /**
+ * Returns whether the struct `struct_node` has the layout of C: the fields are at the places that C
+ * gives them, each at a multiple of its own alignment, and the struct is as large as C makes it,
+ * which is a multiple of its widest alignment, see `x64_c_struct_measure`. It is on the stack of
+ * values, and in the frame, as the words that hold its bytes.
+ */
+static bool x64_struct_is_c(X64_Builder const *builder, Ast_Node_Index struct_node) {
+    for (size_t i = 0; i < builder->c_struct_count; i += 1) {
+        if (builder->c_structs[i] == struct_node) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Makes the struct `struct_node` one that has the layout of C, and so do the structs that are its
+ * fields. Returns false when there are more of them than `X64_C_STRUCT_COUNT_MAX`.
+ */
+static bool x64_c_struct_add(X64_Builder *builder, Ast_Node_Index struct_node) {
+    if (x64_struct_is_c(builder, struct_node)) {
+        return true;
+    }
+    if (builder->c_struct_count == X64_C_STRUCT_COUNT_MAX) {
+        return false;
+    }
+    builder->c_structs[builder->c_struct_count] = struct_node;
+    builder->c_struct_count += 1;
+    // Every field is a distinct node, so there cannot be more than there are nodes.
+    Ast_Node_Index field = builder->nodes[struct_node].first_child;
+    for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
+        X64_Type type = x64_type_of_node(builder, builder->nodes[field].first_child);
+        if (type.kind == X64_TYPE_KIND_STRUCT && not x64_c_struct_add(builder, type.definition)) {
+            return false;
+        }
+        field = builder->nodes[field].next_sibling;
+    }
+    return true;
+}
+
+/**
+ * Infers which structs have the layout of C: a struct that a foreign procedure takes or returns by
+ * value, and every struct inside it. The C library cannot read any other layout. A struct that a
+ * foreign procedure only points to keeps the layout of Mialu. Returns false after it recorded an
+ * error.
+ */
+static bool x64_c_structs_collect(X64_Builder *builder) {
+    builder->c_struct_count = 0;
+
+    Ast_Node_Index definition = builder->nodes[builder->module].first_child;
+    // Every definition is a distinct node, so there cannot be more than there are nodes.
+    for (size_t i = 0; i < builder->node_count && definition != AST_NODE_INDEX_NONE; i += 1) {
+        Ast_Node const *definition_node = &builder->nodes[definition];
+        Ast_Node_Index current = definition;
+        definition = definition_node->next_sibling;
+        if (definition_node->node_type == AST_NODE_TYPE_FOREIGN_IMPORT) {
+            continue;
+        }
+        Ast_Node_Index procedure = definition_node->first_child;
+        if (procedure == AST_NODE_INDEX_NONE ||
+            builder->nodes[procedure].node_type != AST_NODE_TYPE_PROCEDURE ||
+            not ast_procedure_is_foreign(builder->nodes, procedure)) {
+            continue;
+        }
+
+        size_t parameter_count = x64_parameter_count(builder, procedure);
+        Ast_Node_Index parameter = builder->nodes[procedure].first_child;
+        for (size_t j = 0; j < parameter_count && parameter != AST_NODE_INDEX_NONE; j += 1) {
+            X64_Type type = x64_type_of_node(builder, builder->nodes[parameter].first_child);
+            if (type.kind == X64_TYPE_KIND_STRUCT && not x64_c_struct_add(builder, type.definition)) {
+                builder->definition = current;
+                return x64_fail(builder, X64_BUILD_STATUS_TYPE_UNSUPPORTED,
+                                ast_definition_name(definition_node));
+            }
+            parameter = builder->nodes[parameter].next_sibling;
+        }
+        size_t return_count = ast_procedure_return_count(&builder->nodes[procedure]);
+        for (size_t j = 0; j < return_count; j += 1) {
+            X64_Type type = x64_return_component(builder, procedure, j);
+            if (type.kind == X64_TYPE_KIND_STRUCT && not x64_c_struct_add(builder, type.definition)) {
+                builder->definition = current;
+                return x64_fail(builder, X64_BUILD_STATUS_TYPE_UNSUPPORTED,
+                                ast_definition_name(definition_node));
+            }
+        }
+    }
+    return true;
+}
+
+/**
+ * Sets `*size` and `*alignment` to the size and the alignment in bytes that a field of `type` has
+ * in a struct of the layout of C, and returns true, or returns false for a type that C has no
+ * field of that Mialu can read: a `Byte` and a `C_Bool` are one byte, the types of C of 4 bytes are
+ * 4, and an `Int`, a number of 64 bits, a pointer, a `C_Str` and a pointer to a procedure are 8,
+ * and a struct is as large as it is for C. `depth` is how far inside structs the type is.
+ */
+static bool x64_c_type_measure(X64_Builder const *builder, X64_Type type, size_t depth,
+                               size_t *size, size_t *alignment) {
+    if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
+        *size = 1;
+        *alignment = 1;
+        return true;
+    }
+    if (x64_type_is_c_word(type)) {
+        *size = X64_C_WORD_SIZE_BYTES;
+        *alignment = X64_C_WORD_SIZE_BYTES;
+        return true;
+    }
+    switch (type.kind) {
+    case X64_TYPE_KIND_C_STR:
+    case X64_TYPE_KIND_F64:
+    case X64_TYPE_KIND_I64:
+    case X64_TYPE_KIND_INT:
+    case X64_TYPE_KIND_POINTER:
+    case X64_TYPE_KIND_PROCEDURE:
+    case X64_TYPE_KIND_U64:
+        *size = X64_WORD_SIZE_BYTES;
+        *alignment = X64_WORD_SIZE_BYTES;
+        return true;
+    case X64_TYPE_KIND_STRUCT:
+        return x64_c_struct_measure(builder, type.definition, depth + 1, size, alignment);
+    default:
+        break;
+    }
+    return false;
+}
+
+/**
+ * Sets `*size` and `*alignment` of the struct `struct_node`, which has the layout of C: each field
+ * is placed at the next multiple of its alignment, the alignment of the struct is the widest of its
+ * fields, and its size is made a multiple of that, as C does. Returns false when a field is not of
+ * a type that `x64_c_type_measure` knows, or the structs are inside each other deeper than
+ * `X64_STRUCT_DEPTH_MAX`, which a struct that contains itself is.
+ */
+static bool x64_c_struct_measure(X64_Builder const *builder, Ast_Node_Index struct_node,
+                                 size_t depth, size_t *size, size_t *alignment) {
+    assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
+
+    if (depth > X64_STRUCT_DEPTH_MAX) {
+        return false;
+    }
+    size_t place = 0;
+    size_t widest = 1;
+    Ast_Node_Index field = builder->nodes[struct_node].first_child;
+    // Every field is a distinct node, so there cannot be more than there are nodes.
+    for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
+        X64_Type type = x64_type_of_node(builder, builder->nodes[field].first_child);
+        size_t field_size = 0;
+        size_t field_alignment = 1;
+        if (not x64_c_type_measure(builder, type, depth, &field_size, &field_alignment)) {
+            return false;
+        }
+        place = (place + field_alignment - 1) / field_alignment * field_alignment + field_size;
+        if (field_alignment > widest) {
+            widest = field_alignment;
+        }
+        field = builder->nodes[field].next_sibling;
+    }
+    *size = (place + widest - 1) / widest * widest;
+    *alignment = widest;
+    return true;
+}
+
+/**
+ * Returns the size in bytes of the struct `struct_node`: for a struct of the layout of C what C
+ * makes it, and for the others 8 bytes for each word. Zero when it cannot be worked out.
+ */
+static size_t x64_struct_size_exact(X64_Builder const *builder, Ast_Node_Index struct_node) {
+    if (x64_struct_is_c(builder, struct_node)) {
+        size_t size = 0;
+        size_t alignment = 1;
+        if (not x64_c_struct_measure(builder, struct_node, 0, &size, &alignment)) {
+            return 0;
+        }
+        return size;
+    }
+    size_t word_count = x64_struct_word_count(builder, struct_node);
+    return word_count == X64_WORD_COUNT_INVALID ? 0 : word_count * X64_WORD_SIZE_BYTES;
+}
+
+/**
+ * Copies `size` bytes from the memory at `from_offset` of the address in `from_base` to the memory
+ * at `to_offset` of the address in `to_base`, in words, then 4 bytes, then single bytes, so that
+ * not a byte beyond them is read or written. `rax` is used.
+ */
+static void x64_bytes_copy(X64_Builder *builder, byte from_base, int32_t from_offset, byte to_base,
+                           int32_t to_offset, size_t size) {
+    size_t done = 0;
+    while (size - done >= X64_WORD_SIZE_BYTES) {
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, from_base,
+                         from_offset + (int32_t)done);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, to_base,
+                         to_offset + (int32_t)done);
+        done += X64_WORD_SIZE_BYTES;
+    }
+    if (size - done >= X64_C_WORD_SIZE_BYTES) {
+        x64_write_memory_32(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, from_base,
+                            from_offset + (int32_t)done);
+        x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, to_base,
+                            to_offset + (int32_t)done);
+        done += X64_C_WORD_SIZE_BYTES;
+    }
+    while (done < size) {
+        x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RAX,
+                                  from_base, from_offset + (int32_t)done);
+        x64_write_memory(builder, X64_OPCODE_STORE_BYTE, X64_REGISTER_RAX, to_base,
+                         to_offset + (int32_t)done);
+        done += 1;
+    }
+}
+
+/**
+ * Returns whether `type` is a struct that a foreign procedure takes or returns in a register, as
+ * the integer that its bytes are: its size is 1, 2, 4 or 8 bytes, as the calling convention of
+ * Windows on x64 says. A struct of another size is passed as the address of a copy, and returned
+ * through the address of a place that the caller gives.
+ */
+static bool x64_struct_is_small(X64_Builder const *builder, X64_Type type) {
+    if (type.kind != X64_TYPE_KIND_STRUCT) {
+        return false;
+    }
+    size_t size = x64_struct_size_exact(builder, type.definition);
+    return size == 1 || size == 2 || size == 4 || size == 8;
+}
+
+/**
+ * Returns whether `procedure`, a node that a signature is of, is a foreign procedure, which is
+ * called as C is, and not a procedure of Mialu or the type of a pointer to one.
+ */
+static bool x64_procedure_is_foreign(X64_Builder const *builder, Ast_Node_Index procedure) {
+    return builder->nodes[procedure].node_type == AST_NODE_TYPE_PROCEDURE &&
+           ast_procedure_is_foreign(builder->nodes, procedure);
+}
+
+/**
+ * Loads into `target` the part of the argument of `type` that goes in its place of the arguments of
+ * a call: its word number `word`, which is at `source` in the frame. A struct that a foreign
+ * procedure takes is one place, which is its bytes when they are 1, 2, 4 or 8, and the address of
+ * the copy of it that is on the stack of values otherwise, see `x64_struct_is_small`.
+ */
+static void x64_argument_slot_load(X64_Builder *builder, X64_Type type, bool is_struct_slot,
+                                   int32_t source, size_t word, byte target) {
+    if (is_struct_slot && not x64_struct_is_small(builder, type)) {
+        x64_write_memory(builder, X64_OPCODE_LEA, target, X64_REGISTER_RBP, source);
+        return;
+    }
+    x64_write_memory(builder, X64_OPCODE_LOAD, target, X64_REGISTER_RBP,
+                     source + (int32_t)(word * X64_WORD_SIZE_BYTES));
+}
+
+/**
  * Returns the number of words of the struct `struct_node`, an `AST_NODE_TYPE_STRUCT_TYPE`, which
  * are the words of its fields one after the other, where a field that is a struct takes the words
  * of its own fields in its place, and nothing else: there is no padding, because every word is 8
@@ -8817,6 +9132,15 @@ static Ast_Node_Index x64_struct_find(X64_Builder const *builder, Str name) {
 static size_t x64_struct_word_count(X64_Builder const *builder, Ast_Node_Index struct_node) {
     assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
 
+    if (x64_struct_is_c(builder, struct_node)) {
+        // The bytes of C, in as many words as they need.
+        size_t size = 0;
+        size_t alignment = 1;
+        if (not x64_c_struct_measure(builder, struct_node, 0, &size, &alignment)) {
+            return X64_WORD_COUNT_INVALID;
+        }
+        return (size + X64_WORD_SIZE_BYTES - 1) / X64_WORD_SIZE_BYTES;
+    }
     Ast_Node_Index next_fields[X64_STRUCT_DEPTH_MAX];
     size_t depth = 1;
     next_fields[0] = builder->nodes[struct_node].first_child;
@@ -8868,7 +9192,9 @@ static size_t x64_struct_word_count(X64_Builder const *builder, Ast_Node_Index s
 }
 
 size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node_Index root,
-                             Ast_Node_Index struct_node) {
+                             Ast_Node_Index struct_node, size_t *alignment_bytes) {
+    assert(alignment_bytes != NULL);
+
     assert(nodes.elements != NULL);
     assert(root < nodes.length);
     assert(struct_node < nodes.length);
@@ -8880,21 +9206,54 @@ size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node
         .node_count = nodes.length,
         .module = root,
     };
+    if (not x64_c_structs_collect(&builder)) {
+        return SIZE_MAX;
+    }
     size_t word_count = x64_struct_word_count(&builder, struct_node);
     if (word_count == X64_WORD_COUNT_INVALID) {
         return SIZE_MAX;
     }
-    return word_count * X64_WORD_SIZE_BYTES;
+    *alignment_bytes = X64_STRUCT_ALIGNMENT_BYTES;
+    if (x64_struct_is_c(&builder, struct_node)) {
+        size_t size = 0;
+        x64_c_struct_measure(&builder, struct_node, 0, &size, alignment_bytes);
+    }
+    return x64_struct_size_exact(&builder, struct_node);
 }
 
 /**
  * Finds the field called `name` of the struct `struct_node`, an `AST_NODE_TYPE_STRUCT_TYPE`, and
- * sets `*word_offset` to the number of words before it in the struct and `*type` to its type.
- * Returns false when the struct has no such field.
+ * sets `*offset_bytes` to the number of bytes before it in the struct and `*type` to its type: 8
+ * for each word of the fields before it, or where the struct has the layout of C, see
+ * `x64_c_structs_collect`, as many as C puts before it, after the padding that its alignment
+ * needs. Returns false when the struct has no such field.
  */
 static bool x64_struct_field_find(X64_Builder const *builder, Ast_Node_Index struct_node, Str name,
-                                  size_t *word_offset, X64_Type *type) {
+                                  size_t *offset_bytes, X64_Type *type) {
     assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
+
+    if (x64_struct_is_c(builder, struct_node)) {
+        size_t place = 0;
+        Ast_Node_Index member = builder->nodes[struct_node].first_child;
+        // Every field is a distinct node, so there cannot be more than there are nodes.
+        for (size_t i = 0; i < builder->node_count && member != AST_NODE_INDEX_NONE; i += 1) {
+            X64_Type member_type = x64_type_of_node(builder, builder->nodes[member].first_child);
+            size_t size = 0;
+            size_t alignment = 1;
+            if (not x64_c_type_measure(builder, member_type, 0, &size, &alignment)) {
+                return false;
+            }
+            place = (place + alignment - 1) / alignment * alignment;
+            if (str_equals(builder->nodes[member].payload.field.name, name)) {
+                *offset_bytes = place;
+                *type = member_type;
+                return true;
+            }
+            place += size;
+            member = builder->nodes[member].next_sibling;
+        }
+        return false;
+    }
 
     size_t offset = 0;
     Ast_Node_Index field = builder->nodes[struct_node].first_child;
@@ -8902,7 +9261,7 @@ static bool x64_struct_field_find(X64_Builder const *builder, Ast_Node_Index str
     for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
         X64_Type field_type = x64_type_of_node(builder, builder->nodes[field].first_child);
         if (str_equals(builder->nodes[field].payload.field.name, name)) {
-            *word_offset = offset;
+            *offset_bytes = offset * X64_WORD_SIZE_BYTES;
             *type = field_type;
             return true;
         }
@@ -9234,6 +9593,22 @@ static Str x64_union_literal_member(X64_Builder const *builder, Ast_Node_Index l
  * an error.
  */
 static bool x64_structs_check(X64_Builder *builder) {
+    // A struct of the layout of C has only fields that C has too.
+    for (size_t i = 0; i < builder->c_struct_count; i += 1) {
+        Ast_Node_Index member = builder->nodes[builder->c_structs[i]].first_child;
+        for (size_t j = 0; j < builder->node_count && member != AST_NODE_INDEX_NONE; j += 1) {
+            Ast_Node_Index type_node = builder->nodes[member].first_child;
+            X64_Type type = x64_type_of_node(builder, type_node);
+            size_t size = 0;
+            size_t alignment = 1;
+            if (type.kind != X64_TYPE_KIND_STRUCT &&
+                not x64_c_type_measure(builder, type, 0, &size, &alignment)) {
+                return x64_fail(builder, X64_BUILD_STATUS_TYPE_UNSUPPORTED,
+                                x64_type_subject(builder, type_node));
+            }
+            member = builder->nodes[member].next_sibling;
+        }
+    }
     for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
         if (builder->nodes[node].node_type != AST_NODE_TYPE_STRUCT_TYPE) {
             continue;
@@ -9511,6 +9886,9 @@ static size_t x64_type_stride_bytes(X64_Builder const *builder, X64_Type type) {
     }
     if (x64_type_is_c_word(type)) {
         return X64_C_WORD_SIZE_BYTES;
+    }
+    if (type.kind == X64_TYPE_KIND_STRUCT && x64_struct_is_c(builder, type.definition)) {
+        return x64_struct_size_exact(builder, type.definition);
     }
     return x64_type_word_count(builder, type) * X64_WORD_SIZE_BYTES;
 }
@@ -9912,6 +10290,11 @@ static size_t x64_argument_word_offset(X64_Builder const *builder, Ast_Node_Inde
  */
 static bool x64_result_is_hidden(X64_Builder const *builder, Ast_Node_Index procedure) {
     X64_Type type = x64_return_type(builder, procedure);
+    if (type.kind == X64_TYPE_KIND_STRUCT && x64_procedure_is_foreign(builder, procedure)) {
+        // A struct of 1, 2, 4 or 8 bytes is in `rax` whatever the struct is, and every other is
+        // written to the place that the caller gives, as C does.
+        return not x64_struct_is_small(builder, type);
+    }
     return type.kind != X64_TYPE_KIND_NONE && not x64_type_is_scalar(builder, type);
 }
 
@@ -12170,7 +12553,7 @@ static void x64_debug_structs_write(X64_Builder *builder, X64_Debug_Types types)
 
         builder->layouts[node].frame_offset = (uint32_t)(writer->length - types.unit_start);
         Ast_Node_Index definition = x64_parent_find(builder, node);
-        size_t size_bytes = x64_struct_word_count(builder, node) * X64_WORD_SIZE_BYTES;
+        size_t size_bytes = x64_struct_size_exact(builder, node);
         if (definition != AST_NODE_INDEX_NONE &&
             builder->nodes[definition].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION) {
             x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_STRUCTURE_TYPE);
@@ -12179,13 +12562,17 @@ static void x64_debug_structs_write(X64_Builder *builder, X64_Debug_Types types)
             x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_STRUCTURE_TYPE_ANONYMOUS);
         }
         x64_write_unsigned_leb128(writer, size_bytes);
-        size_t offset_bytes = 0;
         for (Ast_Node_Index field = builder->nodes[node].first_child; field != AST_NODE_INDEX_NONE;
              field = builder->nodes[field].next_sibling) {
-            X64_Type type = x64_type_of_node(builder, builder->nodes[field].first_child);
+            size_t offset_bytes = 0;
+            X64_Type type = x64_type_make(X64_TYPE_KIND_NONE);
+            bool is_found = x64_struct_field_find(builder, node,
+                                                  builder->nodes[field].payload.field.name,
+                                                  &offset_bytes, &type);
+            assert(is_found);
+            (void)is_found;
             x64_debug_member_write(writer, builder->nodes[field].payload.field.name,
                                    builder->layouts[field].frame_offset, offset_bytes);
-            offset_bytes += x64_type_word_count(builder, type) * X64_WORD_SIZE_BYTES;
         }
         x64_write_byte(writer, 0);                        // The end of the fields.
     }
