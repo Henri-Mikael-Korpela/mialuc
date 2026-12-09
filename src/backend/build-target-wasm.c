@@ -2224,8 +2224,7 @@ static void wasm_build_import_section(Wasm_Builder *builder, Ast_Node_Index modu
 
         wasm_write_text(&builder->writer, module_name);
         wasm_write_text(&builder->writer,
-                        ast_foreign_symbol(builder->nodes[definition]
-                                               .payload.constant_definition.name));
+                        ast_procedure_symbol(builder->nodes, definition));
         wasm_write_byte(&builder->writer, WASM_IMPORT_KIND_FUNCTION);
         // One type for each function, and the imports are the first of them.
         wasm_write_unsigned(&builder->writer, i);
@@ -5393,6 +5392,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_FOR_STATEMENT:
     case AST_NODE_TYPE_FOREIGN_BODY:
     case AST_NODE_TYPE_FOREIGN_IMPORT:
+    case AST_NODE_TYPE_LINK_NAME:
     case AST_NODE_TYPE_IMPORT:
     case AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION:
     case AST_NODE_TYPE_IF_STATEMENT:
@@ -7158,6 +7158,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_FOR_STATEMENT:
     case AST_NODE_TYPE_FOREIGN_BODY:
     case AST_NODE_TYPE_FOREIGN_IMPORT:
+    case AST_NODE_TYPE_LINK_NAME:
     case AST_NODE_TYPE_IMPORT:
     case AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION:
     case AST_NODE_TYPE_IF_STATEMENT:
@@ -9188,6 +9189,7 @@ static bool wasm_place_address_write(Wasm_Builder *builder, Ast_Node_Index defin
     case AST_NODE_TYPE_FOR_STATEMENT:
     case AST_NODE_TYPE_FOREIGN_BODY:
     case AST_NODE_TYPE_FOREIGN_IMPORT:
+    case AST_NODE_TYPE_LINK_NAME:
     case AST_NODE_TYPE_IMPORT:
     case AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION:
     case AST_NODE_TYPE_IF_STATEMENT:

@@ -1825,8 +1825,8 @@ static size_t x64_import_name_offset(X64_Builder const *builder, size_t position
     size_t offset = builder->layout.names_offset + x64_fixed_names_size_bytes(builder);
     for (size_t i = 0; i < position; i += 1) {
         if (builder->constants[i].kind == X64_CONSTANT_KIND_FOREIGN) {
-            Str name = ast_foreign_symbol(builder->nodes[builder->constants[i].definition]
-                                              .payload.constant_definition.name);
+            Str name = ast_procedure_symbol(builder->nodes,
+                                            builder->constants[i].definition);
             offset += x64_align_up(2 + name.length + 1, 2);
         }
     }
@@ -1888,8 +1888,8 @@ static X64_Layout x64_layout_make(X64_Builder const *builder) {
     size_t names_bytes = x64_fixed_names_size_bytes(builder);
     for (size_t i = 0; i < builder->constant_count; i += 1) {
         if (builder->constants[i].kind == X64_CONSTANT_KIND_FOREIGN) {
-            Str name = ast_foreign_symbol(builder->nodes[builder->constants[i].definition]
-                                              .payload.constant_definition.name);
+            Str name = ast_procedure_symbol(builder->nodes,
+                                            builder->constants[i].definition);
             names_bytes += x64_align_up(2 + name.length + 1, 2);
         }
     }
@@ -2241,8 +2241,8 @@ static void x64_rdata_write(X64_Builder *builder) {
     }
     for (size_t i = 0; i < builder->constant_count; i += 1) {
         if (builder->constants[i].kind == X64_CONSTANT_KIND_FOREIGN) {
-            Str name = ast_foreign_symbol(builder->nodes[builder->constants[i].definition]
-                                              .payload.constant_definition.name);
+            Str name = ast_procedure_symbol(builder->nodes,
+                                            builder->constants[i].definition);
             x64_write_u16(writer, 0);
             x64_write_bytes(writer, (byte const *)name.bytes, name.length);
             x64_write_byte(writer, 0);

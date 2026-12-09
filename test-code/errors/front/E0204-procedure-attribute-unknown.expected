@@ -7,4 +7,4 @@ error[E0204]: 'fast' is not an attribute of a procedure
   |                              ^^^^ unknown attribute
 4 |     return 1
   |
-  = note: the only attribute of a procedure is 'contextless'
+  = note: the attributes of a procedure are 'contextless' and, for a foreign one, 'link_name'

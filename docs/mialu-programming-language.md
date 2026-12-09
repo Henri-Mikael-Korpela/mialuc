@@ -96,6 +96,7 @@
   - [Polymorphic procedures](#polymorphic-procedures)
   - [Polymorphic structs](#polymorphic-structs)
 - [Foreign procedures](#foreign-procedures)
+  - [Link names](#link-names)
   - [Foreign procedures in WebAssembly](#foreign-procedures-in-webassembly)
   - [Foreign procedures in the libraries of the system](#foreign-procedures-in-the-libraries-of-the-system)
   - [Foreign procedures in the C library](#foreign-procedures-in-the-c-library)
@@ -2918,7 +2919,7 @@ On WebAssembly, the functions that a module exports under the names of its proce
 
 ### Contextless procedures
 
-A procedure can have attributes between `proc` and the `(`: a `#` and, between parentheses, one or more names separated by commas, as in `proc #(first, second) (value: Int) ->`. The only attribute of a procedure for now is the built-in `contextless`, and any other name is an error, as is a name that is given twice. `#(contextless)` gives a procedure no [context](#the-context). The type of a pointer to one has it too:
+A procedure can have attributes between `proc` and the `(`: a `#` and, between parentheses, one or more names separated by commas, as in `proc #(first, second) (value: Int) ->`. The attributes of a procedure are the built-in `contextless` and, for a [foreign procedure](#foreign-procedures), [`link_name`](#link-names), and any other name is an error, as is a name that is given twice. `#(contextless)` gives a procedure no [context](#the-context). The type of a pointer to one has it too:
 
 ```mialu
 add :: proc #(contextless) (first: Int, second: Int) Int ->
@@ -3388,7 +3389,7 @@ counter #(static) := 0
 
 A list can have more than one attribute, which are written one after the other, such as `#(first)(second)`, and the `#` is written once. The list is not an expression and it has no value. Spaces may be written between its tokens, but the convention is to write no space inside it and one space before the `#`, as above. A list has at least one attribute, so `#()` is an error, and so is a name that is not between parentheses, such as `#static`.
 
-These attributes are built into the language. Mialu has two so far: `static`, which is an attribute of a variable, see [Global variables](#global-variables), and `partial`, which is an attribute of a match statement and is written after `match`, as in `match #(partial) color ->`, see [Match statements](#match-statements). Any other attribute is an error, and so is an attribute that is given twice in the same list, or one that is not an attribute of what it is given to, such as `static` on a match statement. Attributes are accepted on the definition of a global variable and on a match statement only. A constant and a variable of a procedure take none yet, so they are errors there.
+These attributes are built into the language. Mialu has these so far: `contextless` and `link_name`, which are attributes of a procedure and are written after `proc`, see [Contextless procedures](#contextless-procedures) and [Link names](#link-names), `static`, which is an attribute of a variable, see [Global variables](#global-variables), and `partial`, which is an attribute of a match statement and is written after `match`, as in `match #(partial) color ->`, see [Match statements](#match-statements). Any other attribute is an error, and so is an attribute that is given twice in the same list, or one that is not an attribute of what it is given to, such as `static` on a match statement. Attributes are accepted on the definition of a global variable and on a match statement only. A constant and a variable of a procedure take none yet, so they are errors there.
 
 ### Attributes of struct fields
 
@@ -3548,6 +3549,17 @@ foreign js ->
 The parameters and the return type are what the other language receives and has to give back, and the types are the ones that any procedure can have. A foreign procedure is a constant of the module, like a procedure that has a body, so it has a name in the same scope, which no other definition can have, and it is called in the same way as the others, with [arguments](#calling-procedures) that must match its parameters, from the procedure above or below its block. It can return a value, which is used like the value of any call. A foreign procedure is not a value: it can only be called. The `...` can only be written in a foreign block, so `f :: proc() -> ...` anywhere else is an error, and the block lists procedures only, nothing else.
 
 The compiler cannot know what the other language does, so it trusts the declaration. What happens when the code of a foreign procedure does not match it depends on the target.
+
+### Link names
+
+A foreign procedure has the name of its definition in the other language, unless it has the built-in attribute `link_name`, which takes the name that it has there as a string. It is written with the other attributes of the procedure, between `proc` and the `(`:
+
+```mialu
+foreign libc ->
+    print :: proc #(link_name("printf")) (format: C_Str, number: Int) Int -> ...
+```
+
+The program calls `print`, and the function that runs is the `printf` of the C library. It is for every foreign target: for `js` the string is the name of the property of the object, and for `libc` and a library of the system the name of the function. So a name of the other language that is taken in the program, or that is not a name of Mialu, can be used, and two definitions can be of one function with signatures of their own, as `printf` takes a variable number of arguments. The string is not empty and has no escapes. The attribute is only for a procedure of a `foreign` block: it is an error on a procedure with a body and in the type of a pointer to a procedure. It can be with `contextless`, `proc #(contextless, link_name("abs"))`, which a foreign procedure has already.
 
 ### Foreign procedures in WebAssembly
 

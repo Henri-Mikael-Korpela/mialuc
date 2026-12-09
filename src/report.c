@@ -447,7 +447,14 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_PROCEDURE_ATTRIBUTE_UNKNOWN] = {
         .title = "'{subject}' is not an attribute of a procedure",
         .label = "unknown attribute",
-        .note = "the only attribute of a procedure is 'contextless'",
+        .note = "the attributes of a procedure are 'contextless' and, for a foreign one, "
+                "'link_name'",
+    },
+    [ERROR_CODE_LINK_NAME_MISPLACED] = {
+        .title = "the attribute 'link_name' is only for a foreign procedure",
+        .label = "not in a 'foreign' block",
+        .note = "it names the symbol that a procedure of a 'foreign' block has outside of the "
+                "program",
     },
     [ERROR_CODE_ATTRIBUTE_UNKNOWN] = {
         .title = "'{subject}' is not an attribute of a global variable",
@@ -1297,6 +1304,7 @@ static Error_Code const REPORT_PACKAGE_CODES[] = {
 // The code of each status of the parser.
 static Error_Code const REPORT_PARSE_CODES[] = {
     [PARSE_STATUS_NODE_LIMIT] = ERROR_CODE_NODE_LIMIT,
+    [PARSE_STATUS_LINK_NAME_MISPLACED] = ERROR_CODE_LINK_NAME_MISPLACED,
     [PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE] = ERROR_CODE_ATTRIBUTE_DUPLICATE,
     [PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN] = ERROR_CODE_PROCEDURE_ATTRIBUTE_UNKNOWN,
     [PARSE_STATUS_RETURN_VALUE_MISSING] = ERROR_CODE_RETURN_VALUE_MISSING,
@@ -1674,7 +1682,8 @@ void report_parse_error(Reporter const *reporter, char const *path, Str source, 
     }
 
     // The errors of attributes quote the name themselves.
-    if (result.status == PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE ||
+    if (result.status == PARSE_STATUS_LINK_NAME_MISPLACED ||
+        result.status == PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE ||
         result.status == PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN) {
         subject = str_make(source.bytes + offset, length);
     }

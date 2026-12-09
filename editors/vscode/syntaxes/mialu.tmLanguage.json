@@ -117,7 +117,7 @@
         },
         "procedure-attributes": {
             "name": "meta.attribute.mialu",
-            "comment": "The attributes of a procedure, as in proc #(contextless) (a: Int): names separated by commas. The list ends at its parenthesis, as what follows is the parameters.",
+            "comment": "The attributes of a procedure, as in proc #(contextless) (a: Int): names separated by commas, where link_name has a string between parentheses, as in proc #(link_name(\"printf\")). The list ends at its parenthesis, as what follows is the parameters.",
             "begin": "(?<=\\bproc)[ \\t]*(#)[ \\t]*(\\()",
             "beginCaptures": {
                 "1": {
@@ -134,6 +134,16 @@
                 }
             },
             "patterns": [
+                {
+                    "begin": "\\(",
+                    "end": "\\)|(?=$)",
+                    "patterns": [
+                        {
+                            "match": "\"[^\"]*\"",
+                            "name": "string.quoted.double.mialu"
+                        }
+                    ]
+                },
                 {
                     "match": "[A-Za-z_][A-Za-z0-9_]*",
                     "name": "entity.other.attribute-name.mialu"

@@ -68,6 +68,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_FOR_STATEMENT:
     case AST_NODE_TYPE_FOREIGN_BODY:
     case AST_NODE_TYPE_FOREIGN_IMPORT:
+    case AST_NODE_TYPE_LINK_NAME:
     case AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION:
     case AST_NODE_TYPE_IDENTIFIER:
     case AST_NODE_TYPE_IMPORT:
@@ -391,6 +392,20 @@ Str ast_foreign_symbol(Str definition_name) {
         start -= 1;
     }
     return str_make(definition_name.bytes + start, definition_name.length - start);
+}
+
+Str ast_procedure_symbol(Ast_Node const *nodes, Ast_Node_Index definition) {
+    assert(nodes != NULL);
+    assert(nodes[definition].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION);
+
+    Ast_Node_Index procedure = nodes[definition].first_child;
+    assert(ast_procedure_is_foreign(nodes, procedure));
+
+    Ast_Node_Index link_name = nodes[nodes[procedure].last_child].first_child;
+    if (link_name != AST_NODE_INDEX_NONE) {
+        return nodes[link_name].payload.link_name.name;
+    }
+    return ast_foreign_symbol(nodes[definition].payload.constant_definition.name);
 }
 
 Str ast_import_path(Ast_Node const *import) {
@@ -748,6 +763,10 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
             break;
         case AST_NODE_TYPE_FOREIGN_BODY:
             printf("FOREIGN_BODY %s\n", ast_foreign_target_name(node.payload.foreign_body.target));
+            break;
+        case AST_NODE_TYPE_LINK_NAME:
+            printf("LINK_NAME \"%.*s\"\n", (int)node.payload.link_name.name.length,
+                   node.payload.link_name.name.bytes);
             break;
         case AST_NODE_TYPE_FOREIGN_IMPORT:
             if (node.payload.foreign_import.target != AST_FOREIGN_TARGET_LIBC) {

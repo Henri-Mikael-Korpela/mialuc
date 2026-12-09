@@ -12,7 +12,7 @@ The definitions of the files that a program [imports](mialu-programming-language
 
 A foreign procedure is declared in a `foreign js` block, see [Foreign procedures](mialu-programming-language.md#foreign-procedures).
 
-The target makes a foreign procedure an imported function of the module. The name of the object in `import foreign js` is the name of the module of the import, and the name of the procedure is the name of the import. So the program above needs an object of imports like this when it is instantiated:
+The target makes a foreign procedure an imported function of the module. The name of the object in `import foreign js` is the name of the module of the import, and the name of the procedure is the name of the import, or the string of its [`link_name`](mialu-programming-language.md#link-names). So the program above needs an object of imports like this when it is instantiated:
 
 ```js
 const imports = {

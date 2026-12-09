@@ -179,7 +179,8 @@ static bool           parse_procedure_return_type(Parser *parser, Ast_Node_Index
 static bool           parse_procedure_parameters(Parser *parser, Ast_Node_Index procedure);
 static bool           parse_context_types_append(Parser *parser, Ast_Node_Index module);
 static Ast_Node_Index parse_context_argument_make(Parser *parser);
-static bool           parse_procedure_attributes(Parser *parser, uint32_t *attributes);
+static bool parse_link_name_argument(Parser *parser, Str *link_name);
+static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes, Str *link_name);
 static Ast_Node_Index parse_context_parameter_make(Parser *parser);
 static Ast_Node_Index parse_context_pointer_type_make(Parser *parser);
 static bool           parse_reflection_types_append(Parser *parser, Ast_Node_Index module);
@@ -1095,19 +1096,47 @@ static bool parse_foreign_calling_convention(Parser *parser) {
            parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"));
 }
 
+/**
+ * Parses the argument of the attribute `link_name`, `("symbol")`, and sets `*link_name` to the
+ * text between the quotes, which is the name of a symbol, so it is not empty and has no escapes.
+ * The current token is the one after the name. Returns false after it recorded an error.
+ */
+static bool parse_link_name_argument(Parser *parser, Str *link_name) {
+    if (not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'(' after 'link_name'"))) {
+        return false;
+    }
+    Token const *symbol = parse_token_current(parser);
+    bool is_valid = symbol->kind == TOKEN_KIND_STRING_LITERAL &&
+                    symbol->payload.string_literal.text.length > 0;
+    for (size_t i = 0; is_valid && i < symbol->payload.string_literal.text.length; i += 1) {
+        is_valid = symbol->payload.string_literal.text.bytes[i] != '\\';
+    }
+    if (not is_valid) {
+        // The false return value reports the failure, so the node index is not needed.
+        (void)parse_fail(parser, STR("a string that is the name of a symbol, without escapes"));
+        return false;
+    }
+    *link_name = symbol->payload.string_literal.text;
+    parse_token_advance(parser);
+    return parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_RIGHT, STR("')'"));
+}
+
 // The attributes of procedures are flags, so that a procedure can have several. A new built-in one
 // is a flag here and a row in the table of `parse_procedure_attributes`.
 enum {
     PARSE_PROCEDURE_ATTRIBUTE_CONTEXTLESS = 1 << 0,
+    PARSE_PROCEDURE_ATTRIBUTE_LINK_NAME = 1 << 1,
 };
 
 /**
  * Parses the attributes of a procedure or of a procedure type, which can be between `proc` and the
  * `(`: `#(first, second)`, one or more names separated by commas. Sets the flag of each in
- * `*attributes`. The only one for now is the built-in `contextless`. Returns false after it
- * recorded an error, which is also a name that is no attribute and one that is given twice.
+ * `*attributes`. They are the built-in `contextless`, and `link_name("symbol")`, which is only for
+ * a foreign procedure, so `link_name` is the place for its string, and NULL for every other. Returns
+ * false after it recorded an error, which is also a name that is no attribute and one that is given
+ * twice.
  */
-static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes) {
+static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes, Str *link_name) {
     assert(parser->status == PARSE_STATUS_OK);
     assert(*attributes == 0);
 
@@ -1116,6 +1145,7 @@ static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes) {
         uint32_t flag;
     } const BUILT_IN[] = {
         {{"contextless", 11}, PARSE_PROCEDURE_ATTRIBUTE_CONTEXTLESS},
+        {{"link_name", 9}, PARSE_PROCEDURE_ATTRIBUTE_LINK_NAME},
     };
 
     if (parse_token_current(parser)->kind != TOKEN_KIND_HASH) {
@@ -1146,7 +1176,19 @@ static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes) {
             return false;
         }
         *attributes |= flag;
-        parse_token_advance(parser);
+        if (flag == PARSE_PROCEDURE_ATTRIBUTE_LINK_NAME) {
+            if (link_name == NULL) {
+                parser->status = PARSE_STATUS_LINK_NAME_MISPLACED;
+                parser->error_token_index = parser->token_index;
+                return false;
+            }
+            parse_token_advance(parser);
+            if (not parse_link_name_argument(parser, link_name)) {
+                return false;
+            }
+        } else {
+            parse_token_advance(parser);
+        }
         if (parse_token_current(parser)->kind != TOKEN_KIND_COMMA) {
             break;
         }
@@ -1391,7 +1433,8 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
     }
 
     uint32_t attributes = 0;
-    if (not parse_procedure_attributes(parser, &attributes) ||
+    Str link_name = STR_EMPTY;
+    if (not parse_procedure_attributes(parser, &attributes, is_foreign ? &link_name : NULL) ||
         not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
         return AST_NODE_INDEX_NONE;
     }
@@ -1442,6 +1485,14 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
         parser->nodes[body].payload.foreign_body.library_bytes = library.bytes;
         parser->nodes[body].payload.foreign_body.library_length = (uint32_t)library.length;
         parse_node_append_child(parser, procedure, body);
+        if (link_name.length > 0) {
+            Ast_Node_Index link = parse_node_make(parser, AST_NODE_TYPE_LINK_NAME);
+            if (link == AST_NODE_INDEX_NONE) {
+                return AST_NODE_INDEX_NONE;
+            }
+            parser->nodes[link].payload.link_name.name = link_name;
+            parse_node_append_child(parser, body, link);
+        }
         if (not parse_line_end_expect(parser)) {
             return AST_NODE_INDEX_NONE;
         }
@@ -4402,7 +4453,7 @@ static Ast_Node_Index parse_procedure_type(Parser *parser) {
     parse_token_advance(parser);
 
     uint32_t attributes = 0;
-    if (not parse_procedure_attributes(parser, &attributes) ||
+    if (not parse_procedure_attributes(parser, &attributes, NULL) ||
         not parse_token_expect(parser, TOKEN_KIND_PARENTHESIS_LEFT, STR("'('"))) {
         return AST_NODE_INDEX_NONE;
     }

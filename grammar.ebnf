@@ -299,9 +299,15 @@ calling_convention =
 foreign_body = { blank_line } , foreign_procedure , { blank_line | foreign_procedure } ;
 
 (* The attributes of a procedure, or of the type of a pointer to one: names separated by commas.
-   The compiler checks the names and that none is given twice. The only one is the built-in
-   `contextless`, which gives a procedure no hidden context, as a procedure of C has none. *)
-procedure_attributes = "#" , ws , "(" , ws , name , ws , { "," , ws , name , ws } , ")" ;
+   The compiler checks the names and that none is given twice. The built-in ones are
+   `contextless`, which gives a procedure no hidden context, as a procedure of C has none, and
+   `link_name`, see below. *)
+procedure_attributes = "#" , ws , "(" , ws , procedure_attribute , ws ,
+    { "," , ws , procedure_attribute , ws } , ")" ;
+
+(* `link_name("symbol")` is only for a foreign procedure: it is the name that it has outside of the
+   program, and the string is not empty and has no escapes. *)
+procedure_attribute = name , [ ws , "(" , ws , string_literal , ws , ")" ] ;
 
 foreign_procedure =
     indentation_1 , name , ws , ":" , ws , ":" , ws ,

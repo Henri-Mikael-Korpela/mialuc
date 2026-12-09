@@ -55,6 +55,7 @@ typedef enum {
     AST_NODE_TYPE_INTEGER_LITERAL,
     AST_NODE_TYPE_LABEL,
     AST_NODE_TYPE_LABELED_STATEMENT,
+    AST_NODE_TYPE_LINK_NAME,
     AST_NODE_TYPE_LOOP_STATEMENT,
     AST_NODE_TYPE_MATCH_CASE,
     AST_NODE_TYPE_MATCH_STATEMENT,
@@ -375,7 +376,10 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   variable of type `Int` that exists only in the block, and it cannot be assigned to. The nodes
  *   of the range come before the block, so the iterator is not in scope in the range. It is a
  *   statement of a procedure body.
- * - `AST_NODE_TYPE_FOREIGN_BODY`: no children. The `...` that takes the place of the statements of
+ * - `AST_NODE_TYPE_LINK_NAME`: no children. The `#(link_name("printf"))` of a foreign procedure,
+ *   the name that it has outside of the program, see `ast_procedure_symbol`. It is the only child of
+ *   the `AST_NODE_TYPE_FOREIGN_BODY` of the procedure.
+ * - `AST_NODE_TYPE_FOREIGN_BODY`: at most one child, an `AST_NODE_TYPE_LINK_NAME`. The `...` that takes the place of the statements of
  *   a procedure that is declared in a `foreign js ->`, `foreign libc ->` or `foreign name ->`
  *   block: its code is not in the program but is provided from outside. The target of the block is
  *   in the payload, and for a library of the system its text, such as `system:Kernel32.lib`, see
@@ -674,6 +678,10 @@ typedef struct {
             Str name;
         } field_access;
         struct {
+            // The text between the quotes of the attribute, as a view of the source text.
+            Str name;
+        } link_name;
+        struct {
             // Views the source text, like the other names.
             Str name;
         } field_initializer;
@@ -921,6 +929,14 @@ Str ast_foreign_import_name(Ast_Node const *import);
  * can define the same name.
  */
 Str ast_foreign_symbol(Str definition_name);
+
+/**
+ * Returns the name that the foreign procedure of `definition`, an
+ * `AST_NODE_TYPE_CONSTANT_DEFINITION` of a procedure for which `ast_procedure_is_foreign` holds,
+ * has outside of the program: the one that its attribute `link_name` gives, or else
+ * `ast_foreign_symbol` of its name.
+ */
+Str ast_procedure_symbol(Ast_Node const *nodes, Ast_Node_Index definition);
 
 /**
  * Returns the text that the `AST_NODE_TYPE_IMPORT` node `import` names, such as `mu:filesystem`.

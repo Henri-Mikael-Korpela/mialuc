@@ -1,0 +1,9 @@
+error[E0202]: unexpected '""'
+ --> test-code/errors/front/E0202-unexpected-token-link-name-empty.mu:6:30
+  |
+4 |
+5 | foreign libc ->
+6 |     show :: proc #(link_name("")) (content: C_Str) Int -> ...
+  |                              ^^ expected a string that is the name of a symbol, without escapes
+7 |
+8 | main :: proc() Int ->

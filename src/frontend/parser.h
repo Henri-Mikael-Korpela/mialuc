@@ -14,6 +14,7 @@ typedef enum {
      * An attribute that a procedure has twice, and a name that is no attribute of a procedure.
      * `error_token_index` is the name.
      */
+    PARSE_STATUS_LINK_NAME_MISPLACED,
     PARSE_STATUS_PROCEDURE_ATTRIBUTE_DUPLICATE,
     PARSE_STATUS_PROCEDURE_ATTRIBUTE_UNKNOWN,
     /**

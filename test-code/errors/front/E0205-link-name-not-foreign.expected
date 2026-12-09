@@ -1,0 +1,11 @@
+error[E0205]: the attribute 'link_name' is only for a foreign procedure
+ --> test-code/errors/front/E0205-link-name-not-foreign.mu:3:18
+  |
+1 | package E0205_link_name_not_foreign
+2 |
+3 | square :: proc #(link_name("sqrt")) (number: Int) Int ->
+  |                  ^^^^^^^^^ not in a 'foreign' block
+4 |     return number * number
+5 |
+  |
+  = note: it names the symbol that a procedure of a 'foreign' block has outside of the program
