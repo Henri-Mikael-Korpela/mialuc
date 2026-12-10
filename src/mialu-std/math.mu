@@ -9,12 +9,18 @@ import foreign libc
 /// The functions of the C library have their names here with `c_` before them, so that the
 /// procedures of this file can have the names that C has.
 foreign libc ->
+    c_cos :: proc #(link_name("cos")) (angle: F64) F64 -> ...
     c_sin :: proc #(link_name("sin")) (angle: F64) F64 -> ...
 
 /// Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is
 /// not above `highest`.
 clamp :: proc(number: Int, lowest: Int, highest: Int) Int ->
     return min(max(number, lowest), highest)
+
+/// Gives the cosine of `angle`, which is in radians. It is `cos` of the C library, so it is for
+/// `x64-win32` only.
+cos :: proc(angle: F64) F64 ->
+    return c_cos(angle)
 
 /// Gives the larger of `a` and `b`.
 max :: proc(a: Int, b: Int) Int ->

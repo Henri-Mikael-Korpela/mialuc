@@ -22,6 +22,9 @@ main :: proc() Int ->
     check(@wrong, "sin", mu.sin(0.0), 0.0)
     check(@wrong, "sin", mu.sin(1.5707963267948966), 1.0)
     check(@wrong, "sin", mu.sin(-0.5235987755982988), -0.5)
+    check(@wrong, "cos", mu.cos(0.0), 1.0)
+    check(@wrong, "cos", mu.cos(3.141592653589793), -1.0)
+    check(@wrong, "cos", mu.cos(1.0471975511965976), 0.5)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

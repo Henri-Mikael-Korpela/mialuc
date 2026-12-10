@@ -123,6 +123,7 @@ The numbers of `min`, `max` and `clamp` are `Int` values, and these work on ever
 | `max(a: Int, b: Int) Int` | Gives the larger of `a` and `b`. |
 | `clamp(number: Int, lowest: Int, highest: Int) Int` | Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is not above `highest`. |
 | `sin(angle: F64) F64` | Gives the sine of `angle`, which is in radians. |
+| `cos(angle: F64) F64` | Gives the cosine of `angle`, which is in radians. |
 
 ```
 import "mu:math"
