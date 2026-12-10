@@ -126,6 +126,7 @@ The numbers of `min`, `max` and `clamp` are `Int` values, and these work on ever
 | `cos(angle: F64) F64` | Gives the cosine of `angle`, which is in radians. |
 | `atan2(y: F64, x: F64) F64` | Gives the angle in radians, above -pi and not above pi, from the positive x axis to the point (`x`, `y`). |
 | `sqrt(number: F64) F64` | Gives the square root of `number`, and a number that is not one for a negative `number`. |
+| `exp(power: F64) F64` | Gives Euler's number raised to `power`. |
 
 ```
 import "mu:math"

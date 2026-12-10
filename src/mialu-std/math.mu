@@ -11,6 +11,7 @@ import foreign libc
 foreign libc ->
     c_atan2 :: proc #(link_name("atan2")) (y: F64, x: F64) F64 -> ...
     c_cos :: proc #(link_name("cos")) (angle: F64) F64 -> ...
+    c_exp :: proc #(link_name("exp")) (power: F64) F64 -> ...
     c_sin :: proc #(link_name("sin")) (angle: F64) F64 -> ...
     c_sqrt :: proc #(link_name("sqrt")) (number: F64) F64 -> ...
 
@@ -29,6 +30,11 @@ clamp :: proc(number: Int, lowest: Int, highest: Int) Int ->
 /// `x64-win32` only.
 cos :: proc(angle: F64) F64 ->
     return c_cos(angle)
+
+/// Gives Euler's number raised to `power`. It is `exp` of the C library, so it is for `x64-win32`
+/// only.
+exp :: proc(power: F64) F64 ->
+    return c_exp(power)
 
 /// Gives the larger of `a` and `b`.
 max :: proc(a: Int, b: Int) Int ->

@@ -32,6 +32,9 @@ main :: proc() Int ->
     check(@wrong, "sqrt", mu.sqrt(0.0), 0.0)
     check(@wrong, "sqrt", mu.sqrt(16.0), 4.0)
     check(@wrong, "sqrt", mu.sqrt(2.0), 1.4142135623730951)
+    check(@wrong, "exp", mu.exp(0.0), 1.0)
+    check(@wrong, "exp", mu.exp(1.0), 2.718281828459045)
+    check(@wrong, "exp", mu.exp(-1.0), 0.36787944117144233)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong
