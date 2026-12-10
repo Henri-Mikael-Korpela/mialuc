@@ -128,6 +128,7 @@ The numbers of `min`, `max` and `clamp` are `Int` values, and these work on ever
 | `sqrt(number: F64) F64` | Gives the square root of `number`, and a number that is not one for a negative `number`. |
 | `exp(power: F64) F64` | Gives Euler's number raised to `power`. |
 | `atan(ratio: F64) F64` | Gives the angle in radians, above -pi/2 and below pi/2, whose tangent is `ratio`. |
+| `tan(angle: F64) F64` | Gives the tangent of `angle`, which is in radians. |
 
 ```
 import "mu:math"

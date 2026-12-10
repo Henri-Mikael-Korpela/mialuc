@@ -15,6 +15,7 @@ foreign libc ->
     c_exp :: proc #(link_name("exp")) (power: F64) F64 -> ...
     c_sin :: proc #(link_name("sin")) (angle: F64) F64 -> ...
     c_sqrt :: proc #(link_name("sqrt")) (number: F64) F64 -> ...
+    c_tan :: proc #(link_name("tan")) (angle: F64) F64 -> ...
 
 /// Gives the angle in radians, above -pi/2 and below pi/2, whose tangent is `ratio`. It is `atan` of
 /// the C library, so it is for `x64-win32` only.
@@ -63,3 +64,8 @@ sin :: proc(angle: F64) F64 ->
 /// `sqrt` of the C library, so it is for `x64-win32` only.
 sqrt :: proc(number: F64) F64 ->
     return c_sqrt(number)
+
+/// Gives the tangent of `angle`, which is in radians. It is `tan` of the C library, so it is for
+/// `x64-win32` only.
+tan :: proc(angle: F64) F64 ->
+    return c_tan(angle)

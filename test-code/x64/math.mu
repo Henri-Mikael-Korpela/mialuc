@@ -38,6 +38,9 @@ main :: proc() Int ->
     check(@wrong, "atan", mu.atan(0.0), 0.0)
     check(@wrong, "atan", mu.atan(1.0), 0.7853981633974483)
     check(@wrong, "atan", mu.atan(-1.0), -0.7853981633974483)
+    check(@wrong, "tan", mu.tan(0.0), 0.0)
+    check(@wrong, "tan", mu.tan(0.7853981633974483), 1.0)
+    check(@wrong, "tan", mu.tan(-0.7853981633974483), -1.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong
