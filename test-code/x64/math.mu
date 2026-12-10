@@ -29,6 +29,9 @@ main :: proc() Int ->
     check(@wrong, "atan2", mu.atan2(1.0, 1.0), 0.7853981633974483)
     check(@wrong, "atan2", mu.atan2(1.0, -1.0), 2.356194490192345)
     check(@wrong, "atan2", mu.atan2(-1.0, 0.0), -1.5707963267948966)
+    check(@wrong, "sqrt", mu.sqrt(0.0), 0.0)
+    check(@wrong, "sqrt", mu.sqrt(16.0), 4.0)
+    check(@wrong, "sqrt", mu.sqrt(2.0), 1.4142135623730951)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

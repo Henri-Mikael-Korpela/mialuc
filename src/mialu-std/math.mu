@@ -12,6 +12,7 @@ foreign libc ->
     c_atan2 :: proc #(link_name("atan2")) (y: F64, x: F64) F64 -> ...
     c_cos :: proc #(link_name("cos")) (angle: F64) F64 -> ...
     c_sin :: proc #(link_name("sin")) (angle: F64) F64 -> ...
+    c_sqrt :: proc #(link_name("sqrt")) (number: F64) F64 -> ...
 
 /// Gives the angle in radians, above -pi and not above pi, from the positive x axis to the point
 /// (`x`, `y`). The signs of both say which quarter it is in. It is `atan2` of the C library, so it is
@@ -45,3 +46,8 @@ min :: proc(a: Int, b: Int) Int ->
 /// `x64-win32` only.
 sin :: proc(angle: F64) F64 ->
     return c_sin(angle)
+
+/// Gives the square root of `number`, and a number that is not one for a negative `number`. It is
+/// `sqrt` of the C library, so it is for `x64-win32` only.
+sqrt :: proc(number: F64) F64 ->
+    return c_sqrt(number)
