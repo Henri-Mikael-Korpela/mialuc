@@ -28,14 +28,14 @@ A file of the library that imports another one uses its definitions with their p
 
 A procedure of the library that takes memory takes an array slice, so a whole [array](mialu-programming-language.md#passing-arrays-to-procedures) is given to it by its name, as `buffer` and `wide_path` above, and a part of one as a slice, such as `buffer[0:count]`.
 
-The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `math`, `slices`, `strings` and `version` only use the language itself, and so they work on every target.
+The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `slices`, `strings` and `version` only use the language itself, and so they work on every target. So does `math`, except for its functions of floating-point numbers, which are the ones of the C library: the WebAssembly targets leave them out of the module, and a program for them that uses one is an error.
 
 The files are in the directory [src/mialu-std](../src/mialu-std) of the project, which a compiler that is built from the project reads, and in the directory `lib` next to `mialuc.exe` in a [release](releasing.md), which is looked in first. A file that is in neither is an error that says where it looked. See [Standard library](mialu-programming-language.md#standard-library) in the specification.
 
 | File | Imported as | Targets | What it is for |
 |---|---|---|---|
 | [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | An arena, which gives out pieces of memory that the program gives it, and gives them back all at once. |
-| [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all | The smaller and the larger of two numbers, and a number held between two others. |
+| [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of floating-point numbers `x64-win32` | The smaller and the larger of two numbers, a number held between two others, and functions of floating-point numbers. |
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
 | [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |
 | [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making a `Str` of bytes, such as of the bytes of a file name that are ASCII text. |
@@ -115,13 +115,14 @@ answer :: proc() Int ->
 
 ## math
 
-Numbers are `Int` values, and the procedures work on every target.
+The numbers of `min`, `max` and `clamp` are `Int` values, and these work on every target. The others take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
 
 | Procedure | What it does |
 |---|---|
 | `min(a: Int, b: Int) Int` | Gives the smaller of `a` and `b`. |
 | `max(a: Int, b: Int) Int` | Gives the larger of `a` and `b`. |
 | `clamp(number: Int, lowest: Int, highest: Int) Int` | Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is not above `highest`. |
+| `sin(angle: F64) F64` | Gives the sine of `angle`, which is in radians. |
 
 ```
 import "mu:math"

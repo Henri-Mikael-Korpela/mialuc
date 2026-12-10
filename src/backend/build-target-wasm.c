@@ -75,6 +75,9 @@ enum {
      * any module can use, and the walk must end.
      */
     WASM_STRUCT_STEP_MAX = 1 << 20,
+    // The most definitions of the standard library that are left out for needing the C library,
+    // see `wasm_omitted_collect`.
+    WASM_OMITTED_COUNT_MAX = 64,
     /**
      * The heap that `make` and `destroy` use, see `wasm_build_heap_functions`.
      * Each block of it has a header of two 32-bit values before the elements:
@@ -356,6 +359,10 @@ typedef struct {
     // The number of foreign procedures. They are imported functions, which come before the
     // functions of the module in the function index space, see `wasm_function_index`.
     size_t foreign_count;
+    // The definitions of the standard library that need the C library, which the module does not
+    // have, see `wasm_omitted_collect`.
+    Ast_Node_Index omitted[WASM_OMITTED_COUNT_MAX];
+    size_t omitted_count;
     // The number of functions that the module defines, which are not foreign, see
     // `wasm_function_count`.
     size_t definition_count;
@@ -596,6 +603,13 @@ static size_t          wasm_array_literal_count               (Wasm_Builder cons
 static size_t          wasm_children_count                    (Wasm_Builder const *builder,
                                                                Ast_Node_Index parent);
 static bool            wasm_check_foreign_targets             (Wasm_Builder *builder);
+static bool            wasm_definition_is_of_library          (Wasm_Builder const *builder,
+                                                               Ast_Node_Index definition);
+static bool            wasm_omitted_collect                   (Wasm_Builder *builder);
+static bool            wasm_definition_is_omitted             (Wasm_Builder const *builder,
+                                                               Ast_Node_Index definition);
+static Ast_Node_Index  wasm_enclosing_definition              (Wasm_Builder const *builder,
+                                                               Ast_Node_Index node);
 static bool            wasm_check_globals                     (Wasm_Builder *builder);
 static Ast_Node_Index  wasm_constant_find                     (Wasm_Builder const *builder,
                                                                Ast_Node_Index from);
@@ -1156,6 +1170,8 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     };
     builder.context_address = 0;
     builder.wrapper_count = 0;
+    // Before anything counts the functions, which the omitted definitions are not.
+    bool is_ok = wasm_omitted_collect(&builder);
 
     // Only the constant definitions are functions. A global variable is a global of the module.
     // The foreign ones are imported, and the others are defined in the module and exported.
@@ -1171,7 +1187,9 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
     // The size of the data is needed before the code is written, because the memory has to be
     // big enough for it and comes before the code. Foreign procedures that JavaScript cannot
     // provide are rejected before anything counts on all of them being imported.
-    bool is_ok = wasm_check_foreign_targets(&builder);
+    if (is_ok) {
+        is_ok = wasm_check_foreign_targets(&builder);
+    }
     if (is_ok) {
         is_ok = wasm_data_measure(&builder);
     }
@@ -1263,6 +1281,102 @@ Wasm_Build_Result wasm_build(Array_Slice nodes, Array_Slice bindings, Array_Slic
 }
 
 /**
+ * Returns whether `definition` is a definition of the standard library, whose names are the name
+ * of the package `mu`, a dot and their own.
+ */
+static bool wasm_definition_is_of_library(Wasm_Builder const *builder, Ast_Node_Index definition) {
+    if (builder->nodes[definition].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION) {
+        return false;
+    }
+    Str name = builder->nodes[definition].payload.constant_definition.name;
+    return name.length > 3 && str_equals(str_make(name.bytes, 3), STR("mu."));
+}
+
+/**
+ * Finds the definitions of the standard library that need the C library, which this target does
+ * not have: the procedures of a `foreign libc` block, and the procedures of the library that use
+ * one of them, directly or through others. They are not functions of the module, so that a program
+ * that imports a file of the library for the rest of it is built. `wasm_check_foreign_targets`
+ * rejects a program that uses one. Returns false after it recorded an error, which is more of them
+ * than `WASM_OMITTED_COUNT_MAX`.
+ */
+static bool wasm_omitted_collect(Wasm_Builder *builder) {
+    builder->omitted_count = 0;
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        if (not wasm_definition_is_of_library(builder, node)) {
+            continue;
+        }
+        Ast_Node_Index value = builder->nodes[node].first_child;
+        if (builder->nodes[value].node_type != AST_NODE_TYPE_PROCEDURE ||
+            not ast_procedure_is_foreign(builder->nodes, value) ||
+            ast_procedure_foreign_target(builder->nodes, value) != AST_FOREIGN_TARGET_LIBC) {
+            continue;
+        }
+        if (builder->omitted_count == WASM_OMITTED_COUNT_MAX) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_FOREIGN_TARGET_UNSUPPORTED,
+                             builder->nodes[node].payload.constant_definition.name);
+        }
+        builder->omitted[builder->omitted_count] = node;
+        builder->omitted_count += 1;
+    }
+
+    // Every round that does not end adds a definition, so there are at most as many rounds as
+    // there is room for definitions.
+    bool is_added = builder->omitted_count > 0;
+    for (size_t round = 0; round <= WASM_OMITTED_COUNT_MAX && is_added; round += 1) {
+        is_added = false;
+        for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+            if (builder->bindings[node].kind != SEMANTIC_BINDING_KIND_CONSTANT ||
+                not wasm_definition_is_omitted(builder, builder->bindings[node].target)) {
+                continue;
+            }
+            Ast_Node_Index user = wasm_enclosing_definition(builder, node);
+            if (user == AST_NODE_INDEX_NONE || wasm_definition_is_omitted(builder, user) ||
+                not wasm_definition_is_of_library(builder, user)) {
+                continue;
+            }
+            if (builder->omitted_count == WASM_OMITTED_COUNT_MAX) {
+                return wasm_fail(builder, WASM_BUILD_STATUS_FOREIGN_TARGET_UNSUPPORTED,
+                                 builder->nodes[user].payload.constant_definition.name);
+            }
+            builder->omitted[builder->omitted_count] = user;
+            builder->omitted_count += 1;
+            is_added = true;
+        }
+    }
+    return true;
+}
+
+/**
+ * Returns whether `definition` is left out of the module, see `wasm_omitted_collect`.
+ */
+static bool wasm_definition_is_omitted(Wasm_Builder const *builder, Ast_Node_Index definition) {
+    for (size_t i = 0; i < builder->omitted_count; i += 1) {
+        if (builder->omitted[i] == definition) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Returns the definition of the module that `node` is in, or `AST_NODE_INDEX_NONE` for a node that
+ * is in none.
+ */
+static Ast_Node_Index wasm_enclosing_definition(Wasm_Builder const *builder, Ast_Node_Index node) {
+    Ast_Node_Index current = node;
+    // Each step goes up one level, so there are fewer steps than nodes.
+    for (size_t i = 0; i < builder->node_count && current != AST_NODE_INDEX_NONE; i += 1) {
+        Ast_Node_Index parent = wasm_parent_find(builder, current);
+        if (parent == builder->module) {
+            return current;
+        }
+        current = parent;
+    }
+    return AST_NODE_INDEX_NONE;
+}
+
+/**
  * Checks that every foreign procedure is declared in a `foreign js ->` block, because the module
  * imports its foreign procedures from JavaScript and there is no C library to import from, and
  * that `str_to_c_str` is only given string literals and constants that are strings. Returns false
@@ -1282,6 +1396,21 @@ static bool wasm_check_foreign_targets(Wasm_Builder *builder) {
                 builder->constants[argument].string == AST_NODE_INDEX_NONE) {
                 return wasm_fail(builder, WASM_BUILD_STATUS_BUILT_IN_UNSUPPORTED,
                                  builder->nodes[i].payload.call.name);
+            }
+        }
+    }
+
+    // The program cannot use what was left out: the C library is not there for it.
+    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
+        if (builder->bindings[node].kind == SEMANTIC_BINDING_KIND_CONSTANT &&
+            wasm_definition_is_omitted(builder, builder->bindings[node].target)) {
+            Ast_Node_Index user = wasm_enclosing_definition(builder, node);
+            if (user != AST_NODE_INDEX_NONE && not wasm_definition_is_omitted(builder, user)) {
+                // The name as the program writes it, so that the error is at the use.
+                Str name = builder->nodes[node].node_type == AST_NODE_TYPE_CALL
+                               ? builder->nodes[node].payload.call.name
+                               : builder->nodes[node].payload.identifier.name;
+                return wasm_fail(builder, WASM_BUILD_STATUS_LIBRARY_PROCEDURE_UNSUPPORTED, name);
             }
         }
     }
@@ -1528,7 +1657,8 @@ static Ast_Node_Index wasm_constant_find(Wasm_Builder const *builder, Ast_Node_I
         // A struct, an enum and an attribute are constants too, but they are not functions.
         if (builder->nodes[current].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
             not ast_node_type_is_declaration(
-                builder->nodes[builder->nodes[current].first_child].node_type)) {
+                builder->nodes[builder->nodes[current].first_child].node_type) &&
+            not wasm_definition_is_omitted(builder, current)) {
             return current;
         }
         current = builder->nodes[current].next_sibling;

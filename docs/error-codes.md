@@ -279,6 +279,7 @@ These are about the `wasm` and `wat` targets, see [WebAssembly](build-target-was
 | E0711 | the literal of 'name' does not give every field a value | Give a value to every field, or leave the braces empty, so that every field has its default value. The message shows the missing fields with their default values, ready to copy, and marks where a value of yours is needed. |
 | E0712 | type_info_of('name') exists only when the program is compiled | A global variable can be given that and nothing more. Write a field after it right away, as in type_info_of(name).members. |
 | E0713 | there is no information about 'name', which is neither an enum nor a struct |  |
+| E0714 | 'name' needs the C library, which the wasm target does not have | A program for WebAssembly uses a procedure of the standard library that calls the C library, such as `mu.sin` of `mu:math`. |
 
 ## E0901 - E0999: the text of a program
 

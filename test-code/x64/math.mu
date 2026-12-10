@@ -1,0 +1,27 @@
+// The functions of floating-point numbers of `mu:math`, which are the ones of the C library: each
+// is checked against values that are known, to six decimals. The exit code is the number of wrong
+// results, 0.
+
+package math_functions
+
+import "mu:math"
+import foreign libc
+
+foreign libc ->
+    printf :: proc(format: C_Str, name: C_Str, value: F64) Int -> ...
+    puts :: proc(content: C_Str) Int -> ...
+
+check :: proc(wrong: ^Int, name: C_Str, value: F64, expected: F64) ->
+    difference := value - expected
+    if difference < -0.000001 or difference > 0.000001 ->
+        printf("%s gave %f\n", name, value)
+        wrong^ += 1
+
+main :: proc() Int ->
+    wrong := 0
+    check(@wrong, "sin", mu.sin(0.0), 0.0)
+    check(@wrong, "sin", mu.sin(1.5707963267948966), 1.0)
+    check(@wrong, "sin", mu.sin(-0.5235987755982988), -0.5)
+    if wrong == 0 ->
+        puts("math: every result is right")
+    return wrong

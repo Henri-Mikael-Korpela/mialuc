@@ -374,6 +374,7 @@ typedef enum {
      * The subject is the name of the procedure.
      */
     WASM_BUILD_STATUS_FOREIGN_TARGET_UNSUPPORTED,
+    WASM_BUILD_STATUS_LIBRARY_PROCEDURE_UNSUPPORTED,
     WASM_BUILD_STATUS_IDENTIFIER_NOT_VALUE,
     /**
      * An index, or the end of a slice, that is not an `Int`.

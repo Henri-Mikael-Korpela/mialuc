@@ -1152,6 +1152,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "the field '{subject}' is read or assigned through a value that is not a "
                  "variable, a parameter or an element of an array",
     },
+    [ERROR_CODE_WASM_LIBRARY_PROCEDURE_UNSUPPORTED] = {
+        .title = "'{subject}' needs the C library, which the wasm target does not have",
+        .label = "not for the wasm target",
+        .note = "build for 'x64-win32' to use it",
+    },
     [ERROR_CODE_WASM_FOREIGN_TARGET_UNSUPPORTED] = {
         .title = "the foreign procedure '{subject}' is declared in a 'foreign libc' block or in "
                  "one of a library of the system",
@@ -1475,6 +1480,8 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_EXPRESSION_TOO_DEEP] = ERROR_CODE_WASM_EXPRESSION_TOO_DEEP,
     [WASM_BUILD_STATUS_FIELD_BASE_INVALID] = ERROR_CODE_WASM_FIELD_BASE_INVALID,
     [WASM_BUILD_STATUS_FOREIGN_TARGET_UNSUPPORTED] = ERROR_CODE_WASM_FOREIGN_TARGET_UNSUPPORTED,
+    [WASM_BUILD_STATUS_LIBRARY_PROCEDURE_UNSUPPORTED] =
+        ERROR_CODE_WASM_LIBRARY_PROCEDURE_UNSUPPORTED,
     [WASM_BUILD_STATUS_MATCH_NOT_EXHAUSTIVE] = ERROR_CODE_WASM_MATCH_NOT_EXHAUSTIVE,
     [WASM_BUILD_STATUS_OUTPUT_TOO_LARGE] = ERROR_CODE_WASM_OUTPUT_TOO_LARGE,
     [WASM_BUILD_STATUS_STRUCT_EXPECTED] = ERROR_CODE_WASM_STRUCT_EXPECTED,
