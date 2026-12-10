@@ -52,6 +52,8 @@
   - [Array slices](#array-slices)
   - [Passing arrays to procedures](#passing-arrays-to-procedures)
   - [Dynamic arrays](#dynamic-arrays)
+    - [Returning a dynamic array](#returning-a-dynamic-array)
+    - [Dynamic array fields](#dynamic-array-fields)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
   - [Structs](#structs)
@@ -2217,9 +2219,43 @@ sum_of_squares :: proc(count: Int) Int ->
 
 `dynamic` is a [keyword](#reserved-words). The elements can be the values that the elements of an array can be. A variable that is a dynamic array must be given a value: `numbers : [dynamic]Int` alone is an error. The value is a `make`, or `[dynamic]Int`, an empty array that has no braces, whose elements are in the temporary storage. A dynamic array cannot be given the elements of an array literal, and it cannot be assigned to as a whole, or copied.
 
-A dynamic array is its elements, how many there are, how many there is room for, and where `make` got them. The elements of a variable that is given `[dynamic]Int` are in the [temporary storage](#str_to_c_str) of the program, which a procedure gives back when it returns. When `append` finds that there is no room for the values that are given to it, it makes room for twice as many elements as there will be, in the temporary storage, and copies the elements that there are to it, and the place that the elements had stays used until the procedure returns. So such elements are good until the procedure that defines the variable returns. The elements that `make` made are not in the temporary storage: they are on the heap or in the arena of the allocator, they stay there also when `append` makes room, and [`destroy`](#destroy) gives them back. In both cases a dynamic array of a variable must not leave it: it cannot be a parameter or the type of a returned value or of a global variable, which are an error as the type of an array is. It can be a field of a struct, see below. Temporary storage has a fixed size, and a program that makes more room than fits in it is stopped.
+A dynamic array is its elements, how many there are, how many there is room for, and where `make` got them. The elements of a variable that is given `[dynamic]Int` are in the [temporary storage](#str_to_c_str) of the program, which a procedure gives back when it returns. When `append` finds that there is no room for the values that are given to it, it makes room for twice as many elements as there will be, in the temporary storage, and copies the elements that there are to it, and the place that the elements had stays used until the procedure returns. So such elements are good until the procedure that defines the variable returns. The elements that `make` made are not in the temporary storage: they are on the heap or in the arena of the allocator, they stay there also when `append` makes room, and [`destroy`](#destroy) gives them back. A dynamic array cannot be a parameter or the type of a global variable, which are an error as the type of an array is. It can be [returned](#returning-a-dynamic-array), and it can be a field of a struct, see below. Temporary storage has a fixed size, and a program that makes more room than fits in it is stopped.
 
 An element is read and assigned with an index, as for an array, `squares[2]`, which traps when the index is not below the number of elements, and a `for` statement goes through the elements, see [For statements](#for-statements). A slice of a dynamic array, `squares[1:3]` and `squares[:]`, is a view of its elements as it is of an array, see [Array slices](#array-slices), and it is what a procedure that is given some of the elements takes, because a dynamic array is not itself a parameter. The slice has the elements that there are when it is made, so elements that `append` adds after that are not in it, and when `append` has moved the elements to another place the slice views the place that they were at, which is no longer good, so a slice should be made again after an `append`. An index is checked against the number of elements, and not against the room, so the elements that `append` has not added are not there. The number of elements is `length_of(squares)`, see [length_of](#length_of).
+
+#### Returning a dynamic array
+
+A procedure can return a dynamic array, and then the caller has it, and destroys it with [`destroy`](#destroy) when nothing uses its elements any more:
+
+```mialu
+squares :: proc(count: Int) [dynamic]Int ->
+    result := make([dynamic]Int, 0)
+    for i in 0..<count ->
+        append(@result, i * i)
+    return result
+
+use_squares :: proc() Int ->
+    numbers := squares(10)
+    defer destroy(numbers)
+    append(@numbers, 100)
+    return numbers[9] + numbers[10]
+```
+
+A returned dynamic array is backed by an allocator: its elements are where `make` got them, on the heap or in the arena of the allocator that `make` was given, and not in the temporary storage, which the `return` gives back. So what a `return` gives is one of these:
+
+- a `make`, as in `return make([dynamic]Int, 0, arena)`,
+- a call that returns a dynamic array,
+- a variable whose value was one of those two,
+- a field of a struct that is a dynamic array,
+- `[dynamic]Int`, which is empty.
+
+A variable that is defined as `[dynamic]Int` cannot be returned, since its elements are in the temporary storage. Construct it with `make` instead.
+
+The call is the value of a new variable or of a field of a struct literal, or it is returned in turn, so that somebody has the array to destroy it. It cannot be a statement of its own, an argument, or what an index, a slice or a `for` statement reads. A dynamic array can be one of [several returned values](#multiple-return-values), as in `([dynamic]Str, Bool)`, and then the call defines the names, `names, is_found := find()`.
+
+The elements are not copied: the caller gets the same elements, with their number, the room for more and the allocator. So a procedure that returns a variable must not destroy it, not even with `defer`, and an array in an arena is good only as long as the arena is. A field that is returned is still viewed by its struct, so only one of the two should be appended to or destroyed.
+
+#### Dynamic array fields
 
 A field of a struct can be a dynamic array:
 
@@ -2237,7 +2273,7 @@ use_list :: proc() Int ->
     return list.items[0]
 ```
 
-The elements of a field are on the heap, as those that [`make`](#make) makes are, and not in the temporary storage, because the struct can be appended to by a procedure that returns before the elements are used. So they are there until the program gives them back with [`destroy`](#destroy), `destroy(list.items)`. When `append` makes room, the old place is given back, so a slice that was made before is no longer good. The allocator of the [context](#the-context) is only used when it is given to `make`. A field of a struct literal can be given a `make` or the empty `[dynamic]Int`, a field that is left out of `List {}` is empty, and a field cannot be assigned to as a whole. A copy of the struct views the same elements, so only one of the copies should be appended to or destroyed.
+The elements of a field are on the heap, as those that [`make`](#make) makes are, and not in the temporary storage, because the struct can be appended to by a procedure that returns before the elements are used. So they are there until the program gives them back with [`destroy`](#destroy), `destroy(list.items)`. When `append` makes room, the old place is given back, so a slice that was made before is no longer good. The allocator of the [context](#the-context) is only used when it is given to `make`. A field of a struct literal can be given a `make`, a call that returns a dynamic array or the empty `[dynamic]Int`, a field that is left out of `List {}` is empty, and a field cannot be assigned to as a whole. A copy of the struct views the same elements, so only one of the copies should be appended to or destroyed.
 
 ## Custom data types
 
@@ -2830,7 +2866,7 @@ describe :: proc(n: Int) (Bool, Str, Int) ->
     return true, "not negative", n
 ```
 
-The values can be of different types, and any type that a procedure can return, a `Str` and a struct too. A single return type is written without parentheses, so `(Int)` is an error. Every `return` must give as many values as the procedure has return types, and each value must be of its type, because nothing is converted, so `return 1` in `divide` is an error. The values are evaluated from left to right, before the deferred statements of the blocks that the `return` leaves run, see [Defer](#defer).
+The values can be of different types, and any type that a procedure can return, a `Str`, a struct and a [dynamic array](#returning-a-dynamic-array) too. A single return type is written without parentheses, so `(Int)` is an error. Every `return` must give as many values as the procedure has return types, and each value must be of its type, because nothing is converted, so `return 1` in `divide` is an error. The values are evaluated from left to right, before the deferred statements of the blocks that the `return` leaves run, see [Defer](#defer).
 
 The values of a call are taken by defining a variable for each of them, with the names separated by commas before `:=`. The first name gets the first value, the second name the second one, and so on, and each variable has the type of its value:
 

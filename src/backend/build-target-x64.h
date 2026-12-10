@@ -205,6 +205,8 @@ typedef enum {
      * The subject is the text of the type.
      */
     X64_BUILD_STATUS_MAKE_TYPE_INVALID,
+    X64_BUILD_STATUS_DYNAMIC_ARRAY_RESULT_UNKEPT,
+    X64_BUILD_STATUS_DYNAMIC_ARRAY_RETURN_INVALID,
     /**
      * Two cases of a match statement match a value in common.
      * The subject is the word `case` of the second.
@@ -383,6 +385,11 @@ enum {
      * allocation.
      */
     X64_CONSTANT_COUNT_MAX = 16 * 1024,
+    /**
+     * The words of a dynamic array where it is kept: the address of its elements, how many there
+     * are, how many there is room for, and where `make` got them.
+     */
+    X64_DYNAMIC_WORD_COUNT = 4,
     /**
      * The deepest expression that is built.
      * The build walks an expression with the path from its root in a fixed array instead of

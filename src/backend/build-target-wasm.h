@@ -386,6 +386,8 @@ typedef enum {
      * The subject is the text of the type.
      */
     WASM_BUILD_STATUS_MAKE_TYPE_INVALID,
+    WASM_BUILD_STATUS_DYNAMIC_ARRAY_RESULT_UNKEPT,
+    WASM_BUILD_STATUS_DYNAMIC_ARRAY_RETURN_INVALID,
     /**
      * Two cases of one match statement whose patterns match a value in common:
      * the same value, ranges that overlap or a value inside a range.

@@ -712,6 +712,10 @@ static bool x64_type_starts_with_allocator(X64_Builder const *builder, X64_Type 
 static bool x64_call_is_dynamic_destroy(X64_Builder const *builder, Ast_Node_Index call);
 static bool x64_dynamic_destroy_write(X64_Builder *builder, Ast_Node_Index call);
 static bool x64_variable_is_made(X64_Builder const *builder, Ast_Node_Index variable);
+static bool x64_value_is_whole_dynamic(X64_Builder const *builder, Ast_Node_Index value);
+static size_t x64_result_word_count(X64_Builder const *builder, X64_Type type);
+static bool x64_dynamic_return_write(X64_Builder *builder, Ast_Node_Index value,
+                                     X64_Type return_type);
 static bool         x64_append_write             (X64_Builder *builder, Ast_Node_Index call);
 static bool         x64_call_is_append           (X64_Builder const *builder,
                                                   Ast_Node_Index expression);
@@ -1094,6 +1098,7 @@ static Str          x64_union_literal_member     (X64_Builder const *builder,
 static bool         x64_unions_check             (X64_Builder *builder);
 static bool         x64_value_store              (X64_Builder *builder, X64_Type type,
                                                   int32_t displacement);
+static bool x64_words_store(X64_Builder *builder, size_t word_count, int32_t displacement);
 static bool         x64_variable_definition_write(X64_Builder *builder, Ast_Node_Index statement);
 static Ast_Node_Index x64_variable_type_node     (X64_Builder const *builder,
                                                   Ast_Node_Index definition);
@@ -3092,7 +3097,22 @@ static void x64_jump_end_write(X64_Builder *builder, X64_Statement_Frame *frames
             // first word of the arguments, and the address is returned.
             x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R10, X64_REGISTER_RBP,
                              X64_ARGUMENT_HOME_OFFSET_BYTES);
-            x64_memory_store(builder, type, X64_REGISTER_R10);
+            if (type.kind == X64_TYPE_KIND_DYNAMIC) {
+                // All four words, which are on the top of the stack of values.
+                int32_t source = x64_stack_displacement(
+                    builder, builder->stack_words - X64_DYNAMIC_WORD_COUNT,
+                    X64_DYNAMIC_WORD_COUNT);
+                for (int32_t i = 0; i < X64_DYNAMIC_WORD_COUNT; i += 1) {
+                    int32_t word = i * (int32_t)X64_WORD_SIZE_BYTES;
+                    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                                     source + word);
+                    x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX,
+                                     X64_REGISTER_R10, word);
+                }
+                x64_stack_pop(builder, X64_DYNAMIC_WORD_COUNT);
+            } else {
+                x64_memory_store(builder, type, X64_REGISTER_R10);
+            }
             x64_write_registers(builder, X64_OPCODE_STORE, X64_REGISTER_R10, X64_REGISTER_RAX);
         } else {
             x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
@@ -3722,6 +3742,9 @@ static bool x64_return_one_write(X64_Builder *builder, Ast_Node_Index value,
         builder->value_offset = builder->nodes[value].source_offset;
         return false;
     }
+    if (return_type.kind == X64_TYPE_KIND_DYNAMIC) {
+        return x64_dynamic_return_write(builder, value, return_type);
+    }
     // The temporary strings are given back by the return, so a pointer to one must not leave. A
     // string that is a `C_Str` is one, and a `C_Str` variable may hold one, so neither can be
     // returned either. A string that is a `Str` is a view of the bytes of the program, which stay.
@@ -3734,6 +3757,84 @@ static bool x64_return_one_write(X64_Builder *builder, Ast_Node_Index value,
     }
 
     return x64_expression_write(builder, value, return_type, X64_MODE_VALUE, true);
+}
+
+/**
+ * Writes a dynamic array that is returned, `value`, which is of `return_type`, and leaves its four
+ * words on the stack of values. Its elements must be able to outlive the procedure: it is made or
+ * returned by a call right here, or it is empty, or it is in a variable that was given one of those,
+ * or in a field of a struct. Returns false after it recorded an error.
+ */
+static bool x64_dynamic_return_write(X64_Builder *builder, Ast_Node_Index value,
+                                     X64_Type return_type) {
+    if (x64_value_is_whole_dynamic(builder, value)) {
+        return x64_expression_write(builder, value, return_type, X64_MODE_VALUE, true);
+    }
+
+    Ast_Node_Type node_type = builder->nodes[value].node_type;
+    if (node_type == AST_NODE_TYPE_ARRAY_LITERAL) {
+        // `[dynamic]T`, which is empty.
+        int32_t target = x64_stack_push(builder, X64_DYNAMIC_WORD_COUNT);
+        x64_write_load_integer(builder, X64_REGISTER_RAX, 0);
+        for (int32_t i = 0; i < X64_DYNAMIC_WORD_COUNT; i += 1) {
+            x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                             target + i * (int32_t)X64_WORD_SIZE_BYTES);
+        }
+        return true;
+    }
+
+    bool is_variable = node_type == AST_NODE_TYPE_IDENTIFIER &&
+                       builder->bindings[value].kind == SEMANTIC_BINDING_KIND_VARIABLE &&
+                       x64_variable_is_made(builder, builder->bindings[value].target);
+    if (not is_variable && node_type != AST_NODE_TYPE_FIELD_ACCESS) {
+        return x64_fail(builder, X64_BUILD_STATUS_DYNAMIC_ARRAY_RETURN_INVALID,
+                        x64_expression_subject(builder, value));
+    }
+    // The address of the four words, which are then copied to the stack of values. A field of a
+    // parameter and of an iterator has no address that a program can take, but its words are in
+    // the frame, after the offsets of the fields on the way to it.
+    bool is_in_frame = is_variable;
+    Ast_Node_Index root = value;
+    size_t offset_bytes = 0;
+    if (not is_variable && x64_field_target_is_read_only(builder, value)) {
+        // Every step goes to a child, so the walk ends.
+        while (builder->nodes[root].node_type == AST_NODE_TYPE_FIELD_ACCESS) {
+            Ast_Node_Index parent = builder->nodes[root].first_child;
+            size_t offset = 0;
+            X64_Type field_type = x64_type_make(X64_TYPE_KIND_NONE);
+            bool is_found = x64_struct_field_find(
+                builder, x64_expression_type(builder, parent).definition,
+                builder->nodes[root].payload.field_access.name, &offset, &field_type);
+            assert(is_found);
+            (void)is_found;
+            offset_bytes += offset;
+            root = parent;
+        }
+        is_in_frame = true;
+    }
+    if (is_in_frame) {
+        int32_t place = 0;
+        if (not x64_identifier_place(builder, root, &place)) {
+            return false;
+        }
+        place += (int32_t)offset_bytes;
+        int32_t address = x64_stack_push(builder, 1);
+        x64_write_memory(builder, X64_OPCODE_LEA, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, address);
+    } else if (not x64_expression_write(builder, value, return_type, X64_MODE_ADDRESS, true)) {
+        return false;
+    }
+    int32_t address = x64_stack_displacement(builder, builder->stack_words - 1, 1);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R10, X64_REGISTER_RBP, address);
+    x64_stack_pop(builder, 1);
+    int32_t target = x64_stack_push(builder, X64_DYNAMIC_WORD_COUNT);
+    for (int32_t i = 0; i < X64_DYNAMIC_WORD_COUNT; i += 1) {
+        int32_t word = i * (int32_t)X64_WORD_SIZE_BYTES;
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_R10, word);
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                         target + word);
+    }
+    return true;
 }
 
 /**
@@ -3919,7 +4020,8 @@ static bool x64_results_definition_write(X64_Builder *builder, Ast_Node_Index le
         if (type.kind == X64_TYPE_KIND_NONE) {
             return x64_fail(builder, X64_BUILD_STATUS_RESULT_COUNT_MISMATCH, name);
         }
-        x64_value_store(builder, type, -(int32_t)builder->layouts[variable].frame_offset);
+        x64_words_store(builder, x64_result_word_count(builder, type),
+                        -(int32_t)builder->layouts[variable].frame_offset);
     }
     return true;
 }
@@ -4268,7 +4370,14 @@ static void x64_copy_write(X64_Builder *builder) {
  * true, so that a caller can return it.
  */
 static bool x64_value_store(X64_Builder *builder, X64_Type type, int32_t displacement) {
-    size_t word_count = x64_type_word_count(builder, type);
+    return x64_words_store(builder, x64_type_word_count(builder, type), displacement);
+}
+
+/**
+ * Takes the `word_count` words on the top of the stack of values and stores them from
+ * `rbp + displacement` on. Always returns true.
+ */
+static bool x64_words_store(X64_Builder *builder, size_t word_count, int32_t displacement) {
     assert(builder->stack_words >= word_count);
 
     int32_t source = x64_stack_displacement(builder, builder->stack_words - word_count,
@@ -4427,7 +4536,7 @@ static bool x64_node_enter(X64_Builder *builder, X64_Expression_Frame const *fra
         Ast_Node_Index procedure = x64_call_procedure(builder, node);
         if (procedure != AST_NODE_INDEX_NONE && x64_result_is_hidden(builder, procedure)) {
             x64_stack_push(builder,
-                           x64_type_word_count(builder, x64_return_type(builder, procedure)));
+                           x64_result_word_count(builder, x64_return_type(builder, procedure)));
         }
         return true;
     }
@@ -4580,9 +4689,9 @@ static bool x64_child_done(X64_Builder *builder, X64_Expression_Frame const *par
     }
 
     size_t word_count = x64_type_word_count(builder, field_type);
-    // `make` of a dynamic array leaves all four words of it.
-    if (field_type.kind == X64_TYPE_KIND_DYNAMIC && x64_call_is_make(builder, value)) {
-        word_count = 4;
+    // `make` of a dynamic array and a call that returns one leave all four words of it.
+    if (field_type.kind == X64_TYPE_KIND_DYNAMIC && x64_value_is_whole_dynamic(builder, value)) {
+        word_count = X64_DYNAMIC_WORD_COUNT;
     }
     int32_t source = x64_stack_displacement(builder, builder->stack_words - word_count,
                                             word_count);
@@ -7163,6 +7272,12 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
     if (is_result_used && return_type.kind == X64_TYPE_KIND_NONE) {
         return x64_fail(builder, X64_BUILD_STATUS_CALL_RESULT_MISSING, name);
     }
+    for (size_t i = 0; i < ast_procedure_return_count(&builder->nodes[procedure]); i += 1) {
+        if (x64_return_component(builder, procedure, i).kind == X64_TYPE_KIND_DYNAMIC &&
+            not ast_call_result_is_kept(builder->nodes, builder->node_count, call)) {
+            return x64_fail(builder, X64_BUILD_STATUS_DYNAMIC_ARRAY_RESULT_UNKEPT, name);
+        }
+    }
 
     // The words of the arguments are the words of the stack from where the call started, in the
     // order of the arguments, but the values are at decreasing addresses, so the place of each
@@ -7171,7 +7286,7 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
     bool is_hidden = x64_result_is_hidden(builder, procedure);
     size_t result_words = 0;
     if (is_hidden) {
-        result_words = x64_type_word_count(builder, return_type);
+        result_words = x64_result_word_count(builder, return_type);
     }
     size_t word_count = x64_parameter_word_count(builder, procedure);
     // A struct that a foreign procedure takes is one place of its arguments, whatever its words.
@@ -7516,16 +7631,56 @@ static bool x64_append_write(X64_Builder *builder, Ast_Node_Index call) {
 }
 
 /**
- * Returns whether the variable `variable` is a dynamic array that `make` made, whose elements are
- * not in the temporary storage.
+ * Returns whether the variable `variable` is a dynamic array whose elements are not in the temporary
+ * storage: one that `make` made, or that a call returned.
  */
 static bool x64_variable_is_made(X64_Builder const *builder, Ast_Node_Index variable) {
     if (builder->nodes[variable].node_type != AST_NODE_TYPE_VARIABLE_DEFINITION) {
         return false;
     }
-    // A name after the first of several results has no value of its own.
-    Ast_Node_Index value = builder->nodes[variable].last_child;
-    return value != AST_NODE_INDEX_NONE && x64_call_is_make(builder, value);
+    // A name after the first of several results has its value from the call of the first.
+    size_t position = builder->nodes[variable].result_index;
+    Ast_Node_Index leader = variable;
+    if (position > 0) {
+        leader = ast_variable_leader(builder->nodes, variable);
+    }
+    Ast_Node_Index value = builder->nodes[leader].last_child;
+    if (value == AST_NODE_INDEX_NONE || builder->nodes[value].node_type != AST_NODE_TYPE_CALL) {
+        return false;
+    }
+    if (x64_call_is_built_in(builder, value)) {
+        return x64_call_is_make(builder, value);
+    }
+    Ast_Node_Index procedure = x64_call_procedure(builder, value);
+    return procedure != AST_NODE_INDEX_NONE &&
+           position < ast_procedure_return_count(&builder->nodes[procedure]) &&
+           x64_return_component(builder, procedure, position).kind == X64_TYPE_KIND_DYNAMIC;
+}
+
+/**
+ * Returns whether `value` leaves the four words of a dynamic array on the stack of values when one
+ * is wanted: `make` of one, or a call that returns one.
+ */
+static bool x64_value_is_whole_dynamic(X64_Builder const *builder, Ast_Node_Index value) {
+    if (builder->nodes[value].node_type != AST_NODE_TYPE_CALL) {
+        return false;
+    }
+    if (x64_call_is_built_in(builder, value) && not x64_call_is_make(builder, value)) {
+        return false;
+    }
+    return x64_expression_type(builder, value).kind == X64_TYPE_KIND_DYNAMIC;
+}
+
+/**
+ * Returns the number of words of the result of a procedure of the type `type`. A dynamic array is
+ * returned whole, so it has the two words that `x64_type_word_count` counts, the room for elements
+ * and where `make` got them.
+ */
+static size_t x64_result_word_count(X64_Builder const *builder, X64_Type type) {
+    if (type.kind == X64_TYPE_KIND_DYNAMIC) {
+        return X64_DYNAMIC_WORD_COUNT;
+    }
+    return x64_type_word_count(builder, type);
 }
 
 /**
@@ -9857,8 +10012,8 @@ static size_t x64_type_word_count(X64_Builder const *builder, X64_Type type) {
         size_t word_count = 0;
         size_t count = ast_procedure_return_count(&builder->nodes[type.definition]);
         for (size_t i = 0; i < count; i += 1) {
-            word_count += x64_type_word_count(builder, x64_return_component(builder,
-                                                                           type.definition, i));
+            word_count += x64_result_word_count(builder, x64_return_component(builder,
+                                                                              type.definition, i));
         }
         return word_count;
     }
@@ -9895,17 +10050,19 @@ static size_t x64_type_stride_bytes(X64_Builder const *builder, X64_Type type) {
 
 /**
  * Returns the type that the text `name` stands for: a name with the carets of a pointer type
- * before it, see `x64_type_of_element_name`, or `[]` and such a name, which is an array slice, or a
- * type of the kind `X64_TYPE_KIND_NONE` if the target does not have it.
+ * before it, see `x64_type_of_element_name`, or `[]` or `[dynamic]` and such a name, which is an
+ * array slice or a dynamic array, or a type of the kind `X64_TYPE_KIND_NONE` if the target does not have it.
  */
 static X64_Type x64_type_of_name(X64_Builder const *builder, Str name) {
-    // `[]` before a name is an array slice of what the rest is, which is written as text where a
-    // type has no node, as in a return type. The rest is a name with carets, as the elements of an
+    // `[]` and `[dynamic]` before a name are a sequence of what the rest is, which is written as
+    // text where a type has no node, as in a return type. The rest is a name with carets, as the elements of an
     // array slice are, and never an array again.
-    if (name.length > 2 && name.bytes[0] == '[' && name.bytes[1] == ']') {
-        X64_Type element =
-            x64_type_of_element_name(builder, str_make(name.bytes + 2, name.length - 2));
-        return x64_type_sequence_of(element, X64_TYPE_KIND_SLICE, -1);
+    Str element_name = STR_EMPTY;
+    bool is_dynamic = false;
+    if (ast_type_text_is_sequence(name, &element_name, &is_dynamic)) {
+        X64_Type element = x64_type_of_element_name(builder, element_name);
+        return x64_type_sequence_of(element,
+                                    is_dynamic ? X64_TYPE_KIND_DYNAMIC : X64_TYPE_KIND_SLICE, -1);
     }
     return x64_type_of_element_name(builder, name);
 }

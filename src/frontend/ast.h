@@ -876,6 +876,20 @@ size_t ast_procedure_return_count(Ast_Node const *procedure);
 Str ast_procedure_return_type_at(Ast_Node const *procedure, size_t index);
 
 /**
+ * Returns whether the text `name` of a return type is an array slice, `[]T`, or a dynamic array,
+ * `[dynamic]T`. Then `*element` is the text of the type of the elements, and `*is_dynamic` says
+ * which of the two it is.
+ */
+bool ast_type_text_is_sequence(Str name, Str *element, bool *is_dynamic);
+
+/**
+ * Returns whether what the call `call` gives is kept: it is the value of a new variable or of a
+ * field of a struct literal, or it is returned. These are the places that a dynamic array that a
+ * call gives can go to, since whoever has it destroys it.
+ */
+bool ast_call_result_is_kept(Ast_Node const *nodes, size_t node_count, Ast_Node_Index call);
+
+/**
  * Returns whether `procedure`, an `AST_NODE_TYPE_PROCEDURE`, is declared in a `foreign` block: it
  * has no statements but the `...` that stands for its body, which is the last child.
  */

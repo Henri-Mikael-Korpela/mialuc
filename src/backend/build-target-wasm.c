@@ -47,6 +47,11 @@ enum {
      * an element, as a power of two.
      */
     WASM_ELEMENT_SIZE_BYTES = 8,
+    /**
+     * The values of a dynamic array where it is kept: the address of its elements, how many there
+     * are, how many there is room for, and where `make` got them.
+     */
+    WASM_DYNAMIC_SLOT_COUNT = 4,
     WASM_ELEMENT_SIZE_SHIFT = 3,
     /**
      * The bytes of a `C_Float`, a `C_Int` and a `C_UInt` in memory.
@@ -1076,6 +1081,14 @@ static bool wasm_call_is_dynamic_destroy(Wasm_Builder const *builder, Ast_Node_I
 static bool wasm_make_is_dynamic(Wasm_Builder const *builder, Ast_Node_Index call);
 static bool wasm_make_is_kept(Wasm_Builder const *builder, Ast_Node_Index call);
 static bool wasm_variable_is_made(Wasm_Builder const *builder, Ast_Node_Index variable);
+static bool wasm_variable_field_is_destroyed(Wasm_Builder const *builder, Ast_Node_Index variable);
+static bool wasm_value_is_whole_dynamic(Wasm_Builder const *builder, Ast_Node_Index value);
+static size_t wasm_result_slot_count(Wasm_Builder const *builder, Wasm_Type type);
+static bool wasm_signature_returns_dynamic(Wasm_Builder const *builder, Ast_Node_Index signature);
+static bool wasm_dynamic_return_write(Wasm_Builder *builder, Ast_Node_Index definition,
+                                      Ast_Node_Index value);
+static void wasm_dynamic_store(Wasm_Builder *builder, Ast_Node_Index procedure,
+                               Ast_Node_Index variable);
 static bool            wasm_call_is_append                    (Wasm_Builder const *builder,
                                                                Ast_Node_Index call);
 static bool            wasm_call_is_built_in                  (Wasm_Builder const *builder,
@@ -2314,7 +2327,13 @@ static void wasm_write_signature_from(Wasm_Builder *builder, Ast_Node_Index sign
     size_t return_count = ast_procedure_return_count(&builder->nodes[signature]);
     wasm_write_unsigned(&builder->writer, wasm_signature_return_slot_count(builder, signature));
     for (size_t i = 0; i < return_count; i += 1) {
-        wasm_write_type(builder, wasm_signature_return_type(builder, signature, i));
+        Wasm_Type type = wasm_signature_return_type(builder, signature, i);
+        wasm_write_type(builder, type);
+        // The room and where the elements are from, which are 32-bit like the other two.
+        if (type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+            wasm_write_byte(&builder->writer, WASM_TYPE_I32);
+            wasm_write_byte(&builder->writer, WASM_TYPE_I32);
+        }
     }
 }
 
@@ -4328,6 +4347,82 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
     if (not has_result && not is_result_unused) {
         return wasm_fail(builder, WASM_BUILD_STATUS_CALL_RESULT_MISSING, name);
     }
+    for (size_t i = 0; i < ast_procedure_return_count(&builder->nodes[callee]); i += 1) {
+        if (wasm_signature_return_type(builder, callee, i).kind == WASM_VALUE_TYPE_DYNAMIC &&
+            not ast_call_result_is_kept(builder->nodes, builder->node_count, call)) {
+            return wasm_fail(builder, WASM_BUILD_STATUS_DYNAMIC_ARRAY_RESULT_UNKEPT, name);
+        }
+    }
+    return true;
+}
+
+/**
+ * Writes a dynamic array that is returned, `value`, and leaves its four values on the stack. Its
+ * elements must be able to outlive the procedure: it is made or returned by a call right here, or
+ * it is empty, or it is in a variable that was given one of those, or in a field of a struct.
+ * Returns false after it recorded an error.
+ */
+static bool wasm_dynamic_return_write(Wasm_Builder *builder, Ast_Node_Index definition,
+                                      Ast_Node_Index value) {
+    if (wasm_value_is_whole_dynamic(builder, value)) {
+        return wasm_build_code_section_body_expression(builder, definition, value, false);
+    }
+
+    Ast_Node_Index procedure = wasm_procedure_of(builder, definition);
+    Wasm_Writer *writer = &builder->writer;
+    Ast_Node_Type node_type = builder->nodes[value].node_type;
+    if (node_type == AST_NODE_TYPE_ARRAY_LITERAL) {
+        // `[dynamic]T`, which is empty.
+        for (size_t i = 0; i < WASM_DYNAMIC_SLOT_COUNT; i += 1) {
+            wasm_write_i32_const(writer, 0);
+        }
+        return true;
+    }
+
+    bool is_variable = node_type == AST_NODE_TYPE_IDENTIFIER &&
+                       builder->bindings[value].kind == SEMANTIC_BINDING_KIND_VARIABLE &&
+                       wasm_variable_is_made(builder, builder->bindings[value].target);
+    if (not is_variable && node_type != AST_NODE_TYPE_FIELD_ACCESS) {
+        return wasm_fail(builder, WASM_BUILD_STATUS_DYNAMIC_ARRAY_RETURN_INVALID,
+                         wasm_expression_subject(builder, definition, value));
+    }
+    // A field of a parameter, and of a variable that is not in the frame, is in locals.
+    if (not is_variable) {
+        Wasm_Field_Path path = wasm_field_path(builder, value);
+        if (not path.is_through_pointer &&
+            builder->nodes[path.root].node_type == AST_NODE_TYPE_IDENTIFIER) {
+            Semantic_Binding binding = builder->bindings[path.root];
+            bool is_parameter = binding.kind == SEMANTIC_BINDING_KIND_PARAMETER;
+            if (is_parameter || not wasm_variable_is_in_memory(builder, binding.target)) {
+                size_t first =
+                    is_parameter
+                        ? wasm_parameter_local_index(builder, procedure, binding.position)
+                        : wasm_variable_local_index(builder, procedure, binding.target);
+                for (size_t i = 0; i < WASM_DYNAMIC_SLOT_COUNT; i += 1) {
+                    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET,
+                                                 first + path.slot_offset + i);
+                }
+                return true;
+            }
+        }
+    }
+    // The four values are in memory, in the frame for a variable and at its address for a field.
+    size_t base = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FRAME);
+    size_t place = 0;
+    if (is_variable) {
+        place = wasm_variable_frame_offset(builder, procedure, builder->bindings[value].target);
+    } else {
+        if (not wasm_place_address_write(builder, definition, value)) {
+            return false;
+        }
+        base = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_ADDRESS);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, base);
+    }
+    for (size_t i = 0; i < WASM_DYNAMIC_SLOT_COUNT; i += 1) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, base);
+        wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD,
+                                      place + i * WASM_ELEMENT_SIZE_BYTES);
+    }
     return true;
 }
 
@@ -4360,13 +4455,23 @@ static bool wasm_build_code_section_body_return(Wasm_Builder *builder, Ast_Node_
     // results of the function.
     Ast_Node_Index value = builder->nodes[statement].first_child;
     for (size_t i = 0; i < return_count; i += 1) {
+        Wasm_Type return_type = wasm_signature_return_type(builder, procedure, i);
+        // A dynamic array is returned with all four of its values, which not every expression of
+        // one gives.
+        if (return_type.kind == WASM_VALUE_TYPE_DYNAMIC &&
+            wasm_type_equals(wasm_expression_type(builder, value), return_type)) {
+            if (not wasm_dynamic_return_write(builder, definition, value)) {
+                return false;
+            }
+            value = builder->nodes[value].next_sibling;
+            continue;
+        }
         if (not wasm_build_code_section_body_expression(builder, definition, value, false)) {
             return false;
         }
 
         // The value on the stack must be what the procedure says that it returns. The expression
         // was written already, so every name in it is known.
-        Wasm_Type return_type = wasm_signature_return_type(builder, procedure, i);
         if (not wasm_value_is_accepted(builder, return_type, value)) {
             Wasm_Type value_type = wasm_expression_type(builder, value);
             if (wasm_is_constant(builder, value)) {
@@ -4769,26 +4874,13 @@ static bool wasm_build_code_section_body_variable(Wasm_Builder *builder,
             return wasm_fail(builder, WASM_BUILD_STATUS_VARIABLE_TYPE_MISMATCH,
                              builder->nodes[variable].payload.variable_definition.name);
         }
-        // The fourth and the third value are on top of the two of the array.
-        size_t held = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
-        for (size_t i = 3; i >= 2; i -= 1) {
-            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_SET, held);
-            wasm_write_local_instruction(
-                &builder->writer, WASM_OPCODE_LOCAL_GET,
-                wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FRAME));
-            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, held);
-            wasm_write_memory_instruction(
-                &builder->writer, WASM_OPCODE_I32_STORE,
-                wasm_variable_frame_offset(builder, procedure, variable) +
-                    i * WASM_ELEMENT_SIZE_BYTES);
-        }
-        wasm_variable_store(builder, procedure, variable);
+        wasm_dynamic_store(builder, procedure, variable);
         return true;
     }
     if (variable_type.kind == WASM_VALUE_TYPE_DYNAMIC) {
         // A dynamic array has no elements where it is made, which is `[dynamic]Int` as the value or
         // nothing at all, and no room: its address, its number of elements and its room are 0.
-        bool is_empty = declared == value ||
+        bool is_empty = (declared == value && wasm_node_is_type(builder, declared)) ||
                         (builder->nodes[value].node_type == AST_NODE_TYPE_ARRAY_LITERAL &&
                          wasm_type_of_node(builder, builder->nodes[value].first_child).kind ==
                              WASM_VALUE_TYPE_DYNAMIC);
@@ -4887,6 +4979,27 @@ static bool wasm_call_gives_several(Wasm_Builder *builder, Ast_Node_Index value)
 }
 
 /**
+ * Takes the four values of a dynamic array from the stack and stores them in `variable`, which
+ * `wasm_variable_is_made` says is kept whole in the frame.
+ */
+static void wasm_dynamic_store(Wasm_Builder *builder, Ast_Node_Index procedure,
+                               Ast_Node_Index variable) {
+    // The fourth and the third value are on top of the two of the array.
+    size_t held = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
+    for (size_t i = WASM_DYNAMIC_SLOT_COUNT - 1; i >= 2; i -= 1) {
+        wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_SET, held);
+        wasm_write_local_instruction(
+            &builder->writer, WASM_OPCODE_LOCAL_GET,
+            wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FRAME));
+        wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, held);
+        wasm_write_memory_instruction(&builder->writer, WASM_OPCODE_I32_STORE,
+                                      wasm_variable_frame_offset(builder, procedure, variable) +
+                                          i * WASM_ELEMENT_SIZE_BYTES);
+    }
+    wasm_variable_store(builder, procedure, variable);
+}
+
+/**
  * Writes the definition of several names, `first, second := call(...)`, whose first name is
  * `leader`: the call leaves its values on the stack in the order of the names, so the last name is
  * stored first. Returns false after it recorded an error.
@@ -4939,7 +5052,11 @@ static bool wasm_build_code_section_body_results(Wasm_Builder *builder, Ast_Node
             }
             assert(variable != leader);
         }
-        wasm_variable_store(builder, procedure, variable);
+        if (wasm_variable_type(builder, variable).kind == WASM_VALUE_TYPE_DYNAMIC) {
+            wasm_dynamic_store(builder, procedure, variable);
+        } else {
+            wasm_variable_store(builder, procedure, variable);
+        }
     }
     return true;
 }
@@ -8055,6 +8172,13 @@ static bool wasm_procedure_uses_arrays(Wasm_Builder const *builder, Ast_Node_Ind
         if (node_type == AST_NODE_TYPE_FOR_STATEMENT && wasm_for_is_each(builder, node)) {
             return true;
         }
+        // A dynamic array that is kept whole is in memory, and one that is returned from a field
+        // is read at the address of the field.
+        if (wasm_variable_is_in_memory(builder, node) ||
+            (node_type == AST_NODE_TYPE_RETURN_STATEMENT &&
+             wasm_signature_returns_dynamic(builder, procedure))) {
+            return true;
+        }
     }
 
     return false;
@@ -8133,6 +8257,38 @@ static size_t wasm_frame_size_bytes(Wasm_Builder const *builder, Ast_Node_Index 
 }
 
 /**
+ * Returns whether a field of `variable` is destroyed, as in `destroy(list.items)`, which empties the
+ * dynamic array at its address.
+ */
+static bool wasm_variable_field_is_destroyed(Wasm_Builder const *builder, Ast_Node_Index variable) {
+    // The statements that can name the variable are after it, before the next constant.
+    for (Ast_Node_Index node = variable + 1;
+         node < builder->node_count &&
+         builder->nodes[node].node_type != AST_NODE_TYPE_CONSTANT_DEFINITION;
+         node += 1) {
+        if (builder->nodes[node].node_type != AST_NODE_TYPE_CALL ||
+            not wasm_call_is_destroy(builder, node)) {
+            continue;
+        }
+        Ast_Node_Index target = builder->nodes[node].first_child;
+        if (target == AST_NODE_INDEX_NONE ||
+            builder->nodes[target].node_type != AST_NODE_TYPE_FIELD_ACCESS) {
+            continue;
+        }
+        // Every step goes to a child, which is after its parent, so the walk ends.
+        while (builder->nodes[target].node_type == AST_NODE_TYPE_FIELD_ACCESS) {
+            target = builder->nodes[target].first_child;
+        }
+        if (builder->nodes[target].node_type == AST_NODE_TYPE_IDENTIFIER &&
+            builder->bindings[target].kind == SEMANTIC_BINDING_KIND_VARIABLE &&
+            builder->bindings[target].target == variable) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * Returns whether `variable` is kept in the frame of its procedure and not in locals, which it is
  * when it is a variable definition whose address is taken, as in `@x`. The analysis found out, see
  * `Semantic_Binding`. A WebAssembly local has no address, so such a variable is in memory like the
@@ -8142,11 +8298,12 @@ static size_t wasm_frame_size_bytes(Wasm_Builder const *builder, Ast_Node_Index 
 static bool wasm_variable_is_in_memory(Wasm_Builder const *builder, Ast_Node_Index variable) {
     assert(variable < builder->node_count);
 
-    // A dynamic array that `make` made is kept whole, with the values that `destroy` needs.
+    // A dynamic array that `make` made, or that a call returned, is kept whole, with the values
+    // that `destroy` needs.
     return builder->nodes[variable].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
            (builder->bindings[variable].is_address_taken ||
-            (wasm_variable_is_made(builder, variable) &&
-             wasm_make_is_dynamic(builder, builder->nodes[variable].last_child)));
+            wasm_variable_is_made(builder, variable) ||
+            wasm_variable_field_is_destroyed(builder, variable));
 }
 
 /**
@@ -10067,13 +10224,15 @@ static Wasm_Type wasm_type_of_name(Wasm_Builder const *builder, Str type_name) {
     // `[]` before a name is an array slice of what the rest is, which is written as text where a
     // type has no node, as in a return type. The rest is a name with carets, as the elements of an
     // array slice are, and never an array again.
-    if (type_name.length > 2 && type_name.bytes[0] == '[' && type_name.bytes[1] == ']') {
-        Wasm_Type element = wasm_type_of_element_name(
-            builder, str_make(type_name.bytes + 2, type_name.length - 2));
+    Str element_name = STR_EMPTY;
+    bool is_dynamic = false;
+    if (ast_type_text_is_sequence(type_name, &element_name, &is_dynamic)) {
+        Wasm_Type element = wasm_type_of_element_name(builder, element_name);
         if (element.kind == WASM_VALUE_TYPE_NONE) {
             return element;
         }
-        Wasm_Type slice = wasm_type_make(WASM_VALUE_TYPE_SLICE);
+        Wasm_Type slice =
+            wasm_type_make(is_dynamic ? WASM_VALUE_TYPE_DYNAMIC : WASM_VALUE_TYPE_SLICE);
         slice.element_kind = element.kind;
         slice.element_definition = element.definition;
         slice.element_pointee_kind = element.pointee_kind;
@@ -11089,6 +11248,31 @@ static Str wasm_signature_return_unsupported(Wasm_Builder const *builder,
 }
 
 /**
+ * Returns the number of WebAssembly values of a result of the type `type`. A dynamic array is
+ * returned whole, so it has the two values that `wasm_type_slot_count` counts, the room for elements
+ * and where `make` got them.
+ */
+static size_t wasm_result_slot_count(Wasm_Builder const *builder, Wasm_Type type) {
+    if (type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+        return WASM_DYNAMIC_SLOT_COUNT;
+    }
+    return wasm_type_slot_count(builder, type);
+}
+
+/**
+ * Returns whether one of the values that `signature` returns is a dynamic array.
+ */
+static bool wasm_signature_returns_dynamic(Wasm_Builder const *builder, Ast_Node_Index signature) {
+    size_t count = ast_procedure_return_count(&builder->nodes[signature]);
+    for (size_t i = 0; i < count; i += 1) {
+        if (wasm_signature_return_type(builder, signature, i).kind == WASM_VALUE_TYPE_DYNAMIC) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * Returns the number of WebAssembly values that `signature` returns together, which is more than
  * the number of its return types when one is a `Str`. Its return types must have been checked.
  */
@@ -11099,7 +11283,8 @@ static size_t wasm_signature_return_slot_count(Wasm_Builder const *builder,
     size_t count = ast_procedure_return_count(&builder->nodes[signature]);
     size_t slot_count = 0;
     for (size_t i = 0; i < count; i += 1) {
-        slot_count += wasm_type_slot_count(builder, wasm_signature_return_type(builder, signature, i));
+        slot_count +=
+            wasm_result_slot_count(builder, wasm_signature_return_type(builder, signature, i));
     }
     return slot_count;
 }
@@ -12571,8 +12756,8 @@ static bool wasm_build_code_section_body_append(Wasm_Builder *builder, Ast_Node_
 }
 
 /**
- * Returns whether the variable `variable` is a dynamic array that `make` made, whose elements are
- * not in the temporary storage.
+ * Returns whether the variable `variable` is a dynamic array whose elements are not in the temporary
+ * storage: one that `make` made, or that a call returned.
  */
 static bool wasm_variable_is_made(Wasm_Builder const *builder, Ast_Node_Index variable) {
     assert(variable < builder->node_count);
@@ -12580,9 +12765,37 @@ static bool wasm_variable_is_made(Wasm_Builder const *builder, Ast_Node_Index va
     if (builder->nodes[variable].node_type != AST_NODE_TYPE_VARIABLE_DEFINITION) {
         return false;
     }
-    Ast_Node_Index value = builder->nodes[variable].last_child;
-    // A name after the first of several results has no value of its own.
-    return value != AST_NODE_INDEX_NONE && wasm_call_is_make(builder, value);
+    // A name after the first of several results has its value from the call of the first.
+    size_t position = builder->nodes[variable].result_index;
+    Ast_Node_Index leader = variable;
+    if (position > 0) {
+        leader = ast_variable_leader(builder->nodes, variable);
+    }
+    Ast_Node_Index value = builder->nodes[leader].last_child;
+    if (value == AST_NODE_INDEX_NONE || builder->nodes[value].node_type != AST_NODE_TYPE_CALL) {
+        return false;
+    }
+    if (wasm_call_is_built_in(builder, value)) {
+        return wasm_call_is_make(builder, value) && wasm_make_is_dynamic(builder, value);
+    }
+    Ast_Node_Index callee = wasm_call_signature(builder, value);
+    return callee != AST_NODE_INDEX_NONE &&
+           position < ast_procedure_return_count(&builder->nodes[callee]) &&
+           wasm_signature_return_type(builder, callee, position).kind == WASM_VALUE_TYPE_DYNAMIC;
+}
+
+/**
+ * Returns whether `value` leaves the four values of a dynamic array on the stack: `make` of one, or
+ * a call that returns one.
+ */
+static bool wasm_value_is_whole_dynamic(Wasm_Builder const *builder, Ast_Node_Index value) {
+    if (builder->nodes[value].node_type != AST_NODE_TYPE_CALL) {
+        return false;
+    }
+    if (wasm_call_is_built_in(builder, value) && not wasm_call_is_make(builder, value)) {
+        return false;
+    }
+    return wasm_expression_type(builder, value).kind == WASM_VALUE_TYPE_DYNAMIC;
 }
 
 /**
@@ -12596,18 +12809,10 @@ static bool wasm_make_is_dynamic(Wasm_Builder const *builder, Ast_Node_Index cal
 
 /**
  * Returns whether the call of `make` `call` is the value of a variable or of a field of a struct
- * literal, which are the places that keep the four values of a dynamic array.
+ * literal, or is returned, which are the places that keep the four values of a dynamic array.
  */
 static bool wasm_make_is_kept(Wasm_Builder const *builder, Ast_Node_Index call) {
-    for (Ast_Node_Index node = 0; node < builder->node_count; node += 1) {
-        if ((builder->nodes[node].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
-             builder->nodes[node].last_child == call) ||
-            (builder->nodes[node].node_type == AST_NODE_TYPE_FIELD_INITIALIZER &&
-             builder->nodes[node].first_child == call)) {
-            return true;
-        }
-    }
-    return false;
+    return ast_call_result_is_kept(builder->nodes, builder->node_count, call);
 }
 
 /**
@@ -13338,9 +13543,8 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
             Ast_Node_Index value = builder->nodes[given].first_child;
             Str given_name = builder->nodes[given].payload.field_initializer.name;
             if (field_type.kind == WASM_VALUE_TYPE_DYNAMIC &&
-                builder->nodes[value].node_type == AST_NODE_TYPE_CALL &&
-                wasm_call_is_make(builder, value)) {
-                // `make` leaves all four values of the array.
+                wasm_value_is_whole_dynamic(builder, value)) {
+                // `make` and a call leave all four values of the array.
                 if (not wasm_build_code_section_body_expression(builder, definition, value, false)) {
                     return false;
                 }

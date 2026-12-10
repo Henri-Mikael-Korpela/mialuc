@@ -1,0 +1,15 @@
+error[E0556]: the dynamic array 'result' cannot be returned
+ --> test-code/errors/x64/E0556-dynamic-array-return-invalid.mu:6:12
+  |
+4 |     result := [dynamic]Int
+5 |     append(@result, 1)
+6 |     return result
+  |            ^^^^^^ its elements cannot leave the procedure
+7 |
+8 | main :: proc() Int ->
+  |
+  = note: a returned dynamic array is backed by an allocator: it is one that 'make' made or that a
+          call returned, a field of a struct, or the empty '[dynamic]T'. The elements of a variable
+          that is defined as '[dynamic]T' are in the temporary storage, which is given back by the
+          return
+  = help: construct it with 'make', as in 'numbers := make([dynamic]Int, 0)'

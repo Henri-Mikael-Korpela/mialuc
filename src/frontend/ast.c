@@ -246,6 +246,50 @@ size_t ast_procedure_return_count(Ast_Node const *procedure) {
     return count;
 }
 
+bool ast_type_text_is_sequence(Str name, Str *element, bool *is_dynamic) {
+    assert(element != NULL);
+    assert(is_dynamic != NULL);
+
+    if (name.length < 3 || name.bytes[0] != '[') {
+        return false;
+    }
+    size_t close = 1;
+    while (close < name.length && name.bytes[close] != ']') {
+        close += 1;
+    }
+    if (close + 1 >= name.length) {
+        return false;
+    }
+    // The parser accepts nothing but `dynamic` between the brackets of a return type.
+    *is_dynamic = close > 1;
+    *element = str_make(name.bytes + close + 1, name.length - close - 1);
+    while (element->length > 0 && (element->bytes[0] == ' ' || element->bytes[0] == '\t')) {
+        *element = str_make(element->bytes + 1, element->length - 1);
+    }
+    return true;
+}
+
+bool ast_call_result_is_kept(Ast_Node const *nodes, size_t node_count, Ast_Node_Index call) {
+    assert(call < node_count);
+
+    for (Ast_Node_Index node = 0; node < node_count; node += 1) {
+        Ast_Node_Type node_type = nodes[node].node_type;
+        if ((node_type == AST_NODE_TYPE_VARIABLE_DEFINITION && nodes[node].last_child == call) ||
+            (node_type == AST_NODE_TYPE_FIELD_INITIALIZER && nodes[node].first_child == call)) {
+            return true;
+        }
+        if (node_type == AST_NODE_TYPE_RETURN_STATEMENT) {
+            for (Ast_Node_Index value = nodes[node].first_child; value != AST_NODE_INDEX_NONE;
+                 value = nodes[value].next_sibling) {
+                if (value == call) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 Str ast_procedure_return_type_at(Ast_Node const *procedure, size_t index) {
     assert(index < ast_procedure_return_count(procedure));
 

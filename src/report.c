@@ -1013,7 +1013,7 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .title = "'make' cannot make the type at '{subject}' here",
         .label = "not a type that is made here",
         .note = "'make' allocates the elements of an array slice or of a dynamic array, and a "
-                "dynamic array is made only as the value of a variable or of a field",
+                "dynamic array is made only as the value of a variable or of a field, or in a return",
         .help = "write the type of an array slice, such as '[]Byte', or of a dynamic array, such "
                 "as '[dynamic]Byte'",
     },
@@ -1036,6 +1036,25 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     },
     [ERROR_CODE_VARIABLE_TYPE_MISMATCH] = {
         .title = "variable '{subject}' is given a value that is not of its type",
+    },
+
+    [ERROR_CODE_DYNAMIC_ARRAY_RESULT_UNKEPT] = {
+        .title = "the dynamic array that '{subject}' returns is not kept",
+        .label = "nothing keeps what this returns",
+        .note = "the caller of a procedure that returns a dynamic array destroys it, so the call "
+                "is the value of a new variable or of a field of a struct literal, or it is "
+                "returned",
+        .help = "define a variable with it, as in 'numbers := make_numbers()', and write "
+                "'defer destroy(numbers)' after it",
+    },
+    [ERROR_CODE_DYNAMIC_ARRAY_RETURN_INVALID] = {
+        .title = "the dynamic array '{subject}' cannot be returned",
+        .label = "its elements cannot leave the procedure",
+        .note = "a returned dynamic array is backed by an allocator: it is one that 'make' made or "
+                "that a call returned, a field of a struct, or the empty '[dynamic]T'. The "
+                "elements of a variable that is defined as '[dynamic]T' are in the temporary "
+                "storage, which is given back by the return",
+        .help = "construct it with 'make', as in 'numbers := make([dynamic]Int, 0)'",
     },
 
     // What the x64 target rejects.
@@ -1375,6 +1394,8 @@ static Error_Code const REPORT_X64_CODES[] = {
     [X64_BUILD_STATUS_INDEX_TYPE_INVALID] = ERROR_CODE_INDEX_TYPE_INVALID,
     [X64_BUILD_STATUS_LOGICAL_OPERAND_TYPE_INVALID] = ERROR_CODE_LOGICAL_OPERAND_TYPE_INVALID,
     [X64_BUILD_STATUS_MAKE_TYPE_INVALID] = ERROR_CODE_MAKE_TYPE_INVALID,
+    [X64_BUILD_STATUS_DYNAMIC_ARRAY_RESULT_UNKEPT] = ERROR_CODE_DYNAMIC_ARRAY_RESULT_UNKEPT,
+    [X64_BUILD_STATUS_DYNAMIC_ARRAY_RETURN_INVALID] = ERROR_CODE_DYNAMIC_ARRAY_RETURN_INVALID,
     [X64_BUILD_STATUS_MATCH_CASE_DUPLICATE] = ERROR_CODE_MATCH_CASE_DUPLICATE,
     [X64_BUILD_STATUS_MATCH_PARTIAL_INVALID] = ERROR_CODE_MATCH_PARTIAL_INVALID,
     [X64_BUILD_STATUS_MATCH_PATTERN_NOT_CONSTANT] = ERROR_CODE_MATCH_PATTERN_NOT_CONSTANT,
@@ -1448,6 +1469,8 @@ static Error_Code const REPORT_WASM_CODES[] = {
     [WASM_BUILD_STATUS_INDEX_TYPE_INVALID] = ERROR_CODE_INDEX_TYPE_INVALID,
     [WASM_BUILD_STATUS_LOGICAL_OPERAND_TYPE_INVALID] = ERROR_CODE_LOGICAL_OPERAND_TYPE_INVALID,
     [WASM_BUILD_STATUS_MAKE_TYPE_INVALID] = ERROR_CODE_MAKE_TYPE_INVALID,
+    [WASM_BUILD_STATUS_DYNAMIC_ARRAY_RESULT_UNKEPT] = ERROR_CODE_DYNAMIC_ARRAY_RESULT_UNKEPT,
+    [WASM_BUILD_STATUS_DYNAMIC_ARRAY_RETURN_INVALID] = ERROR_CODE_DYNAMIC_ARRAY_RETURN_INVALID,
     [WASM_BUILD_STATUS_MATCH_CASE_DUPLICATE] = ERROR_CODE_MATCH_CASE_DUPLICATE,
     [WASM_BUILD_STATUS_MATCH_PARTIAL_INVALID] = ERROR_CODE_MATCH_PARTIAL_INVALID,
     [WASM_BUILD_STATUS_MATCH_PATTERN_NOT_CONSTANT] = ERROR_CODE_MATCH_PATTERN_NOT_CONSTANT,

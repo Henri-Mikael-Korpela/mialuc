@@ -8,6 +8,6 @@ error[E0547]: 'make' cannot make the type at 'Byte' here
 5 |     return 0
   |
   = note: 'make' allocates the elements of an array slice or of a dynamic array, and a dynamic array
-          is made only as the value of a variable or of a field
+          is made only as the value of a variable or of a field, or in a return
   = help: write the type of an array slice, such as '[]Byte', or of a dynamic array, such as
           '[dynamic]Byte'

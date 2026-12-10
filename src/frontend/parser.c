@@ -1510,10 +1510,10 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
 
 /**
  * Parses the return type of a procedure or of a procedure type, which is optional: a name, or the
- * carets of a pointer type and then a name, as in `Int` and `^Int`. The type is only the source
- * text for now, from its first token to its last, which is why the name is not a node of its own:
- * an array cannot be returned, so a return type is never more than carets before a name, and
- * neither is it a pointer to a procedure. The current token is the one after the `)`. Returns false
+ * carets of a pointer type and then a name, as in `Int` and `^Int`, which `[]` or `[dynamic]` can be
+ * before. The type is only the source text for now, from its first token to its last, which is why
+ * the name is not a node of its own: an array cannot be returned, so a return type is never more
+ * than that, and neither is it a pointer to a procedure. The current token is the one after the `)`. Returns false
  * after it recorded an error.
  */
 static bool parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure) {
@@ -1545,12 +1545,16 @@ static bool parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure
     // Every type consumes a token, so there are fewer types than tokens, which bounds the loop.
     for (size_t type = 0; type < parser->token_count; type += 1) {
         // An array slice is returned as the address and the number of its elements, `[]Byte`,
-        // and an array is not, since its elements are in the frame of the procedure that returns.
+        // and a dynamic array, `[dynamic]Byte`, as what it is. An array is not, since its elements
+        // are in the frame of the procedure that returns.
         if (parse_token_current(parser)->kind == TOKEN_KIND_BRACKET_LEFT) {
             parse_token_advance(parser);
+            if (parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_DYNAMIC) {
+                parse_token_advance(parser);
+            }
             if (parse_token_current(parser)->kind != TOKEN_KIND_BRACKET_RIGHT) {
-                (void)parse_fail(parser, STR("']', because an array slice is returned, which has "
-                                             "no length, and an array is not"));
+                (void)parse_fail(parser, STR("']' or 'dynamic]', because an array slice or a "
+                                             "dynamic array is returned, and an array is not"));
                 return false;
             }
             parse_token_advance(parser);
