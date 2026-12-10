@@ -25,6 +25,10 @@ main :: proc() Int ->
     check(@wrong, "cos", mu.cos(0.0), 1.0)
     check(@wrong, "cos", mu.cos(3.141592653589793), -1.0)
     check(@wrong, "cos", mu.cos(1.0471975511965976), 0.5)
+    check(@wrong, "atan2", mu.atan2(0.0, 1.0), 0.0)
+    check(@wrong, "atan2", mu.atan2(1.0, 1.0), 0.7853981633974483)
+    check(@wrong, "atan2", mu.atan2(1.0, -1.0), 2.356194490192345)
+    check(@wrong, "atan2", mu.atan2(-1.0, 0.0), -1.5707963267948966)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

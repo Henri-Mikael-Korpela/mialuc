@@ -124,6 +124,7 @@ The numbers of `min`, `max` and `clamp` are `Int` values, and these work on ever
 | `clamp(number: Int, lowest: Int, highest: Int) Int` | Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is not above `highest`. |
 | `sin(angle: F64) F64` | Gives the sine of `angle`, which is in radians. |
 | `cos(angle: F64) F64` | Gives the cosine of `angle`, which is in radians. |
+| `atan2(y: F64, x: F64) F64` | Gives the angle in radians, above -pi and not above pi, from the positive x axis to the point (`x`, `y`). |
 
 ```
 import "mu:math"

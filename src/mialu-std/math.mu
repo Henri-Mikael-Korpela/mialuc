@@ -9,8 +9,15 @@ import foreign libc
 /// The functions of the C library have their names here with `c_` before them, so that the
 /// procedures of this file can have the names that C has.
 foreign libc ->
+    c_atan2 :: proc #(link_name("atan2")) (y: F64, x: F64) F64 -> ...
     c_cos :: proc #(link_name("cos")) (angle: F64) F64 -> ...
     c_sin :: proc #(link_name("sin")) (angle: F64) F64 -> ...
+
+/// Gives the angle in radians, above -pi and not above pi, from the positive x axis to the point
+/// (`x`, `y`). The signs of both say which quarter it is in. It is `atan2` of the C library, so it is
+/// for `x64-win32` only.
+atan2 :: proc(y: F64, x: F64) F64 ->
+    return c_atan2(y, x)
 
 /// Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is
 /// not above `highest`.
