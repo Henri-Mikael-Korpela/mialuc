@@ -1715,7 +1715,8 @@ static bool specialize_type_is_known(Specializer const *specializer,
                                      Specialize_Type_Tokens const *tokens) {
     static char const *const primitives[] = {
         "Bool", "Byte", "C_Bool", "C_Double", "C_Float", "C_Int", "C_Str", "C_UInt", "F32",
-        "F64",  "I32",  "I64",    "Int",      "Rune",    "Str",   "U32",   "U64",
+        "F64",  "I16",  "I32",    "I64",      "I8",      "Int",   "Rune",  "Str",
+        "U16",  "U32",  "U64",    "U8",
     };
 
     Str name = STR_EMPTY;
@@ -2946,6 +2947,18 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         case CONSTANT_TYPE_F64:
             type = "F64";
             break;
+        case CONSTANT_TYPE_I8:
+            type = "I8";
+            break;
+        case CONSTANT_TYPE_I16:
+            type = "I16";
+            break;
+        case CONSTANT_TYPE_U8:
+            type = "U8";
+            break;
+        case CONSTANT_TYPE_U16:
+            type = "U16";
+            break;
         case CONSTANT_TYPE_I32:
             type = "I32";
             break;
@@ -3159,10 +3172,17 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
             }
             // The built-in procedures that give one value.
             char const *type = NULL;
+            Constant_Type converted = CONSTANT_TYPE_INT;
             if (str_equals(name, STR("length_of")) || str_equals(name, STR("last_index_of"))) {
                 type = "Int";
-            } else if (str_equals(name, STR("int_to_i32"))) {
-                type = "I32";
+            } else if (constant_int_conversion_find(name, &converted)) {
+                if (converted == CONSTANT_TYPE_I32) {
+                    type = "I32";
+                } else if (converted == CONSTANT_TYPE_I8 || converted == CONSTANT_TYPE_I16) {
+                    type = converted == CONSTANT_TYPE_I8 ? "I8" : "I16";
+                } else {
+                    type = converted == CONSTANT_TYPE_U8 ? "U8" : "U16";
+                }
             } else if (str_equals(name, STR("str_to_c_str"))) {
                 type = "C_Str";
             } else if (str_equals(name, STR("bytes_to_str"))) {
@@ -3413,7 +3433,8 @@ static void specialize_fields_help_append(Specialize_Fields *fields, Str part) {
  */
 static Str specialize_default_of_name(Ast_Node const *tree, size_t node_count, Str name,
                                       Str *member) {
-    char const *const zeros[] = {"Int", "I32", "I64", "U32", "U64", "Byte", "C_Int", "C_UInt"};
+    char const *const zeros[] = {"Int",  "I8",    "I16",   "I32",    "I64", "U8", "U16", "U32",
+                                 "U64",  "Byte",  "C_Int", "C_UInt"};
     for (size_t i = 0; i < sizeof(zeros) / sizeof(zeros[0]); i += 1) {
         if (str_equals(name, str_make(zeros[i], strlen(zeros[i])))) {
             return STR("0");

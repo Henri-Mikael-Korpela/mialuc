@@ -1,11 +1,10 @@
-// C structs by value: a struct that a foreign procedure takes or returns by value has the layout of
-// C, which the compiler infers from the declaration of the procedure, and so do the structs that
-// are fields of it. Each field is at the next multiple of its own size, and the struct is as large
-// as a multiple of the largest of them, so that `DivT`, two `C_Int`, is 8 bytes and is passed in a
+// C structs by value: every struct has the layout of C, so a foreign procedure can take or return
+// one by value. Each field is at the next multiple of its alignment, and the struct is as large as
+// a multiple of the largest of them, so that `DivT`, two `C_Int`, is 8 bytes and is passed in a
 // register as one integer, and `Complex`, two `C_Double`, is 16 bytes and is passed as the address
 // of a copy, as the calling convention of Windows on x64 says. A result of 8 bytes is in `rax`, and
-// a bigger one is written to a place that the caller gives. A struct that a foreign procedure only
-// points to keeps the layout of Mialu. The exit code is the number of wrong results, 0.
+// a bigger one is written to a place that the caller gives. The exit code is the number of wrong
+// results, 0.
 
 package c_structs
 

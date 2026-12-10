@@ -475,6 +475,11 @@ typedef struct {
     // memory, see `x64_type_stride_bytes`. `element_is_c` says the same of the elements.
     bool is_c;
     bool element_is_c;
+    // 1 and 2 for an integer of 8 and 16 bits, which has the kind of the one of 32 bits that it
+    // works like and a range of its own, and 0 for every other type. `element_narrow_bytes` says
+    // the same of the elements.
+    uint8_t narrow_bytes;
+    uint8_t element_narrow_bytes;
 } X64_Type;
 
 /**
@@ -709,24 +714,15 @@ X64_Build_Result x64_build(Array_Slice nodes, Array_Slice bindings, Array_Slice 
                            Array_Slice constant_buffer, Array_Slice node_buffer,
                            X64_Debug const *debug);
 
-// The alignment of a struct in memory, which is the size of a word, since every field is made of
-// whole words and a struct has no padding. A struct that a foreign procedure takes or returns by
-// value has the layout of C instead, and the alignment of its widest field.
-enum {
-    X64_STRUCT_ALIGNMENT_BYTES = 8,
-};
-
 /**
  * Returns the size in bytes that a value of the struct `struct_node` takes in memory in a program
  * of this target, so that a tool can show it without building the program. `struct_node` must be
  * an `AST_NODE_TYPE_STRUCT_TYPE` of the tree below `root`, which must be the
  * `AST_NODE_TYPE_MODULE` node of a successful `parse`, `nodes` holds its `Ast_Node` elements, and
  * `definitions` is the table of the names that the analysis of the tree made.
- * Every field is made of whole words of 8 bytes and there is no padding, see
- * `X64_STRUCT_ALIGNMENT_BYTES`, except in a struct that a foreign procedure takes or returns by
- * value, or that is a field of one, which is as large as it is in C, and `*alignment_bytes` is
- * the alignment that C gives it. Returns `SIZE_MAX` when the structs are inside each other too
- * deep, which happens for a struct that contains itself.
+ * The struct is laid out as C lays out a struct, with the padding that the alignment of its fields
+ * needs, and `*alignment_bytes` is the alignment of the widest of them. Returns `SIZE_MAX` when the
+ * structs are inside each other too deep, which happens for a struct that contains itself.
  */
 size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node_Index root,
                              Ast_Node_Index struct_node, size_t *alignment_bytes);

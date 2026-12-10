@@ -14,9 +14,11 @@
   - [Packages of the program](#packages-of-the-program)
   - [Files of a library](#files-of-a-library)
 - [Primitive data types](#primitive-data-types)
+  - [Sizes in memory](#sizes-in-memory)
   - [Booleans](#booleans)
   - [Characters](#characters)
   - [Integers](#integers)
+    - [8-bit and 16-bit integers](#8-bit-and-16-bit-integers)
   - [Bytes](#bytes)
   - [Floating-point numbers](#floating-point-numbers)
   - [Strings](#strings)
@@ -374,6 +376,10 @@ Every value has a type, which is written as an identifier. Mialu has the followi
 | `Byte` | An unsigned 8-bit integer, from 0 to 255. It is the unit of memory and of binary data. See [Bytes](#bytes). |
 | `Rune` | A Unicode character, which is its 32-bit code point. Written between single quotes, such as `'A'`, `'芋'` or `'🚀'`. See [Characters](#characters). |
 | `Int` | A signed 64-bit integer. Written as a number, such as `42`, `0b101010` or `0x2A`. See [Integers](#integers). |
+| `I8` | A signed 8-bit integer, from -128 to 127. It is the `signed char` and `int8_t` of C. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
+| `I16` | A signed 16-bit integer, from -32768 to 32767. It is the `short` of C. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
+| `U8` | An unsigned 8-bit integer, from 0 to 255, which is a number, where a `Byte` is a piece of memory. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
+| `U16` | An unsigned 16-bit integer, from 0 to 65535. It is the `unsigned short` of C and the `WORD` of Windows. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
 | `I32` | A signed 32-bit integer, from -2147483648 to 2147483647. It is the `int` of the C library. See [32-bit integers](#32-bit-integers). |
 | `I64` | A signed 64-bit integer, the size of an `Int` and a type of its own. It is the `long long`, `int64_t` and `size_t` of the C library. See [64-bit integers](#64-bit-integers). |
 | `U32` | An unsigned 32-bit integer, from 0 to 4294967295. It is the `unsigned int` and the `DWORD` of the C library and of Windows. See [Integers](#integers). |
@@ -388,12 +394,34 @@ Every value has a type, which is written as an identifier. Mialu has the followi
 | `C_Double` | The `double` of C, a 64-bit floating point number. See [Types of C](#types-of-c). |
 | `C_Str` | A null-terminated C string, the address of bytes that end with a zero. It is for passing text to and from code written in C, to a parameter of type `char *` or `char const *`. See [C strings](#c-strings). |
 
-The following primitive data types are reserved for possible future use:
+### Sizes in memory
 
-| Category | Types |
-| -------- | ----- |
-| Signed integer | `I8 I16` |
-| Unsigned integer | `U8 U16` |
+A type takes the same number of bytes in a field of a struct, in an element of an array, an array slice or a dynamic array, and where a pointer points to it:
+
+| Types | Bytes |
+|-------|-------|
+| `I8`, `U8`, `Byte`, `C_Bool` | 1 |
+| `I16`, `U16` | 2 |
+| `I32`, `U32`, `F32`, `C_Int`, `C_UInt`, `C_Float` | 4 |
+| `Int`, `I64`, `U64`, `F64`, `C_Double`, `C_Str`, a [pointer](#pointers), a [pointer to a procedure](#pointers-to-procedures) | 8 |
+| `Bool`, `Rune`, a member of an [enum](#enumerations) | 8 |
+| `Str`, an [array slice](#array-slices) | 16 |
+| a [dynamic array](#dynamic-arrays) | 32 |
+
+The elements of an array are next to each other, so an array of 3 `I16` values is 6 bytes. A struct is laid out as C lays one out: the fields are in the order that they are written, each at the next place that is a multiple of its alignment, which is its size for a number and a pointer, and 8 for the types of 16 and 32 bytes. The struct has the alignment of the field that has the largest, and its size is a multiple of it. So there are bytes between two fields, or after the last one, only where an alignment needs them:
+
+```mialu
+Header :: struct ->
+    tag: U8
+    version: U16
+    length: U32
+    offset: I16
+    flags: I8
+```
+
+A `Header` is 12 bytes: `tag` at 0, one byte of padding, `version` at 2, `length` at 4, `offset` at 8, `flags` at 10 and one more byte of padding, so that the next one in an array starts at a multiple of 4. `mialuc dump-struct-sizes` shows the size and the alignment of each struct of a program. The numbers have their lowest byte first, on x64 and in WebAssembly, so a format that has the highest byte first is written and read byte by byte.
+
+A local variable and a parameter are not seen this way, and can take more.
 
 ### Booleans
 
@@ -463,7 +491,7 @@ An escape sequence is a way to write one character, so a rune literal that has o
 
 ### Integers
 
-The integer type that numbers are by default is `Int`, a signed 64-bit integer: it holds the numbers from -9223372036854775808 to 9223372036854775807. A [`Byte`](#bytes), an [`I32`](#32-bit-integers) and an [`I64`](#64-bit-integers) are the other integers. An integer literal is written in one of three bases:
+The integer type that numbers are by default is `Int`, a signed 64-bit integer: it holds the numbers from -9223372036854775808 to 9223372036854775807. A [`Byte`](#bytes) and the types whose names say their size, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32` and `U64`, are the other integers. An integer literal is written in one of three bases:
 
 - decimal, such as `42`,
 - binary, after the prefix `0b`, such as `0b101010`, whose digits are `0` and `1`,
@@ -516,7 +544,7 @@ The arithmetic operators `+`, `-`, `*` and `/` take two `I32` values, or an `I32
 
 An `I32` is made an `Int` or a float with a [cast](#casts), `cast(Int)n`, which never loses anything and keeps the sign, and a `Byte`, a `Bool` or a `Rune` is made an `I32` the same way. An `Int` or an `I64` is not cast to an `I32`, because it may not fit: the built-in procedure [`int_to_i32`](#int_to_i32) makes an `I32` of an `Int`, and stops the program when the number is not from -2147483648 to 2147483647.
 
-An `I32` takes the same place in memory as an `Int` does, which is 8 bytes in a struct or an array, so an array of `I32` values is not an array of `int`, and a pointer to an element is not a pointer to one of an array of C: for those, use [`C_Int`](#types-of-c). An `I32` is passed and returned by value, which is what C does with an `int`. It is read from the 4 bytes at the start of its place, with its sign filled in, and not from all 8, so a number that C writes through a pointer, `^I32`, to a variable, a field of a struct or an element is the number that C wrote, and so is a parameter that C passes, whose upper half is not defined. The same goes for a `U32` and an `F32`, which have zeros filled in.
+An `I32` takes 4 bytes, see [Sizes in memory](#sizes-in-memory), so an array of `I32` values is an array of `int` of C, and a number that C writes through a pointer, `^I32`, to a variable, a field of a struct or an element is the number that C wrote. An `I32` is passed and returned by value, which is what C does with an `int`.
 
 An `I64` is a signed 64-bit integer: it holds the numbers from -9223372036854775808 to 9223372036854775807, which are the numbers of an `Int`. It is not another name for `Int`, but a type of its own with the same size, in the way that an `I32` is of its own: nothing is converted to it or from it implicitly, so `n : I64 = count` is an error when `count` is an `Int`, and so is `a + count` for an `I64` `a`. It is for what has a size that is said, which is the `long long`, the `int64_t` and the `size_t` of the C library, and a number of 64 bits of JavaScript, which is a `BigInt` there, as an `Int` is, see [Foreign procedures](#foreign-procedures). A procedure that is declared with an `I64` says what it takes and gives, where an `Int` says that it is a number like any other of the program. The default value of an `I64` is `0`.
 
@@ -548,7 +576,33 @@ A literal or a constant without a type becomes a `U32` where one is wanted when 
 
 The arithmetic operators `+`, `-`, `*` and `/` take two `U32` values, or a `U32` and a literal, and give a `U32`, and so do `+=`, `-=`, `*=` and `/=`, and the same goes for a `U64`. The comparison operators take two values of the type with all six operators, and the order is the unsigned one, so `3000000000 > 5` is true for a `U32`, and `0 - 1 > 5` is true for a `U64`. Addition, subtraction and multiplication wrap around in the bits of the type, so `0 - 1` is 4294967295 for a `U32` and 18446744073709551615 for a `U64`, and a division goes down, and traps when the divisor is zero. There is no unary minus.
 
-A `Byte`, a `Bool` and a `Rune` are made a `U32` with a [cast](#casts), because they always fit, and every integer and a `Rune` is made a `U64`, a negative number as the number that has its bits, so `cast(U64)-1` is 18446744073709551615. An `Int` and an `I32` are not cast to a `U32`, because they may not fit, and a float is cast to neither. A `U32` is made an `Int`, an `I64` or a float by a cast, and a `U64` is made an `Int` or an `I64`, which keep its bits. A `U32` takes the same place in memory as an `Int` does, which is 8 bytes in a struct or an array, and is passed and returned by value as C does an `unsigned int`. JavaScript gets a `U32` as a number and a `U64` as a `BigInt`, and since WebAssembly has no unsigned values, a number above 2147483647 or 9223372036854775807 is the negative number that has the same bits there.
+A `Byte`, a `Bool` and a `Rune` are made a `U32` with a [cast](#casts), because they always fit, and every integer and a `Rune` is made a `U64`, a negative number as the number that has its bits, so `cast(U64)-1` is 18446744073709551615. An `Int` and an `I32` are not cast to a `U32`, because they may not fit, and a float is cast to neither. A `U32` is made an `Int`, an `I64` or a float by a cast, and a `U64` is made an `Int` or an `I64`, which keep its bits. A `U32` takes 4 bytes in memory, and is passed and returned by value as C does an `unsigned int`. JavaScript gets a `U32` as a number and a `U64` as a `BigInt`, and since WebAssembly has no unsigned values, a number above 2147483647 or 9223372036854775807 is the negative number that has the same bits there.
+
+#### 8-bit and 16-bit integers
+
+`I8` and `I16` are signed integers of 8 and 16 bits, and `U8` and `U16` are unsigned ones. They are for what has a size, such as the fields of a file format, of a network protocol and of a struct of C, and long arrays of small numbers. The default value of each is `0`.
+
+| Type | Numbers | Bytes | Conversion of an `Int` |
+|------|---------|-------|------------------------|
+| `I8` | -128 to 127 | 1 | [`int_to_i8`](#int_to_i32) |
+| `I16` | -32768 to 32767 | 2 | [`int_to_i16`](#int_to_i32) |
+| `U8` | 0 to 255 | 1 | [`int_to_u8`](#int_to_i32) |
+| `U16` | 0 to 65535 | 2 | [`int_to_u16`](#int_to_i32) |
+
+Each is a type of its own, and nothing is converted to it or from it implicitly. A literal or a constant without a type becomes one where it is wanted, when it fits, so `n : I8 = 128` is an error. A constant can have the type, `PORT : U16 : 8080`, and arithmetic of constants is exact, so it is an error when the result does not fit.
+
+They have the arithmetic, the comparisons, the bitwise operators and the shifts of the other integers, with two operands of one type. Addition, subtraction, multiplication and shifts to the left wrap around in the bits of the type, so `127 + 1` is -128 for an `I8`, and `0 - 1` is 255 for a `U8`. Dividing by zero stops the program, and so does dividing the smallest number of a signed type by -1, whose result is not a number of the type.
+
+```mialu
+next_sequence :: proc(sequence: U16) U16 ->
+    return sequence + 1
+```
+
+`next_sequence(65535)` is 0.
+
+A [cast](#casts) makes a wider type of them, which keeps the number: `cast(Int)n`, `cast(I32)n` of any of the four, `cast(I16)n` of an `I8` or a `U8`, and so on. A `U8` and a `Byte` are each made the other with a cast, `cast(U8)b` and `cast(Byte)n`, since they have the same numbers.
+
+A procedure of C or of JavaScript can take and give them. Only the bits of the type are the number: what C leaves in the other bits of a result or an argument is not read, and a number from JavaScript that is too large for the type is cut down to its lowest bits.
 
 ### Bytes
 
@@ -696,7 +750,7 @@ main :: proc() Str ->
 
 `C_Bool`, `C_Int`, `C_UInt`, `C_Float` and `C_Double` are for passing truth values and numbers to and from code written in C, as its `bool`, `int`, `unsigned int`, `float` and `double`:
 
-| Type | In C | Works like | Bytes in an array |
+| Type | In C | Works like | Bytes in memory |
 |------|------|------------|-------------------|
 | `C_Bool` | `bool` | [`Bool`](#booleans) | 1 |
 | `C_Int` | `int` | [`I32`](#32-bit-integers) | 4 |
@@ -708,7 +762,7 @@ A `C_Bool` is a truth value, and has what a `Bool` has with these differences. I
 
 A type of C has the values and the operators of the type that it works like, and the same range: arithmetic of a `C_Int` wraps around as that of an `I32` does. It is a type of its own, though, so nothing is converted between it and any other type implicitly, not even the type that it works like: a [cast](#casts) does. [Untyped numbers](#untyped-numbers-as-types-of-c), such as `3` and `2.0`, are values of it where one is wanted.
 
-What makes them different is how they are kept in memory: exactly as C keeps them. The elements of an array, of an array slice and of a dynamic array of one of them take the bytes of the table, next to each other, so the address of the first element, `@values[0]`, is an array of C. A value that C writes through a pointer, to a variable, an element or a field of a struct, is read as the 4 bytes that C wrote. An `I32`, a `U32` and an `F32` take 8 bytes in an array instead, so use the types of C for what C reads and writes. A single `I32`, `U32` or `F32` that C writes through a pointer is read right as well, since only its first 4 bytes are read, but the 4 bytes after them are not C's to write, so it is no pointer to give to C for an array.
+They are kept in memory as the types that they work like are, which is how C keeps them, see [Sizes in memory](#sizes-in-memory). The elements of an array, of an array slice and of a dynamic array of one of them take the bytes of the table, next to each other, so the address of the first element, `@values[0]`, is an array of C, and a value that C writes through a pointer is read as the bytes that C wrote. What they say is that a value is one of C, where an `I32` is a number of 32 bits of the program.
 
 ```mialu
 package program
@@ -766,7 +820,7 @@ An untyped expression is worked out before it becomes the type, with its own kin
 
 A number that is known only when the program runs, and that may not fit, is made a value of a type of C with the built-in [conversions to types of C](#conversions-to-types-of-c), which say whether they could.
 
-The fields of a struct take 8 bytes each, also those of a type of C, so a struct is not laid out like a struct of C that has such fields next to each other. A procedure of C that takes a variable number of arguments, such as `printf`, expects a `double` for a `float`, as C converts it, and Mialu does not, so a `C_Float` is made a `C_Double` with a cast first.
+A struct is laid out as one of C, see [Sizes in memory](#sizes-in-memory). A procedure of C that takes a variable number of arguments, such as `printf`, expects a `double` for a `float`, as C converts it, and Mialu does not, so a `C_Float` is made a `C_Double` with a cast first.
 
 ## Operators
 
@@ -1037,7 +1091,7 @@ A bitwise operator works on the bits of its two operands, and gives each bit of 
 | `a \| b` | the bits that are set in `a`, in `b` or in both | 5, like `+` and `-` |
 | `a ~ b` | the bits that are set in exactly one of `a` and `b` | 5, like `+` and `-` |
 
-Both operands are integers of one type, which is `Int`, `I32`, `I64`, `U32`, `U64`, `C_Int`, `C_UInt` or [`Byte`](#bytes), or members of one [enum](#enumerations), and the result is of that type. Nothing is converted, so `x | y` is an error when `x` is an `Int` and `y` a `U32`. An untyped integer takes the type of the other operand, which it must fit in: for a `Byte` `b`, `b | 0x80` is a `Byte`, and `b | 256` is an error. A signed integer is the bits of its two's complement, so `-1` has every bit set. A float, a `Rune` and a `Bool` have no bitwise operators, and [`and`, `or` and `not`](#logical-operators) are the operators of truth values.
+Both operands are integers of one type, which is `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64`, `C_Int`, `C_UInt` or [`Byte`](#bytes), or members of one [enum](#enumerations), and the result is of that type. Nothing is converted, so `x | y` is an error when `x` is an `Int` and `y` a `U32`. An untyped integer takes the type of the other operand, which it must fit in: for a `Byte` `b`, `b | 0x80` is a `Byte`, and `b | 256` is an error. A signed integer is the bits of its two's complement, so `-1` has every bit set. A float, a `Rune` and a `Bool` have no bitwise operators, and [`and`, `or` and `not`](#logical-operators) are the operators of truth values.
 
 ```mialu
 READ :: 1
@@ -1092,7 +1146,7 @@ A shift moves the bits of a number by a count of places:
 | `a << n` | the bits of `a` moved `n` places toward the highest bit, with zeros in the places that they leave | 6, like `*` and `/` |
 | `a >> n` | the bits of `a` moved `n` places toward the lowest bit | 6, like `*` and `/` |
 
-The left operand is an integer, which is `Int`, `I32`, `I64`, `U32`, `U64`, `C_Int`, `C_UInt` or [`Byte`](#bytes), and not a member of an enum, and the result has its type. The right operand, the count, is an integer of any of these types, which need not be the type of the left one. An untyped left operand takes the type `Int` when the count is not a constant, so a shift of a `U32` starts from one, such as a constant with the type:
+The left operand is an integer, which is `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64`, `C_Int`, `C_UInt` or [`Byte`](#bytes), and not a member of an enum, and the result has its type. The right operand, the count, is an integer of any of these types, which need not be the type of the left one. An untyped left operand takes the type `Int` when the count is not a constant, so a shift of a `U32` starts from one, such as a constant with the type:
 
 ```mialu
 ONE : U32 : 1
@@ -1135,7 +1189,7 @@ increment :: proc() Int ->
 
 A cast converts a value to another type with `cast(Type)` before the value: `my_int := cast(Int)my_byte`. Nothing is converted implicitly in Mialu, so a cast is how a value of one type is used as a value of another, and it is written wherever the conversion happens, which makes it easy to find.
 
-A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never loses anything, and neither does a cast of those, or of an `Int`, to an `I64`. A cast of a `Byte`, a `Bool`, a `Rune` or an `I32` to an `I32` never does either, but an `Int` or an `I64` is not cast to an `I32`, see [`int_to_i32`](#int_to_i32), a cast of a `Byte` to a `Rune` never does either, and a cast of a `Rune` to the 4 bytes of its UTF-8 encoding, `[4]Byte`, never does, because no character takes more than 4 bytes. A cast of an `Int` to a `Rune` is not allowed, since most numbers are not Unicode characters. and a cast of an `Int` to a float rounds to the nearest number of the type when the number has more digits than it holds, and a cast of a float to an `Int` drops the fraction, truncating toward zero, and stops the program for a number that is not in the range of an `Int` and for not a number, since there is no `Int` for it. A cast of an `F32` to an `F64` never loses anything, and a cast of an `F64` to an `F32` rounds, to infinity for a number that is too large. Today these casts are allowed, and every other one is an error:
+A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never loses anything, and neither does a cast of those, or of an `Int`, to an `I64`. A cast of a `Byte`, a `Bool`, a `Rune` or an `I32` to an `I32` never does either, but an `Int` or an `I64` is not cast to an `I32`, see [`int_to_i32`](#int_to_i32), a cast of a `Byte` to a `Rune` never does either, and a cast of a `Rune` to the 4 bytes of its UTF-8 encoding, `[4]Byte`, never does, because no character takes more than 4 bytes. A cast of an `Int` to a `Rune` is not allowed, since most numbers are not Unicode characters. and a cast of an `Int` to a float rounds to the nearest number of the type when the number has more digits than it holds, and a cast of a float to an `Int` drops the fraction, truncating toward zero, and stops the program for a number that is not in the range of an `Int` and for not a number, since there is no `Int` for it. A cast of an `F32` to an `F64` never loses anything, and a cast of an `F64` to an `F32` rounds, to infinity for a number that is too large. The types of 8 and 16 bits follow the rule of the ones of 32: a type of 8, 16 or 32 bits is cast to from a type whose every number is one of its own, and not from any other, which [`int_to_i8`](#int_to_i32) and the like are for. Today these casts are allowed, and every other one is an error:
 
 | From | To | Result |
 |------|----|--------|
@@ -1148,6 +1202,9 @@ A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never lose
 | `I64` | `I64` | The same number. |
 | `Byte`, `Bool` or `Rune` | `U32` | The same number, which fits. |
 | `U32` | `U32` | The same number. |
+| `Bool`, `Byte`, `Rune` or an integer of at most 32 bits, all of whose numbers fit | `I8`, `I16`, `U8`, `U16`, `I32` or `U32` | The same number. |
+| `I8`, `I16`, `U8` or `U16` | `Int`, `I64`, `U64`, `F32` or `F64` | The same number, as for an `I32` of a signed one and a `U32` of an unsigned one. |
+| `U8` | `Byte` | The same number. |
 | `Int`, `I32`, `I64`, `U32`, `Byte`, `Bool` or `Rune` | `U64` | The same number, which for a negative one is the number that has its bits, so `-1` is 18446744073709551615. |
 | `U64` | `U64` | The same number. |
 | `U32` | `Int`, `I64` or `F32` or `F64` | The same number, exactly, or the nearest float. |
@@ -1277,7 +1334,7 @@ An untyped constant becomes a value of its type when the program is compiled, so
 
 | Kind | Literals | Becomes | Default type |
 | ---- | -------- | ------- | ------------ |
-| Untyped integer | `42`, `0b101010`, `0x2A` | `Int`, an `I64`, a `U64` when it is not negative, an `I32` when it is from -2147483648 to 2147483647, a `U32` when it is from 0 to 4294967295, a `Byte` when it is from 0 to 255, or a [type of C](#untyped-numbers-as-types-of-c) that it fits | `Int` |
+| Untyped integer | `42`, `0b101010`, `0x2A` | `Int`, an `I64`, a `U64` when it is not negative, an `I8`, `I16`, `U8` or `U16` when it is in its range, an `I32` when it is from -2147483648 to 2147483647, a `U32` when it is from 0 to 4294967295, a `Byte` when it is from 0 to 255, or a [type of C](#untyped-numbers-as-types-of-c) that it fits | `Int` |
 | Untyped float | `1.42`, `0.5` | `F32`, when it is not above the largest `F32`, `F64`, or a [type of C](#untyped-numbers-as-types-of-c) that it fits, which for `C_Int` and `C_UInt` takes no fraction | `F64` |
 | Untyped rune | `'A'`, `'\n'` | `Rune`, or a [`Byte`](#bytes) when it is in the ASCII range, from 0 to 127 | `Rune` |
 | Untyped boolean | `true`, `false` | `Bool` | `Bool` |
@@ -2296,7 +2353,7 @@ Color :: enum Int ->
 
 Enum members must have name but values are optional. An enum must have at least one member, and no two members have the same name. If the first enum member does not have a value, it has value `0`. Every subsequent member without an explicit value continues from the previous member value by `1` so in the example above, RED = 0, GREEN = 1 and BLUE = 2.
 
-The integer types that are reserved for the future, such as `I8` and `U16`, will be the others. 
+`Int` is the only type that the values of an enum can have for now.
 
 A member can be referenced by writing the name of its enum and a dot, such as `Color.RED`:
 
@@ -2336,7 +2393,7 @@ Person :: struct ->
     name: Str
 ```
 
-The type of a field can be `Int`, `Bool`, `Byte`, `Str`, another struct, a [pointer](#pointers), an [array slice](#array-slices), such as `bytes: []Byte`, or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It cannot be an [array](#arrays), whose elements are in the frame of a procedure.
+The type of a field can be a [number](#integers), `Bool`, `Byte`, `Str`, another struct, a [pointer](#pointers), an [array slice](#array-slices), such as `bytes: []Byte`, or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It cannot be an [array](#arrays), whose elements are in the frame of a procedure. Where the fields are in memory is in [Sizes in memory](#sizes-in-memory).
 
 The fields of a struct must have names unique to the fieldset. A struct cannot contain itself, since it would never end, as in a field `next: Person` of `Person`, and not through other structs. A pointer to the struct is not the struct, so a field `next: ^Person` is fine because it's a pointer whose size can be determined without the knowing the full struct definition.
 
@@ -3041,6 +3098,7 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`last_element_of`](#last_element_of) | an array, a dynamic array or an array slice | its last element |
 | [`last_index_of`](#last_index_of) | an array, a dynamic array or an array slice | the index of its last element, an `Int` |
 | [`int_to_i32`](#int_to_i32) | an `Int` or an `I64` | an `I32` of it, and stops the program when it is not from -2147483648 to 2147483647 |
+| [`int_to_i8`](#int_to_i32), [`int_to_i16`](#int_to_i32), [`int_to_u8`](#int_to_i32), [`int_to_u16`](#int_to_i32) | an `Int` or an `I64` | an `I8`, `I16`, `U8` or `U16` of it, and stops the program when it does not fit |
 | [`int_to_str`](#int_to_str) | an integer that is known when the program is compiled | its decimal text, a string that is a constant |
 | [`str_to_c_str`](#str_to_c_str) | a `Str` | a `C_Str`, a copy of it that ends with a zero |
 | [`try_f32_to_c_float`](#conversions-to-types-of-c) | an `F32` | two values: the `C_Float` that has its number, and whether there is one |
@@ -3138,9 +3196,11 @@ to_i32 :: proc(n: Int) I32 ->
 
 `to_i32(123456)` and `to_i32(0 - 5)` are the `I32` values 123456 and -5, and `to_i32(2147483648)` and `to_i32(0 - 2147483649)` stop the program. A number that is known when the program is compiled needs no conversion: an untyped integer that fits in 32 bits is an `I32` where one is wanted. The other direction, from an `I32` to an `Int`, never loses anything, so it is a [cast](#casts), `cast(Int)n`.
 
+`int_to_i8`, `int_to_i16`, `int_to_u8` and `int_to_u16` do the same for the [8-bit and 16-bit integers](#8-bit-and-16-bit-integers): `int_to_u16(65535)` is the largest `U16`, and `int_to_u16(65536)` and `int_to_u8(0 - 1)` stop the program.
+
 ### int_to_str
 
-`int_to_str` makes the decimal text of an integer, a string. It is the only built-in procedure that is a [constant](#constants): its argument must be known when the program is compiled, so a literal, a constant or a constant expression, whose type is untyped, `Int`, `I32` or `I64`, and the text is made then. The result is one string, like a string literal, so nothing is made when the program runs, and it can be joined with `++`, compared, measured, given to a constant, or given to a `C_Str`, as any other constant string. A negative number has a minus sign before its digits, and there are no other characters: no plus sign, no leading zeros and no separators.
+`int_to_str` makes the decimal text of an integer, a string. It is the only built-in procedure that is a [constant](#constants): its argument must be known when the program is compiled, so a literal, a constant or a constant expression, whose type is untyped or an integer type, such as `Int`, `U16` or `I64`, and the text is made then. The result is one string, like a string literal, so nothing is made when the program runs, and it can be joined with `++`, compared, measured, given to a constant, or given to a `C_Str`, as any other constant string. A negative number has a minus sign before its digits, and there are no other characters: no plus sign, no leading zeros and no separators.
 
 ```mialu
 MAJOR :: 1
@@ -3625,7 +3685,7 @@ A foreign procedure of `libc` is a function of the C library of the platform, wh
 
 ### Structs by value in foreign procedures
 
-A foreign procedure of `libc` or of a library of the system can take a struct as a parameter and return one, by value, as a function of C does. Such a struct has the layout of C instead of the layout of Mialu: the compiler infers it from the declaration, so no attribute is written. A struct has the layout of C when a foreign procedure takes it or returns it by value, and so do the structs that are fields of such a struct. A struct that a foreign procedure only points to keeps the layout of Mialu, and so does every struct that no foreign procedure takes or returns.
+A foreign procedure of `libc` or of a library of the system can take a struct as a parameter and return one, by value, as a function of C does. Every struct is laid out as C lays one out, see [Sizes in memory](#sizes-in-memory), so nothing has to be written for it.
 
 ```mialu
 package structs_by_value
@@ -3645,7 +3705,7 @@ main :: proc() Int ->
     return cast(Int)result.rem
 ```
 
-The layout of C is the natural one: each field has the size and the alignment of its type, and is at the next multiple of its alignment, and the struct has the alignment of its widest field and a size that is a multiple of it. So `DivT` is 8 bytes with an alignment of 4, and a struct of a `Byte` and an `Int` is 16 bytes, where the 7 bytes after the `Byte` are padding. `mialuc dump-struct-sizes` and the language server show the size and the alignment that C gives. The fields of such a struct are of the types that C has: a `Byte` and a `C_Bool` are 1 byte, a `C_Int`, a `C_UInt` and a `C_Float` are 4 bytes, and an `Int`, an `I64`, a `U64`, an `F64` (the `C_Double`), a pointer, a `C_Str`, a pointer to a procedure are 8 bytes, and another struct is as large as it is in C. A field of any other type, such as a `Bool`, a `Str`, an `I32`, a slice or an array, is an error, because C has no such field. A struct that is a field of another is laid out in place, so `Measurement { value = Complex { x = 6.0, y = 8.0 } }` is the 16 bytes of the two doubles. In an array, or where a pointer points to one, such a struct takes its size, so an array of 8-byte structs is 8 bytes for each element, as in C.
+So `DivT` is 8 bytes with an alignment of 4, and a struct of a `Byte` and an `Int` is 16 bytes, where the 7 bytes after the `Byte` are padding. `mialuc dump-struct-sizes` and the language server show the size and the alignment of each. The fields of a struct that C takes or returns by value are of the types that C has too: `Byte`, `C_Bool`, the numbers of C and the ones whose names say their size, such as `U8`, `I16`, `I32` and `F32`, `Int`, a pointer, a `C_Str`, a pointer to a procedure and another struct of such fields. A field of any other type, such as a `Bool`, a `Rune`, an enum, a `Str` or a slice, is an error, because C has no such field. A struct that is a field of another is laid out in place, so `Measurement { value = Complex { x = 6.0, y = 8.0 } }` is the 16 bytes of the two doubles. In an array, or where a pointer points to one, such a struct takes its size, so an array of 8-byte structs is 8 bytes for each element, as in C.
 
 How the struct is passed is what the calling convention of Windows on x64 says for it, which the target does: a struct of 1, 2, 4 or 8 bytes is passed in a register as one integer, a struct of any other size is passed as the address of a copy that the program makes, and a result of 1, 2, 4 or 8 bytes is in `rax`, and a bigger one is written to a place that the program gives to the function. The value that is passed and the one that is returned are a copy, so the foreign procedure does not change the struct of the caller. Only the target `x64-win32` has foreign procedures of `libc` and of the system, so only it has structs by value. See [x64-win32](build-target-x64-win32.md#structs-by-value-in-foreign-procedures).
 

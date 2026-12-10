@@ -1,0 +1,30 @@
+127 + 1 as I8 is -128
+200 * 2 as U8 is 144
+0 - 1 as U8 is 255
+32767 + 1 as I16 is -32768
+64 << 1 as I8 is -128
+65535 + 1 as a global U16 is 0
+int_to_i8(-128) is -128
+int_to_u16(65535) is 65535
+byte 0, the tag, is 1
+byte 2, the low byte of the version, is 3
+byte 3 is 2
+byte 4, the low byte of the length, is 7
+byte 7 is 4
+byte 8, the low byte of the offset, is 254
+byte 10, the flags, is 9
+the tag is still 1
+the version is 65535
+the length is still 67438087
+the offset is -5
+the flags are still 9
+colors[0].blue is 3
+colors[1].green is 200
+colors[2].red is 1
+the sum of the I16 values is -2
+two arrays of I32 are equal
+list[0] + list[1] is 4
+sscanf wrote -300
+and left 77 beside it
+htons(258) is 513
+exit code: 0

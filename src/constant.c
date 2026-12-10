@@ -94,6 +94,7 @@ static Constant_Value constant_subtract        (Constant_Value left, Constant_Va
                                                 Ast_Node_Index operation);
 static bool           constant_type_is_bool    (Constant_Type type);
 static bool           constant_type_is_float   (Constant_Type type);
+static bool           constant_is_outside      (Constant_Type type, int64_t number);
 static bool           constant_type_is_integer (Constant_Type type);
 static bool           constant_type_is_string  (Constant_Type type);
 static bool           constant_type_is_untyped (Constant_Type type);
@@ -229,6 +230,74 @@ bool constant_is_u32(Constant_Value value) {
 
     return value.type == CONSTANT_TYPE_UNTYPED_INTEGER && value.integer >= 0 &&
            value.integer <= UINT32_MAX;
+}
+
+bool constant_int_conversion_find(Str name, Constant_Type *target) {
+    assert(name.bytes != NULL);
+    assert(target != NULL);
+
+    static char const *const names[] = {"int_to_i8", "int_to_i16", "int_to_i32", "int_to_u8",
+                                        "int_to_u16"};
+    static Constant_Type const targets[] = {CONSTANT_TYPE_I8, CONSTANT_TYPE_I16,
+                                            CONSTANT_TYPE_I32, CONSTANT_TYPE_U8,
+                                            CONSTANT_TYPE_U16};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i += 1) {
+        if (str_equals(name, str_make(names[i], strlen(names[i])))) {
+            *target = targets[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+bool constant_type_range(Constant_Type type, int64_t *lowest, int64_t *highest) {
+    assert(lowest != NULL);
+    assert(highest != NULL);
+
+    switch (constant_type_base(type)) {
+    case CONSTANT_TYPE_BYTE:
+    case CONSTANT_TYPE_U8:
+        *lowest = 0;
+        *highest = UINT8_MAX;
+        return true;
+    case CONSTANT_TYPE_I8:
+        *lowest = INT8_MIN;
+        *highest = INT8_MAX;
+        return true;
+    case CONSTANT_TYPE_I16:
+        *lowest = INT16_MIN;
+        *highest = INT16_MAX;
+        return true;
+    case CONSTANT_TYPE_U16:
+        *lowest = 0;
+        *highest = UINT16_MAX;
+        return true;
+    case CONSTANT_TYPE_I32:
+        *lowest = INT32_MIN;
+        *highest = INT32_MAX;
+        return true;
+    case CONSTANT_TYPE_U32:
+        *lowest = 0;
+        *highest = UINT32_MAX;
+        return true;
+    case CONSTANT_TYPE_U64:
+        *lowest = 0;
+        *highest = INT64_MAX;
+        return true;
+    default:
+        break;
+    }
+    return false;
+}
+
+/**
+ * Returns whether `number` is outside of the integer type `type`, which is false for a type that
+ * has no range, see `constant_type_range`.
+ */
+static bool constant_is_outside(Constant_Type type, int64_t number) {
+    int64_t lowest = 0;
+    int64_t highest = 0;
+    return constant_type_range(type, &lowest, &highest) && (number < lowest || number > highest);
 }
 
 bool constant_is_u64(Constant_Value value) {
@@ -388,11 +457,15 @@ Constant_Type constant_type_default(Constant_Type type) {
     case CONSTANT_TYPE_C_UINT:
     case CONSTANT_TYPE_F32:
     case CONSTANT_TYPE_F64:
+    case CONSTANT_TYPE_I16:
+    case CONSTANT_TYPE_I8:
     case CONSTANT_TYPE_I32:
     case CONSTANT_TYPE_I64:
     case CONSTANT_TYPE_INT:
     case CONSTANT_TYPE_RUNE:
     case CONSTANT_TYPE_STR:
+    case CONSTANT_TYPE_U16:
+    case CONSTANT_TYPE_U8:
     case CONSTANT_TYPE_U32:
     case CONSTANT_TYPE_U64:
         return type;
@@ -428,6 +501,14 @@ static bool constant_cast_target(Str type_name, Constant_Type *target) {
         *target = CONSTANT_TYPE_C_INT;
     } else if (str_equals(type_name, STR("C_UInt"))) {
         *target = CONSTANT_TYPE_C_UINT;
+    } else if (str_equals(type_name, STR("I8"))) {
+        *target = CONSTANT_TYPE_I8;
+    } else if (str_equals(type_name, STR("I16"))) {
+        *target = CONSTANT_TYPE_I16;
+    } else if (str_equals(type_name, STR("U8"))) {
+        *target = CONSTANT_TYPE_U8;
+    } else if (str_equals(type_name, STR("U16"))) {
+        *target = CONSTANT_TYPE_U16;
     } else if (str_equals(type_name, STR("I32"))) {
         *target = CONSTANT_TYPE_I32;
     } else if (str_equals(type_name, STR("I64"))) {
@@ -628,7 +709,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
         }
         // Every other integer type holds the code point of every character, but a `Byte` holds the
         // ones up to 255, and the others are an error here, as an untyped 300 is for a `Byte`.
-        if (target == CONSTANT_TYPE_BYTE && (value.integer < 0 || value.integer > UINT8_MAX)) {
+        if (constant_is_outside(target, value.integer)) {
             return constant_step_done(constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, node));
         }
         return constant_step_done(constant_make(target, value.integer));
@@ -777,6 +858,18 @@ Constant_Value constant_convert_to(Ast_Node const *nodes, Ast_Node_Index type,
     } else if (str_equals(name, STR("C_UInt"))) {
         target = CONSTANT_TYPE_C_UINT;
         untyped = CONSTANT_TYPE_C_UINT;
+    } else if (str_equals(name, STR("I8"))) {
+        target = CONSTANT_TYPE_I8;
+        untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
+    } else if (str_equals(name, STR("I16"))) {
+        target = CONSTANT_TYPE_I16;
+        untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
+    } else if (str_equals(name, STR("U8"))) {
+        target = CONSTANT_TYPE_U8;
+        untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
+    } else if (str_equals(name, STR("U16"))) {
+        target = CONSTANT_TYPE_U16;
+        untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
     } else if (str_equals(name, STR("I32"))) {
         target = CONSTANT_TYPE_I32;
         untyped = CONSTANT_TYPE_UNTYPED_INTEGER;
@@ -831,13 +924,7 @@ Constant_Value constant_convert_to(Ast_Node const *nodes, Ast_Node_Index type,
     if (target == CONSTANT_TYPE_BYTE && not constant_is_byte(value)) {
         return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
     }
-    if (target == CONSTANT_TYPE_I32 && not constant_is_i32(value)) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
-    }
-    if (target == CONSTANT_TYPE_U32 && not constant_is_u32(value)) {
-        return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
-    }
-    if (target == CONSTANT_TYPE_U64 && not constant_is_u64(value)) {
+    if (constant_type_is_integer(target) && constant_is_outside(target, value.integer)) {
         return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, place);
     }
     if (target == CONSTANT_TYPE_F32) {
@@ -1028,6 +1115,17 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
     bool is_i32 = left.type == CONSTANT_TYPE_I32 || right.type == CONSTANT_TYPE_I32;
     bool is_i64 = left.type == CONSTANT_TYPE_I64 || right.type == CONSTANT_TYPE_I64;
     bool is_u32 = left.type == CONSTANT_TYPE_U32 || right.type == CONSTANT_TYPE_U32;
+    // The types of 8 and 16 bits.
+    static Constant_Type const narrow_types[] = {CONSTANT_TYPE_I8, CONSTANT_TYPE_I16,
+                                                 CONSTANT_TYPE_U8, CONSTANT_TYPE_U16};
+    Constant_Type narrow = CONSTANT_TYPE_UNTYPED_INTEGER;
+    size_t narrow_count = 0;
+    for (size_t i = 0; i < sizeof(narrow_types) / sizeof(narrow_types[0]); i += 1) {
+        if (left.type == narrow_types[i] || right.type == narrow_types[i]) {
+            narrow = narrow_types[i];
+            narrow_count += 1;
+        }
+    }
     bool is_u64 = left.type == CONSTANT_TYPE_U64 || right.type == CONSTANT_TYPE_U64;
     bool is_byte = left.type == CONSTANT_TYPE_BYTE || right.type == CONSTANT_TYPE_BYTE;
     bool is_int = left.type == CONSTANT_TYPE_INT || right.type == CONSTANT_TYPE_INT;
@@ -1035,7 +1133,7 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
     bool is_c_uint = left.type == CONSTANT_TYPE_C_UINT || right.type == CONSTANT_TYPE_C_UINT;
     // The sized types are not worked with each other, or with an `Int`.
     size_t sized_count = (size_t)is_i32 + (size_t)is_i64 + (size_t)is_u32 + (size_t)is_u64 +
-                         (size_t)is_byte + (size_t)is_c_int + (size_t)is_c_uint;
+                         (size_t)is_byte + (size_t)is_c_int + (size_t)is_c_uint + narrow_count;
     if (sized_count > 1 || (sized_count == 1 && is_int)) {
         return constant_fail(CONSTANT_STATUS_OPERAND_TYPE_INVALID, operation);
     }
@@ -1049,7 +1147,8 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
         if ((is_byte && not constant_is_byte(operands[i])) ||
             (is_i32 && not constant_is_i32(operands[i])) ||
             (is_u32 && not constant_is_u32(operands[i])) ||
-            (is_u64 && not constant_is_u64(operands[i]))) {
+            (is_u64 && not constant_is_u64(operands[i])) ||
+            (narrow_count > 0 && constant_is_outside(narrow, operands[i].integer))) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, operation);
         }
     }
@@ -1071,6 +1170,8 @@ static Constant_Value constant_integer_type(Ast_Node_Index operation, Constant_V
         type = CONSTANT_TYPE_C_INT;
     } else if (is_c_uint) {
         type = CONSTANT_TYPE_C_UINT;
+    } else if (narrow_count > 0) {
+        type = narrow;
     }
     return constant_make(type, 0);
 }
@@ -1173,12 +1274,7 @@ static Constant_Value constant_shift_left(Constant_Value left, int64_t count,
         }
         number *= factor;
     }
-    if ((left.type == CONSTANT_TYPE_BYTE && (number < 0 || number > UINT8_MAX)) ||
-        (constant_type_base(left.type) == CONSTANT_TYPE_I32 &&
-         (number < INT32_MIN || number > INT32_MAX)) ||
-        (constant_type_base(left.type) == CONSTANT_TYPE_U32 &&
-         (number < 0 || number > UINT32_MAX)) ||
-        (left.type == CONSTANT_TYPE_U64 && number < 0)) {
+    if (constant_is_outside(left.type, number)) {
         return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
     }
     return constant_make(left.type, number);
@@ -1260,13 +1356,9 @@ static Constant_Value constant_arithmetic(Ast_Node const *nodes, Ast_Node_Index 
     }
 
     // A result of a type that has a size must fit in it, because a constant does not wrap around:
-    // a number outside of the 32 bits of an `I32` or a `U32`, or below zero for an unsigned type,
-    // is an error.
-    if ((constant_type_base(typed.type) == CONSTANT_TYPE_I32 &&
-         (result.integer < INT32_MIN || result.integer > INT32_MAX)) ||
-        (constant_type_base(typed.type) == CONSTANT_TYPE_U32 &&
-         (result.integer < 0 || result.integer > UINT32_MAX)) ||
-        (typed.type == CONSTANT_TYPE_U64 && result.integer < 0)) {
+    // a number outside of the range of the type, such as below zero for an unsigned one, is an
+    // error.
+    if (constant_is_outside(typed.type, result.integer)) {
         return constant_fail(CONSTANT_STATUS_OVERFLOW, operation);
     }
     result.type = typed.type;
@@ -1494,16 +1586,12 @@ static Constant_Value constant_comparison(Ast_Node const *nodes, Ast_Node_Index 
             not constant_is_byte(left)) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
         }
-        if (left.type == CONSTANT_TYPE_I32 && is_right_untyped && not constant_is_i32(right)) {
+        if (not is_left_untyped && is_right_untyped &&
+            constant_is_outside(left.type, right.integer)) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
         }
-        if (right.type == CONSTANT_TYPE_I32 && is_left_untyped && not constant_is_i32(left)) {
-            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
-        }
-        if (left.type == CONSTANT_TYPE_U32 && is_right_untyped && not constant_is_u32(right)) {
-            return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
-        }
-        if (right.type == CONSTANT_TYPE_U32 && is_left_untyped && not constant_is_u32(left)) {
+        if (not is_right_untyped && is_left_untyped &&
+            constant_is_outside(right.type, left.integer)) {
             return constant_fail(CONSTANT_STATUS_VALUE_NOT_REPRESENTABLE, comparison);
         }
         if (left.type == CONSTANT_TYPE_U64 && is_right_untyped && not constant_is_u64(right)) {
@@ -1689,7 +1777,8 @@ static bool constant_type_is_float(Constant_Type type) {
 
 static bool constant_type_is_integer(Constant_Type type) {
     return type == CONSTANT_TYPE_INT || type == CONSTANT_TYPE_BYTE ||
-           type == CONSTANT_TYPE_C_INT || type == CONSTANT_TYPE_C_UINT ||
+           type == CONSTANT_TYPE_I8 || type == CONSTANT_TYPE_I16 || type == CONSTANT_TYPE_U8 ||
+           type == CONSTANT_TYPE_U16 || type == CONSTANT_TYPE_C_INT || type == CONSTANT_TYPE_C_UINT ||
            type == CONSTANT_TYPE_I32 || type == CONSTANT_TYPE_I64 ||
            type == CONSTANT_TYPE_U32 || type == CONSTANT_TYPE_U64 ||
            type == CONSTANT_TYPE_UNTYPED_INTEGER;

@@ -154,8 +154,7 @@ net_listen :: proc(host: []Byte, port: Int, backlog: Int) (Socket, Net_Error) ->
     if handle == INVALID_SOCKET_VALUE ->
         return closed, net_error_from(WSAGetLastError())
 
-    // MISSING: a struct of the layout of `sockaddr_in`, and `htons`, so the family and the port
-    // are put in the bytes by hand.
+    // The bytes of a `sockaddr_in`. The port has its highest byte first, as the network has it.
     address := [SOCKADDR_IN_BYTES]Byte { .. = 0 }
     address[0] = AF_INET
     address[SOCKADDR_IN_PORT] = port_high
@@ -221,8 +220,7 @@ net_set_receive_timeout :: proc(connection: Socket, milliseconds: Int) Net_Error
         return .SOCKET_INVALID
     if milliseconds < 0 ->
         return .TIMEOUT_INVALID
-    // The timeout is a `DWORD` of 4 bytes, the lowest first. MISSING: the sizes of integers in
-    // memory, so that a pointer to an `I32` or a `U32` is a pointer to an `int`.
+    // The timeout is a `DWORD` of 4 bytes, the lowest first.
     timeout := [4]Byte { .. = 0 }
     rest := milliseconds
     for index in 0..<4 ->

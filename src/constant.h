@@ -63,6 +63,12 @@ typedef enum {
      */
     CONSTANT_TYPE_F64,
     /**
+     * A constant that is defined with the type `I8` or `I16`, or arithmetic of one with an untyped
+     * integer. Its value is a number that the type holds.
+     */
+    CONSTANT_TYPE_I16,
+    CONSTANT_TYPE_I8,
+    /**
      * A constant that is defined with the type `I32`, or arithmetic of one with an untyped integer.
      * Its value is a number from -2147483648 to 2147483647.
      */
@@ -79,6 +85,12 @@ typedef enum {
      */
     CONSTANT_TYPE_RUNE,
     CONSTANT_TYPE_STR,
+    /**
+     * A constant that is defined with the type `U8` or `U16`, or arithmetic of one with an untyped
+     * integer. Its value is a number that the type holds.
+     */
+    CONSTANT_TYPE_U16,
+    CONSTANT_TYPE_U8,
     /**
      * A constant that is defined with the type `U32`, or arithmetic of one with an untyped integer.
      * Its value is a number from 0 to 4294967295.
@@ -300,6 +312,19 @@ bool constant_is_i32(Constant_Value value);
  * numbers from 0 to 9223372036854775807, the ones that an `Int` holds too.
  */
 bool constant_is_u32(Constant_Value value);
+
+/**
+ * Sets `*lowest` and `*highest` to the first and the last number of the integer type `type`, or of
+ * the type that it works like, and returns true: a `Byte`, and a type that says its size. The
+ * highest of a `U64` is the one that a constant can have. Returns false for every other type.
+ */
+bool constant_type_range(Constant_Type type, int64_t *lowest, int64_t *highest);
+
+/**
+ * Returns whether `name` is a built-in procedure that makes an integer of a smaller size of an
+ * `Int`, such as `int_to_i32`, and sets `*target` to the type that it gives.
+ */
+bool constant_int_conversion_find(Str name, Constant_Type *target);
 bool constant_is_u64(Constant_Value value);
 
 /**

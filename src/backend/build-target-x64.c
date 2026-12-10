@@ -121,6 +121,9 @@ enum {
     X64_OPCODE_TWO_BYTE = 0x0F,
     X64_OPCODE_TWO_BYTE_IMUL = 0xAF,
     X64_OPCODE_TWO_BYTE_MOVZX_BYTE = 0xB6,
+    X64_OPCODE_TWO_BYTE_MOVZX_WORD = 0xB7,
+    X64_OPCODE_TWO_BYTE_MOVSX_BYTE = 0xBE,
+    X64_OPCODE_TWO_BYTE_MOVSX_WORD = 0xBF,
     X64_OPCODE_TWO_BYTE_SET = 0x90,
     /**
      * The prefixes that say which instruction of the SSE extension an opcode is, which comes before
@@ -212,6 +215,10 @@ enum {
      * The largest number that a `Byte` holds.
      */
     X64_BYTE_MAX = 255,
+    /**
+     * The largest code point, which is what a `Rune` holds.
+     */
+    X64_RUNE_MAX = 0x10FFFF,
     /**
      * An `Enum_Member_Type_Info` of the table of an enum, which is the `Str` of the name of the
      * member and its number, see `x64_data_layout`.
@@ -390,9 +397,8 @@ enum {
      */
     X64_STRUCT_STEP_MAX = 1 << 20,
     /**
-     * The most structs that are laid out as in C, which are the ones that a foreign procedure
-     * takes or returns by value, and the structs that are inside them, see
-     * `x64_c_structs_collect`.
+     * The most structs that C sees by value, which are the ones that a foreign procedure takes or
+     * returns by value, and the structs that are inside them, see `x64_c_structs_collect`.
      */
     X64_C_STRUCT_COUNT_MAX = 64,
     /**
@@ -504,6 +510,10 @@ typedef struct {
     uint32_t c_uint_type;
     uint32_t f32_type;
     uint32_t f64_type;
+    uint32_t i8_type;
+    uint32_t i16_type;
+    uint32_t u8_type;
+    uint32_t u16_type;
     uint32_t i32_type;
     uint32_t i64_type;
     uint32_t u32_type;
@@ -670,7 +680,7 @@ typedef struct {
     // What the build knows about the constants, which are `constant_count` of the
     // `X64_CONSTANT_COUNT_MAX` that the caller has room for.
     X64_Constant *constants;
-    // The structs that have the layout of C, see `x64_c_structs_collect`.
+    // The structs that C sees by value, see `x64_c_structs_collect`.
     Ast_Node_Index c_structs[X64_C_STRUCT_COUNT_MAX];
     size_t c_struct_count;
 } X64_Builder;
@@ -823,7 +833,8 @@ static uint32_t     x64_debug_subroutine_write   (X64_Builder *builder, X64_Debu
 static uint32_t     x64_debug_type_reference     (X64_Builder const *builder,
                                                   X64_Debug_Types types, X64_Type_Kind kind,
                                                   Ast_Node_Index definition,
-                                         bool is_c);
+                                         bool is_c,
+                                                  uint8_t narrow_bytes);
 static uint32_t     x64_debug_type_write         (X64_Builder *builder, X64_Debug_Types types,
                                                   X64_Type type);
 static void         x64_debug_unit_write         (X64_Builder *builder, size_t text_size_bytes);
@@ -911,9 +922,15 @@ static bool         x64_member_write             (X64_Builder *builder, Ast_Node
                                                   Str member);
 static bool x64_type_is_c_bool(X64_Type type);
 static bool x64_type_accepts_truth(X64_Builder const *builder, Ast_Node_Index expression);
-static bool x64_type_is_c_word(X64_Type type);
-static bool x64_type_is_word_of_32(X64_Type type);
-static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
+static size_t x64_type_scalar_bytes(X64_Type type);
+static X64_Type x64_type_make_narrow(X64_Type_Kind kind, uint8_t bytes);
+static X64_Type x64_converted_type(Constant_Type type);
+static bool x64_cast_fits(X64_Type source, X64_Type target);
+static bool x64_type_is_narrow_number(X64_Type type);
+static void x64_narrow_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
+static void x64_scalar_store(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
+static void x64_extend_write(X64_Builder *builder, X64_Type type, byte target);
+static Constant_Type x64_integer_constant_type(X64_Type type);
 static void         x64_memory_load              (X64_Builder *builder, X64_Type type, byte base);
 static void         x64_memory_load_words        (X64_Builder *builder, X64_Type type, byte base);
 static void         x64_memory_store             (X64_Builder *builder, X64_Type type, byte base);
@@ -981,7 +998,7 @@ static bool         x64_signature_equals         (X64_Builder const *builder,
                                                   Ast_Node_Index first,
                                                   Ast_Node_Index second);
 static bool         x64_signatures_check         (X64_Builder *builder);
-static void         x64_i32_wrap_write           (X64_Builder *builder, bool is_division);
+static void x64_wrap_write(X64_Builder *builder, X64_Type type, bool is_division);
 static void         x64_utf8_skip_write          (X64_Builder *builder);
 static void         x64_utf8_decode_write        (X64_Builder *builder);
 static bool         x64_string_subscript_write   (X64_Builder *builder,
@@ -1025,11 +1042,12 @@ static bool         x64_c_struct_add             (X64_Builder *builder,
                                                   Ast_Node_Index struct_node);
 static bool         x64_struct_is_c              (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node);
-static bool         x64_c_type_measure           (X64_Builder const *builder, X64_Type type,
-                                                  size_t depth, size_t *size, size_t *alignment);
-static bool         x64_c_struct_measure         (X64_Builder const *builder,
-                                                  Ast_Node_Index struct_node, size_t depth,
+static void         x64_type_measure             (X64_Builder const *builder, X64_Type type,
                                                   size_t *size, size_t *alignment);
+static bool         x64_struct_measure           (X64_Builder const *builder,
+                                                  Ast_Node_Index struct_node, size_t *size,
+                                                  size_t *alignment);
+static bool         x64_type_is_field_of_c       (X64_Type type);
 static size_t       x64_struct_size_exact        (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node);
 static void         x64_bytes_copy               (X64_Builder *builder, byte from_base,
@@ -1314,7 +1332,6 @@ static byte const X64_DEBUG_ABBREVIATIONS[] = {
 STATIC_ASSERT(X64_DWARF_CFA_NOP == 0, x64_dwarf_cfa_nop_is_zero);
 // The fixed part of a frame is whole words, so that the variables after it are aligned.
 STATIC_ASSERT(X64_FRAME_FIXED_SIZE_BYTES % X64_WORD_SIZE_BYTES == 0, x64_frame_fixed_is_words);
-STATIC_ASSERT((int)X64_STRUCT_ALIGNMENT_BYTES == (int)X64_WORD_SIZE_BYTES, x64_struct_alignment_is_word);
 static char const X64_EXIT_NAME[] = "exit";
 
 // The procedures of the C library that `make` and `destroy` call: `malloc` makes the elements,
@@ -4126,7 +4143,11 @@ static bool x64_assignment_write(X64_Builder *builder, Ast_Node_Index statement)
     if (node_type != AST_NODE_TYPE_ASSIGNMENT) {
         // `mov rax, [place]` and `mov rcx, value`, the operator, and the result is the value.
         int32_t operand = x64_stack_displacement(builder, builder->stack_words - 1, 1);
-        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_R10, 0);
+        if (x64_type_is_narrow_number(type)) {
+            x64_narrow_load(builder, type, X64_REGISTER_R10, 0);
+        } else {
+            x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_R10, 0);
+        }
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP, operand);
         bool is_float = x64_type_is_float(type);
         if (is_float) {
@@ -4156,10 +4177,8 @@ static bool x64_assignment_write(X64_Builder *builder, Ast_Node_Index statement)
             assert(false);
             break;
         }
-        if (type.kind == X64_TYPE_KIND_I32) {
-            x64_i32_wrap_write(builder, node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT);
-        } else if (type.kind == X64_TYPE_KIND_U32) {
-            x64_write_zero_extend(builder);
+        if (type.kind == X64_TYPE_KIND_I32 || type.kind == X64_TYPE_KIND_U32) {
+            x64_wrap_write(builder, type, node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT);
         }
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, operand);
     }
@@ -4698,7 +4717,8 @@ static bool x64_child_done(X64_Builder *builder, X64_Expression_Frame const *par
     int32_t target = x64_stack_displacement(builder, parent->stack_start,
                                             x64_type_word_count(builder, type)) +
                      (int32_t)offset;
-    if (x64_struct_is_c(builder, type.definition)) {
+    if (field_type.kind == X64_TYPE_KIND_STRUCT ||
+        x64_type_scalar_bytes(field_type) < X64_WORD_SIZE_BYTES) {
         // The field is at its own place and size, which the words around it do not share.
         x64_write_memory(builder, X64_OPCODE_LEA, X64_REGISTER_R10, X64_REGISTER_RBP, target);
         x64_memory_store(builder, field_type, X64_REGISTER_R10);
@@ -4893,7 +4913,7 @@ static X64_Type x64_child_wanted(X64_Builder const *builder, X64_Expression_Fram
             }
             // The number of elements that `make` makes is an `Int`.
             if (str_equals(node->payload.call.name, STR("try_int_to_byte")) ||
-                str_equals(node->payload.call.name, STR("int_to_i32")) ||
+                constant_int_conversion_find(node->payload.call.name, &(Constant_Type){0}) ||
                 str_equals(node->payload.call.name, STR("make"))) {
                 return x64_type_make(X64_TYPE_KIND_INT);
             }
@@ -5699,6 +5719,37 @@ static bool x64_transmute_write(X64_Builder *builder, X64_Expression_Frame const
 }
 
 /**
+ * Returns whether every value of `source` is a number of `target`, an integer of 32 bits or fewer:
+ * a `Bool`, a `Byte`, a `Rune` or an integer, whose lowest and highest numbers are in the range of
+ * the target.
+ */
+static bool x64_cast_fits(X64_Type source, X64_Type target) {
+    int64_t lowest = 0;
+    int64_t highest = 0;
+    if (source.kind == X64_TYPE_KIND_BOOL) {
+        highest = 1;
+    } else if (source.kind == X64_TYPE_KIND_BYTE) {
+        highest = UINT8_MAX;
+    } else if (source.kind == X64_TYPE_KIND_RUNE) {
+        highest = X64_RUNE_MAX;
+    } else if (source.kind == X64_TYPE_KIND_I32 || source.kind == X64_TYPE_KIND_U32) {
+        // A type of C works like the type of 32 bits of its kind.
+        X64_Type plain = source;
+        plain.is_c = false;
+        (void)constant_type_range(x64_integer_constant_type(plain), &lowest, &highest);
+    } else {
+        return false;
+    }
+
+    int64_t target_lowest = 0;
+    int64_t target_highest = 0;
+    X64_Type plain = target;
+    plain.is_c = false;
+    (void)constant_type_range(x64_integer_constant_type(plain), &target_lowest, &target_highest);
+    return lowest >= target_lowest && highest <= target_highest;
+}
+
+/**
  * Writes the cast of `frame`, whose operand is on the stack of values: a `Byte`, a `Bool` or an
  * `Int` is cast to an `Int`. A `Byte` and a `Bool` are numbers in a whole word, from 0 to 255 and
  * from 0 to 1, which are the same numbers as `Int` values, so the value stays where it is and no
@@ -5714,26 +5765,21 @@ static bool x64_cast_write(X64_Builder *builder, X64_Expression_Frame const *fra
                              source.kind == X64_TYPE_KIND_I32 || source.kind == X64_TYPE_KIND_I64 ||
                              source.kind == X64_TYPE_KIND_U32 || source.kind == X64_TYPE_KIND_U64 ||
                              source.kind == X64_TYPE_KIND_INT;
-    // A `U32` holds every `Byte`, `Bool` and `Rune`, and itself, and nothing else is cast to one,
-    // because it may not fit. A `U64` holds the number of every integer and of a `Rune`, which for
-    // a negative one is the number that its 64 bits are. Neither is made of a float.
-    bool is_u32_source = source.kind == X64_TYPE_KIND_BYTE || source.kind == X64_TYPE_KIND_BOOL ||
-                         source.kind == X64_TYPE_KIND_U32 || source.kind == X64_TYPE_KIND_RUNE;
-    // A `Rune` is cast to an `Int`, a `Byte` and a `Rune` to a `Rune`, and a `Rune` to the 4 bytes of
-    // its encoding, which are an array.
-    // An `I32` holds every `Byte`, `Bool` and `Rune`, and itself, and an `Int` is not cast to one,
-    // because it may not fit, see `int_to_i32`.
-    bool is_i32_source = source.kind == X64_TYPE_KIND_BYTE || source.kind == X64_TYPE_KIND_BOOL ||
-                         source.kind == X64_TYPE_KIND_I32 || source.kind == X64_TYPE_KIND_RUNE;
+    // An integer of 32 bits or fewer holds the number of a type whose every number is one of its
+    // own, and nothing else is cast to one, because it may not fit, see `int_to_i32`. A `Byte` is
+    // made of a `U8` the same way.
+    bool is_narrow_target = target.kind == X64_TYPE_KIND_I32 || target.kind == X64_TYPE_KIND_U32;
+    bool is_fitting = is_narrow_target && x64_cast_fits(source, target);
     // An `I64` is the same number as an `Int`, so each is cast to the other, and every integer, a
     // `Rune` and a float are cast to either, as they are to an `Int`.
     bool is_valid = (target.kind == X64_TYPE_KIND_U64 &&
                      (is_integer_source || source.kind == X64_TYPE_KIND_RUNE)) ||
-                    (target.kind == X64_TYPE_KIND_U32 && is_u32_source) ||
+                    is_fitting ||
+                    (target.kind == X64_TYPE_KIND_BYTE && source.kind == X64_TYPE_KIND_U32 &&
+                     source.narrow_bytes == 1) ||
                     (target.kind == X64_TYPE_KIND_I64 &&
                      (is_integer_source || source.kind == X64_TYPE_KIND_RUNE ||
                       x64_type_is_float(source))) ||
-                    (target.kind == X64_TYPE_KIND_I32 && is_i32_source) ||
                     (target.kind == X64_TYPE_KIND_BOOL && source.kind == X64_TYPE_KIND_BOOL &&
                      target.is_c != source.is_c) ||
                     (target.kind == X64_TYPE_KIND_INT && source.kind == X64_TYPE_KIND_RUNE) ||
@@ -5756,7 +5802,8 @@ static bool x64_cast_write(X64_Builder *builder, X64_Expression_Frame const *fra
         x64_cast_array_write(builder, frame, place);
     } else if (target.kind == X64_TYPE_KIND_INT || target.kind == X64_TYPE_KIND_RUNE ||
                target.kind == X64_TYPE_KIND_I32 || target.kind == X64_TYPE_KIND_I64 ||
-               target.kind == X64_TYPE_KIND_U32 || target.kind == X64_TYPE_KIND_U64) {
+               target.kind == X64_TYPE_KIND_U32 || target.kind == X64_TYPE_KIND_U64 ||
+               target.kind == X64_TYPE_KIND_BYTE) {
         // A `Rune`, a `Byte` and a `Bool` are numbers in a word, and so is the number that they are
         // cast to, so the word is the value already.
         if (x64_type_is_float(source)) {
@@ -5797,15 +5844,16 @@ static bool x64_built_in_write(X64_Builder *builder, X64_Expression_Frame const 
     int32_t place = x64_stack_displacement(builder, frame->stack_start,
                                            builder->stack_words - frame->stack_start);
 
-    if (str_equals(name, STR("int_to_i32"))) {
+    Constant_Type converted = CONSTANT_TYPE_INT;
+    if (constant_int_conversion_find(name, &converted)) {
         if (not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_INT), argument) &&
             not x64_type_accepts(builder, x64_type_make(X64_TYPE_KIND_I64), argument)) {
             return x64_fail(builder, X64_BUILD_STATUS_CALL_ARGUMENT_TYPE_MISMATCH, name);
         }
-        // The number is the same after `movsxd` cuts it down to 32 bits and fills in its sign
-        // again only when it is an `I32`, and the program traps when it is not.
+        // The number is the same after it is cut down to the bits of the type and filled in again
+        // only when it is a number of the type, and the program traps when it is not.
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP, place);
-        x64_write_registers(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RCX, X64_REGISTER_RAX);
+        x64_extend_write(builder, x64_converted_type(converted), X64_REGISTER_RCX);
         x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
         x64_write_trap_unless(builder, X64_CONDITION_EQUAL);
         x64_stack_pop(builder, builder->stack_words - frame->stack_start);
@@ -6151,16 +6199,19 @@ static void x64_array_fill_write(X64_Builder *builder, Ast_Node_Index literal, X
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
                          source + offset);
-        if (x64_type_is_c_word(element)) {
-            x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R10,
-                                offset);
-        } else {
-            x64_write_memory(builder,
-                             element.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(element)
-                                 ? X64_OPCODE_STORE_BYTE
-                                 : X64_OPCODE_STORE,
-                             X64_REGISTER_RAX, X64_REGISTER_R10, offset);
+        if (element.kind == X64_TYPE_KIND_STRUCT) {
+            break;
         }
+        if (word_count == 1) {
+            x64_scalar_store(builder, element, X64_REGISTER_R10, offset);
+        } else {
+            x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_R10,
+                             offset);
+        }
+    }
+    if (element.kind == X64_TYPE_KIND_STRUCT) {
+        x64_bytes_copy(builder, X64_REGISTER_RBP, source, X64_REGISTER_R10, 0,
+                       x64_struct_size_exact(builder, element.definition));
     }
     x64_write_load_integer(builder, X64_REGISTER_RCX, (int64_t)stride);
     x64_write_registers(builder, X64_OPCODE_ADD, X64_REGISTER_RCX, X64_REGISTER_R10);
@@ -6189,35 +6240,55 @@ static bool x64_type_accepts_truth(X64_Builder const *builder, Ast_Node_Index ex
 }
 
 /**
- * Returns whether a value of `type` takes 4 bytes in memory, as in C: a `C_Float`, a `C_Int` or a
- * `C_UInt`. A pointer to one of them is a word like any other.
+ * Returns the number of bytes that a value of `type`, which is one word, takes in memory: 1 for a
+ * `Byte`, a `C_Bool`, an `I8` and a `U8`, 2 for an `I16` and a `U16`, 4 for the numbers of 32 bits,
+ * `I32`, `U32`, `F32` and the ones of C, and 8 for every other.
  */
-static bool x64_type_is_c_word(X64_Type type) {
-    return type.is_c && (type.kind == X64_TYPE_KIND_F32 || type.kind == X64_TYPE_KIND_I32 ||
-                         type.kind == X64_TYPE_KIND_U32);
+static size_t x64_type_scalar_bytes(X64_Type type) {
+    if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
+        return 1;
+    }
+    if (type.kind == X64_TYPE_KIND_I32 || type.kind == X64_TYPE_KIND_U32) {
+        return type.narrow_bytes != 0 ? type.narrow_bytes : X64_C_WORD_SIZE_BYTES;
+    }
+    if (type.kind == X64_TYPE_KIND_F32) {
+        return X64_C_WORD_SIZE_BYTES;
+    }
+    return X64_WORD_SIZE_BYTES;
 }
 
 /**
- * Returns whether a value of `type` is a number of 32 bits, an `I32`, a `U32` or an `F32`, or one
- * of C, which `x64_type_is_c_word` tells. Both are read from their 4 bytes, see
- * `x64_c_word_load`, but only a type of C is written as 4 bytes: the others are a whole word.
+ * Returns whether a value of `type` is a number of fewer than 64 bits that says its size: an integer
+ * of 8, 16 or 32 bits or an `F32`, or one of C. It is read from its bytes, see `x64_narrow_load`.
  */
-static bool x64_type_is_word_of_32(X64_Type type) {
+static bool x64_type_is_narrow_number(X64_Type type) {
     return type.kind == X64_TYPE_KIND_F32 || type.kind == X64_TYPE_KIND_I32 ||
            type.kind == X64_TYPE_KIND_U32;
 }
 
 /**
- * Loads the 4 bytes of a value of `type`, for which `x64_type_is_word_of_32` is true, at the
- * address in `base` and `offset` into `rax`, with the other half of the word filled in: `movsxd`
- * copies the sign of an `I32`, and a `mov` of 32 bits makes the half of a `U32` and of an `F32`
- * zero. Only these 4 bytes are read, wherever the value is, because C writes no more through a
- * pointer, and the upper half of an argument that C passes is not defined.
+ * Loads the bytes of a value of `type`, for which `x64_type_is_narrow_number` is true, at the
+ * address in `base` and `offset` into `rax`, with the rest of the word filled in: with the sign for
+ * a signed integer, and with zeros for the others. Only these bytes are read, wherever the value
+ * is, because C writes no more through a pointer, the upper bits of an argument that C passes are
+ * not defined, and the bytes after it can be another field.
  */
-static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset) {
-    assert(x64_type_is_word_of_32(type));
+static void x64_narrow_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset) {
+    assert(x64_type_is_narrow_number(type));
 
-    if (type.kind == X64_TYPE_KIND_I32) {
+    bool is_signed = type.kind == X64_TYPE_KIND_I32;
+    size_t size = x64_type_scalar_bytes(type);
+    if (size == 1) {
+        x64_write_memory_two_byte(builder,
+                                  is_signed ? X64_OPCODE_TWO_BYTE_MOVSX_BYTE
+                                            : X64_OPCODE_TWO_BYTE_MOVZX_BYTE,
+                                  X64_REGISTER_RAX, base, offset);
+    } else if (size == 2) {
+        x64_write_memory_two_byte(builder,
+                                  is_signed ? X64_OPCODE_TWO_BYTE_MOVSX_WORD
+                                            : X64_OPCODE_TWO_BYTE_MOVZX_WORD,
+                                  X64_REGISTER_RAX, base, offset);
+    } else if (is_signed) {
         x64_write_memory(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RAX, base, offset);
     } else {
         x64_write_memory_32(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, base, offset);
@@ -6225,9 +6296,67 @@ static void x64_c_word_load(X64_Builder *builder, X64_Type type, byte base, int3
 }
 
 /**
+ * Stores the bytes of a value of `type` that is in `rax` at the address in `base` and `offset`: as
+ * many as `x64_type_scalar_bytes` says, so that nothing beside them is written.
+ */
+static void x64_scalar_store(X64_Builder *builder, X64_Type type, byte base, int32_t offset) {
+    size_t size = x64_type_scalar_bytes(type);
+    if (size == 1) {
+        x64_write_memory(builder, X64_OPCODE_STORE_BYTE, X64_REGISTER_RAX, base, offset);
+    } else if (size == 2) {
+        // The prefix that makes the move of 32 bits one of 16 comes before the others.
+        x64_write_byte(&builder->writer, X64_PREFIX_OPERAND_SIZE);
+        x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
+    } else if (size == X64_C_WORD_SIZE_BYTES) {
+        x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
+    } else {
+        x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
+    }
+}
+
+/**
+ * Cuts the number in `rax` down to the integer type `type` and fills in the rest of the word again,
+ * with the sign or with zeros, and leaves it in `target`, which is `rax` or `rcx`. A number that is
+ * in the type is not changed by it.
+ */
+static void x64_extend_write(X64_Builder *builder, X64_Type type, byte target) {
+    assert(target == X64_REGISTER_RAX || target == X64_REGISTER_RCX);
+
+    bool is_signed = type.kind == X64_TYPE_KIND_I32;
+    size_t size = x64_type_scalar_bytes(type);
+    // The byte that says the registers: from `rax` into `target`.
+    byte registers = (byte)(0xC0 | (target << 3));
+    if (size == X64_C_WORD_SIZE_BYTES) {
+        if (is_signed) {
+            x64_write_registers(builder, X64_OPCODE_MOVSXD, target, X64_REGISTER_RAX);
+        } else if (target == X64_REGISTER_RAX) {
+            x64_write_zero_extend(builder);
+        } else {
+            // `mov ecx, eax`.
+            x64_write_byte(&builder->writer, 0x89);
+            x64_write_byte(&builder->writer, 0xC1);
+        }
+        return;
+    }
+    // `movsx rcx, al`, `movsx rcx, ax`, `movzx ecx, al` and `movzx ecx, ax`, and the same of `rax`.
+    if (is_signed) {
+        x64_write_byte(&builder->writer, X64_REX_WIDE);
+    }
+    x64_write_byte(&builder->writer, X64_OPCODE_TWO_BYTE);
+    if (is_signed) {
+        x64_write_byte(&builder->writer, size == 1 ? X64_OPCODE_TWO_BYTE_MOVSX_BYTE
+                                                   : X64_OPCODE_TWO_BYTE_MOVSX_WORD);
+    } else {
+        x64_write_byte(&builder->writer, size == 1 ? X64_OPCODE_TWO_BYTE_MOVZX_BYTE
+                                                   : X64_OPCODE_TWO_BYTE_MOVZX_WORD);
+    }
+    x64_write_byte(&builder->writer, registers);
+}
+
+/**
  * Puts the value of `type` that is in memory at the address in `base` on the stack of values. A
- * `Byte` is one byte there, which `movzx` widens to its word, a number of 32 bits is loaded with
- * `x64_c_word_load`, and every other value is its words.
+ * `Byte` is one byte there, which `movzx` widens to its word, a number of fewer than 64 bits is
+ * loaded with `x64_narrow_load`, a struct is its bytes, and every other value is its words.
  * `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
@@ -6235,7 +6364,7 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
 
     size_t word_count = x64_type_word_count(builder, type);
     int32_t target = x64_stack_push(builder, word_count);
-    if (type.kind == X64_TYPE_KIND_STRUCT && x64_struct_is_c(builder, type.definition)) {
+    if (type.kind == X64_TYPE_KIND_STRUCT) {
         // Only its own bytes: the memory after it can be the next field or element.
         x64_bytes_copy(builder, base, 0, X64_REGISTER_RBP, target,
                        x64_struct_size_exact(builder, type.definition));
@@ -6247,8 +6376,8 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
     }
-    if (x64_type_is_word_of_32(type)) {
-        x64_c_word_load(builder, type, base, 0);
+    if (x64_type_is_narrow_number(type)) {
+        x64_narrow_load(builder, type, base, 0);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
     }
@@ -6263,9 +6392,9 @@ static void x64_memory_load(X64_Builder *builder, X64_Type type, byte base) {
 /**
  * Puts the value of `type` that is in memory at the address in `base` on the stack of values, as
  * its words, also for a `Byte`, which is a word in the place of a variable, see `x64_memory_load`.
- * A number of 32 bits is the exception: C can have written the variable through a pointer, as 4
- * bytes, and the upper half of a parameter that C passes is not defined, so only its 4 bytes are
- * read.
+ * A number of fewer than 64 bits is the exception: it can have been written through a pointer,
+ * which writes its own bytes only, and the upper bits of a parameter that C passes are not defined,
+ * so only its bytes are read.
  * `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base) {
@@ -6273,8 +6402,8 @@ static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base
 
     size_t word_count = x64_type_word_count(builder, type);
     int32_t target = x64_stack_push(builder, word_count);
-    if (x64_type_is_word_of_32(type)) {
-        x64_c_word_load(builder, type, base, 0);
+    if (x64_type_is_narrow_number(type)) {
+        x64_narrow_load(builder, type, base, 0);
         x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, X64_REGISTER_RBP, target);
         return;
     }
@@ -6295,8 +6424,8 @@ static void x64_memory_load_words(X64_Builder *builder, X64_Type type, byte base
 
 /**
  * Moves the value of `type` on the top of the stack of values to the memory at the address in
- * `base`, and takes it off the stack: a `Byte` is stored as one byte, a type of C of 4 bytes as
- * its 4 bytes, and every other value as its words. `base` is `r10` or `r11`, which the copy does not use.
+ * `base`, and takes it off the stack: a value of one word is stored as its own bytes, see
+ * `x64_scalar_store`, a struct as its bytes, and every other value as its words. `base` is `r10` or `r11`, which the copy does not use.
  */
 static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
     assert(base == X64_REGISTER_R10 || base == X64_REGISTER_R11);
@@ -6304,7 +6433,7 @@ static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
     size_t word_count = x64_type_word_count(builder, type);
     int32_t source = x64_stack_displacement(builder, builder->stack_words - word_count,
                                             word_count);
-    if (type.kind == X64_TYPE_KIND_STRUCT && x64_struct_is_c(builder, type.definition)) {
+    if (type.kind == X64_TYPE_KIND_STRUCT) {
         x64_bytes_copy(builder, X64_REGISTER_RBP, source, base, 0,
                        x64_struct_size_exact(builder, type.definition));
         x64_stack_pop(builder, word_count);
@@ -6314,10 +6443,8 @@ static void x64_memory_store(X64_Builder *builder, X64_Type type, byte base) {
         int32_t offset = (int32_t)(i * X64_WORD_SIZE_BYTES);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
                          source + offset);
-        if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
-            x64_write_memory(builder, X64_OPCODE_STORE_BYTE, X64_REGISTER_RAX, base, offset);
-        } else if (x64_type_is_c_word(type)) {
-            x64_write_memory_32(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
+        if (word_count == 1) {
+            x64_scalar_store(builder, type, base, offset);
         } else {
             x64_write_memory(builder, X64_OPCODE_STORE, X64_REGISTER_RAX, base, offset);
         }
@@ -6490,10 +6617,8 @@ static bool x64_operation_write(X64_Builder *builder, X64_Expression_Frame const
         assert(false);
         break;
     }
-    if (operand_type.kind == X64_TYPE_KIND_I32) {
-        x64_i32_wrap_write(builder, node_type == AST_NODE_TYPE_DIVISION);
-    } else if (operand_type.kind == X64_TYPE_KIND_U32) {
-        x64_write_zero_extend(builder);
+    if (operand_type.kind == X64_TYPE_KIND_I32 || operand_type.kind == X64_TYPE_KIND_U32) {
+        x64_wrap_write(builder, operand_type, node_type == AST_NODE_TYPE_DIVISION);
     }
 
     x64_stack_pop(builder, builder->stack_words - frame->stack_start);
@@ -6605,10 +6730,8 @@ static bool x64_shift_write(X64_Builder *builder, X64_Expression_Frame const *fr
                      type.kind == X64_TYPE_KIND_I64;
     x64_write_shift(builder, node_type, is_signed);
 
-    if (type.kind == X64_TYPE_KIND_I32) {
-        x64_i32_wrap_write(builder, false);
-    } else if (type.kind == X64_TYPE_KIND_U32) {
-        x64_write_zero_extend(builder);
+    if (type.kind == X64_TYPE_KIND_I32 || type.kind == X64_TYPE_KIND_U32) {
+        x64_wrap_write(builder, type, false);
     } else if (type.kind == X64_TYPE_KIND_BYTE) {
         x64_write_zero_extend_byte(builder);
     }
@@ -6706,22 +6829,22 @@ static bool x64_short_circuit_end(X64_Builder *builder, X64_Expression_Frame con
 }
 
 /**
- * Writes what an operation of two `I32` values needs after it, which was done on the 64 bits of
- * their words: an `I32` is kept in a word as its number with its sign filled in, so that the
- * comparison and the other operations are the ones of an `Int`, and the result is made the same
- * with `movsxd rax, eax`, which cuts it down to 32 bits and fills it in again, so it wraps around
- * as 32 bits do. A division of the smallest number by -1 is 2147483648, which is not an `I32`, and
- * traps instead, as it does in an `Int` and in the other target: `movsxd rcx, eax` and a `cmp` that
- * traps unless the result was not changed.
+ * Writes what an operation of two values of `type`, an integer of 32 bits or fewer, needs after it,
+ * which was done on the 64 bits of their words: such a number is kept in a word with its sign
+ * filled in or with zeros above it, so that the comparison and the other operations are the ones of
+ * an `Int`, and the result is made the same, see `x64_extend_write`, so it wraps around as the bits
+ * of its type do. A division of the smallest signed number by -1 is not a number of the type, and
+ * traps instead, as it does in an `Int` and in the other target: the program traps unless cutting
+ * the result down does not change it.
  */
-static void x64_i32_wrap_write(X64_Builder *builder, bool is_division) {
-    if (is_division) {
-        x64_write_registers(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RCX, X64_REGISTER_RAX);
+static void x64_wrap_write(X64_Builder *builder, X64_Type type, bool is_division) {
+    if (is_division && type.kind == X64_TYPE_KIND_I32) {
+        x64_extend_write(builder, type, X64_REGISTER_RCX);
         x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
         x64_write_trap_unless(builder, X64_CONDITION_EQUAL);
         return;
     }
-    x64_write_registers(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RAX, X64_REGISTER_RAX);
+    x64_extend_write(builder, type, X64_REGISTER_RAX);
 }
 
 /**
@@ -6741,6 +6864,9 @@ static Str x64_comparison_type_text(X64_Builder const *builder, X64_Type type) {
             shape = 2;
         }
         return x64_c_type_text(type.element_kind, shape);
+    }
+    if (type.element_narrow_bytes != 0) {
+        return x64_type_text(builder, type);
     }
     switch (type.element_kind) {
     case X64_TYPE_KIND_BOOL:
@@ -7179,13 +7305,16 @@ static void x64_bytes_comparison_write(X64_Builder *builder, X64_Expression_Fram
     uint32_t loop = (uint32_t)(builder->writer.length - builder->text_start);
     x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RAX, X64_REGISTER_RAX);
     x64_jump_write(builder, X64_CONDITION_EQUAL, &same_jumps);
-    if (stride == 1) {
-        x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RCX,
-                                  X64_REGISTER_R10, 0);
-        x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RDX,
-                                  X64_REGISTER_R11, 0);
+    // Exactly the bytes of an element are read, and both are widened with zeros.
+    if (stride == 1 || stride == 2) {
+        byte opcode = stride == 1 ? X64_OPCODE_TWO_BYTE_MOVZX_BYTE
+                                  : X64_OPCODE_TWO_BYTE_MOVZX_WORD;
+        x64_write_memory_two_byte(builder, opcode, X64_REGISTER_RCX, X64_REGISTER_R10, 0);
+        x64_write_memory_two_byte(builder, opcode, X64_REGISTER_RDX, X64_REGISTER_R11, 0);
+    } else if (stride == X64_C_WORD_SIZE_BYTES) {
+        x64_write_memory_32(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_R10, 0);
+        x64_write_memory_32(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_R11, 0);
     } else {
-        // An element is a word.
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_R10, 0);
         x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RDX, X64_REGISTER_R11, 0);
     }
@@ -7392,13 +7521,10 @@ static bool x64_call_write(X64_Builder *builder, X64_Expression_Frame const *fra
             x64_write_float_move(builder, return_type.kind, false, X64_REGISTER_XMM0,
                                  X64_REGISTER_RAX);
         }
-        if (return_type.kind == X64_TYPE_KIND_I32) {
-            // A procedure of the C library that returns an `int` leaves it in `eax`, and what is in
-            // the upper half of `rax` is not said, so the sign is filled in from the lower one.
-            x64_write_registers(builder, X64_OPCODE_MOVSXD, X64_REGISTER_RAX, X64_REGISTER_RAX);
-        } else if (return_type.kind == X64_TYPE_KIND_U32) {
-            // An `unsigned int` is in `eax` the same way, and its upper half is made zero.
-            x64_write_zero_extend(builder);
+        if (return_type.kind == X64_TYPE_KIND_I32 || return_type.kind == X64_TYPE_KIND_U32) {
+            // A procedure of the C library that returns an `int` or a smaller number leaves it in
+            // the low bits of `rax`, and what is above them is not said, so it is filled in.
+            x64_extend_write(builder, return_type, X64_REGISTER_RAX);
         } else if (x64_type_is_c_bool(return_type)) {
             // A `bool` is in `al`, and the rest of `rax` is not said, so it is made zero.
             x64_write_zero_extend_byte(builder);
@@ -8418,16 +8544,17 @@ static X64_Type x64_expression_type_for(X64_Builder const *builder, Ast_Node_Ind
         wanted.kind == X64_TYPE_KIND_BYTE) {
         return wanted;
     }
-    if (constant.status == CONSTANT_STATUS_OK && constant_is_i32(constant) &&
-        wanted.kind == X64_TYPE_KIND_I32) {
-        return wanted;
+    if (constant.status == CONSTANT_STATUS_OK && constant.type == CONSTANT_TYPE_UNTYPED_INTEGER &&
+        (wanted.kind == X64_TYPE_KIND_I32 || wanted.kind == X64_TYPE_KIND_U32)) {
+        int64_t lowest = 0;
+        int64_t highest = 0;
+        if (constant_type_range(x64_integer_constant_type(wanted), &lowest, &highest) &&
+            constant.integer >= lowest && constant.integer <= highest) {
+            return wanted;
+        }
     }
     if (constant.status == CONSTANT_STATUS_OK && constant.type == CONSTANT_TYPE_UNTYPED_INTEGER &&
         wanted.kind == X64_TYPE_KIND_I64) {
-        return wanted;
-    }
-    if (constant.status == CONSTANT_STATUS_OK && constant_is_u32(constant) &&
-        wanted.kind == X64_TYPE_KIND_U32) {
         return wanted;
     }
     if (constant.status == CONSTANT_STATUS_OK && constant_is_u64(constant) &&
@@ -8597,6 +8724,14 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
             return x64_type_make(X64_TYPE_KIND_F32);
         case CONSTANT_TYPE_F64:
             return x64_type_make(X64_TYPE_KIND_F64);
+        case CONSTANT_TYPE_I8:
+            return x64_type_make_narrow(X64_TYPE_KIND_I32, 1);
+        case CONSTANT_TYPE_I16:
+            return x64_type_make_narrow(X64_TYPE_KIND_I32, 2);
+        case CONSTANT_TYPE_U8:
+            return x64_type_make_narrow(X64_TYPE_KIND_U32, 1);
+        case CONSTANT_TYPE_U16:
+            return x64_type_make_narrow(X64_TYPE_KIND_U32, 2);
         case CONSTANT_TYPE_I32:
             return x64_type_make(X64_TYPE_KIND_I32);
         case CONSTANT_TYPE_I64:
@@ -8679,8 +8814,9 @@ static X64_Type x64_leaf_type(X64_Builder const *builder, Ast_Node_Index express
             if (str_equals(name, STR("bytes_to_str"))) {
                 return x64_type_make(X64_TYPE_KIND_STR);
             }
-            if (str_equals(name, STR("int_to_i32"))) {
-                return x64_type_make(X64_TYPE_KIND_I32);
+            Constant_Type converted = CONSTANT_TYPE_INT;
+            if (constant_int_conversion_find(name, &converted)) {
+                return x64_converted_type(converted);
             }
             if (x64_call_gives_built_in_pair(builder, expression)) {
                 // Two values that no procedure returns, so there is no procedure to say so: a
@@ -9023,10 +9159,7 @@ static Ast_Node_Index x64_struct_find(X64_Builder const *builder, Str name) {
 }
 
 /**
- * Returns whether the struct `struct_node` has the layout of C: the fields are at the places that C
- * gives them, each at a multiple of its own alignment, and the struct is as large as C makes it,
- * which is a multiple of its widest alignment, see `x64_c_struct_measure`. It is on the stack of
- * values, and in the frame, as the words that hold its bytes.
+ * Returns whether C sees the struct `struct_node` by value, see `x64_c_structs_collect`.
  */
 static bool x64_struct_is_c(X64_Builder const *builder, Ast_Node_Index struct_node) {
     for (size_t i = 0; i < builder->c_struct_count; i += 1) {
@@ -9038,8 +9171,8 @@ static bool x64_struct_is_c(X64_Builder const *builder, Ast_Node_Index struct_no
 }
 
 /**
- * Makes the struct `struct_node` one that has the layout of C, and so do the structs that are its
- * fields. Returns false when there are more of them than `X64_C_STRUCT_COUNT_MAX`.
+ * Records that C sees the struct `struct_node` by value, and so the structs that are its fields.
+ * Returns false when there are more of them than `X64_C_STRUCT_COUNT_MAX`.
  */
 static bool x64_c_struct_add(X64_Builder *builder, Ast_Node_Index struct_node) {
     if (x64_struct_is_c(builder, struct_node)) {
@@ -9063,9 +9196,9 @@ static bool x64_c_struct_add(X64_Builder *builder, Ast_Node_Index struct_node) {
 }
 
 /**
- * Infers which structs have the layout of C: a struct that a foreign procedure takes or returns by
- * value, and every struct inside it. The C library cannot read any other layout. A struct that a
- * foreign procedure only points to keeps the layout of Mialu. Returns false after it recorded an
+ * Finds the structs that C sees by value: a struct that a foreign procedure takes or returns by
+ * value, and every struct inside it. Every struct has the layout of C, but these can only have
+ * fields of types that C has too, see `x64_structs_check`. Returns false after it recorded an
  * error.
  */
 static bool x64_c_structs_collect(X64_Builder *builder) {
@@ -9112,94 +9245,116 @@ static bool x64_c_structs_collect(X64_Builder *builder) {
 }
 
 /**
- * Sets `*size` and `*alignment` to the size and the alignment in bytes that a field of `type` has
- * in a struct of the layout of C, and returns true, or returns false for a type that C has no
- * field of that Mialu can read: a `Byte` and a `C_Bool` are one byte, the types of C of 4 bytes are
- * 4, and an `Int`, a number of 64 bits, a pointer, a `C_Str` and a pointer to a procedure are 8,
- * and a struct is as large as it is for C. `depth` is how far inside structs the type is.
+ * Sets `*size` and `*alignment` to the bytes that a value of `type`, which is not a struct, takes
+ * as a field of a struct, and the multiple of bytes that it starts at. A number that says its size
+ * takes as many bytes as it says, as do a `Byte` and the types of C, and each of these starts at a
+ * multiple of its size. A `Str` and an array slice are two words, a dynamic array is four, and
+ * every other value is one word.
  */
-static bool x64_c_type_measure(X64_Builder const *builder, X64_Type type, size_t depth,
-                               size_t *size, size_t *alignment) {
-    if (type.kind == X64_TYPE_KIND_BYTE || x64_type_is_c_bool(type)) {
-        *size = 1;
-        *alignment = 1;
-        return true;
-    }
-    if (x64_type_is_c_word(type)) {
-        *size = X64_C_WORD_SIZE_BYTES;
-        *alignment = X64_C_WORD_SIZE_BYTES;
-        return true;
-    }
-    switch (type.kind) {
-    case X64_TYPE_KIND_C_STR:
-    case X64_TYPE_KIND_F64:
-    case X64_TYPE_KIND_I64:
-    case X64_TYPE_KIND_INT:
-    case X64_TYPE_KIND_POINTER:
-    case X64_TYPE_KIND_PROCEDURE:
-    case X64_TYPE_KIND_U64:
-        *size = X64_WORD_SIZE_BYTES;
+static void x64_type_measure(X64_Builder const *builder, X64_Type type, size_t *size,
+                             size_t *alignment) {
+    assert(type.kind != X64_TYPE_KIND_STRUCT);
+
+    (void)builder;
+    if (type.kind == X64_TYPE_KIND_STR || type.kind == X64_TYPE_KIND_SLICE) {
+        *size = 2 * X64_WORD_SIZE_BYTES;
         *alignment = X64_WORD_SIZE_BYTES;
-        return true;
-    case X64_TYPE_KIND_STRUCT:
-        return x64_c_struct_measure(builder, type.definition, depth + 1, size, alignment);
-    default:
-        break;
+        return;
+    }
+    if (type.kind == X64_TYPE_KIND_DYNAMIC) {
+        *size = X64_DYNAMIC_WORD_COUNT * X64_WORD_SIZE_BYTES;
+        *alignment = X64_WORD_SIZE_BYTES;
+        return;
+    }
+    *size = x64_type_scalar_bytes(type);
+    *alignment = *size;
+}
+
+/**
+ * Sets `*size` and `*alignment` of the struct `struct_node`, which is laid out as C lays out a
+ * struct: each field is placed at the next multiple of its alignment, the alignment of the struct
+ * is the widest of its fields, and its size is made a multiple of that. The struct is walked without
+ * recursion, with the field that is next in each struct that is open, as deep as
+ * `X64_STRUCT_DEPTH_MAX`. Returns false when the structs are inside each other deeper than that,
+ * which is the case for a struct that contains itself.
+ */
+static bool x64_struct_measure(X64_Builder const *builder, Ast_Node_Index struct_node,
+                               size_t *size, size_t *alignment) {
+    assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
+
+    Ast_Node_Index next_fields[X64_STRUCT_DEPTH_MAX];
+    size_t places[X64_STRUCT_DEPTH_MAX];
+    size_t widest[X64_STRUCT_DEPTH_MAX];
+    size_t depth = 1;
+    next_fields[0] = builder->nodes[struct_node].first_child;
+    places[0] = 0;
+    widest[0] = 1;
+    for (size_t step = 0; step < X64_STRUCT_STEP_MAX; step += 1) {
+        size_t top = depth - 1;
+        Ast_Node_Index field = next_fields[top];
+        size_t field_size = 0;
+        size_t field_alignment = 1;
+        if (field == AST_NODE_INDEX_NONE) {
+            // The struct is done, and is a field of the one that has it, which it is placed in.
+            field_alignment = widest[top];
+            field_size = (places[top] + field_alignment - 1) / field_alignment * field_alignment;
+            if (top == 0) {
+                *size = field_size;
+                *alignment = field_alignment;
+                return true;
+            }
+            depth -= 1;
+            top -= 1;
+        } else {
+            next_fields[top] = builder->nodes[field].next_sibling;
+            X64_Type type = x64_type_of_node(builder, builder->nodes[field].first_child);
+            if (type.kind == X64_TYPE_KIND_STRUCT) {
+                if (depth == X64_STRUCT_DEPTH_MAX) {
+                    return false;
+                }
+                next_fields[depth] = builder->nodes[type.definition].first_child;
+                places[depth] = 0;
+                widest[depth] = 1;
+                depth += 1;
+                continue;
+            }
+            x64_type_measure(builder, type, &field_size, &field_alignment);
+        }
+        places[top] = (places[top] + field_alignment - 1) / field_alignment * field_alignment +
+                      field_size;
+        if (field_alignment > widest[top]) {
+            widest[top] = field_alignment;
+        }
     }
     return false;
 }
 
 /**
- * Sets `*size` and `*alignment` of the struct `struct_node`, which has the layout of C: each field
- * is placed at the next multiple of its alignment, the alignment of the struct is the widest of its
- * fields, and its size is made a multiple of that, as C does. Returns false when a field is not of
- * a type that `x64_c_type_measure` knows, or the structs are inside each other deeper than
- * `X64_STRUCT_DEPTH_MAX`, which a struct that contains itself is.
+ * Returns whether C has a field that is laid out and read as a field of `type` is: a `Byte`, a
+ * `C_Bool`, a number, a pointer, a `C_Str`, a pointer to a procedure or a struct. A `Bool` is a
+ * word, which a `bool` of C is not.
  */
-static bool x64_c_struct_measure(X64_Builder const *builder, Ast_Node_Index struct_node,
-                                 size_t depth, size_t *size, size_t *alignment) {
-    assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
-
-    if (depth > X64_STRUCT_DEPTH_MAX) {
-        return false;
+static bool x64_type_is_field_of_c(X64_Type type) {
+    if (x64_type_scalar_bytes(type) < X64_WORD_SIZE_BYTES) {
+        return true;
     }
-    size_t place = 0;
-    size_t widest = 1;
-    Ast_Node_Index field = builder->nodes[struct_node].first_child;
-    // Every field is a distinct node, so there cannot be more than there are nodes.
-    for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
-        X64_Type type = x64_type_of_node(builder, builder->nodes[field].first_child);
-        size_t field_size = 0;
-        size_t field_alignment = 1;
-        if (not x64_c_type_measure(builder, type, depth, &field_size, &field_alignment)) {
-            return false;
-        }
-        place = (place + field_alignment - 1) / field_alignment * field_alignment + field_size;
-        if (field_alignment > widest) {
-            widest = field_alignment;
-        }
-        field = builder->nodes[field].next_sibling;
-    }
-    *size = (place + widest - 1) / widest * widest;
-    *alignment = widest;
-    return true;
+    return type.kind == X64_TYPE_KIND_C_STR || type.kind == X64_TYPE_KIND_F64 ||
+           type.kind == X64_TYPE_KIND_I64 || type.kind == X64_TYPE_KIND_INT ||
+           type.kind == X64_TYPE_KIND_POINTER || type.kind == X64_TYPE_KIND_PROCEDURE ||
+           type.kind == X64_TYPE_KIND_STRUCT || type.kind == X64_TYPE_KIND_U64;
 }
 
 /**
- * Returns the size in bytes of the struct `struct_node`: for a struct of the layout of C what C
- * makes it, and for the others 8 bytes for each word. Zero when it cannot be worked out.
+ * Returns the size in bytes of the struct `struct_node`, see `x64_struct_measure`. Zero when it
+ * cannot be worked out.
  */
 static size_t x64_struct_size_exact(X64_Builder const *builder, Ast_Node_Index struct_node) {
-    if (x64_struct_is_c(builder, struct_node)) {
-        size_t size = 0;
-        size_t alignment = 1;
-        if (not x64_c_struct_measure(builder, struct_node, 0, &size, &alignment)) {
-            return 0;
-        }
-        return size;
+    size_t size = 0;
+    size_t alignment = 1;
+    if (not x64_struct_measure(builder, struct_node, &size, &alignment)) {
+        return 0;
     }
-    size_t word_count = x64_struct_word_count(builder, struct_node);
-    return word_count == X64_WORD_COUNT_INVALID ? 0 : word_count * X64_WORD_SIZE_BYTES;
+    return size;
 }
 
 /**
@@ -9273,77 +9428,17 @@ static void x64_argument_slot_load(X64_Builder *builder, X64_Type type, bool is_
 }
 
 /**
- * Returns the number of words of the struct `struct_node`, an `AST_NODE_TYPE_STRUCT_TYPE`, which
- * are the words of its fields one after the other, where a field that is a struct takes the words
- * of its own fields in its place, and nothing else: there is no padding, because every word is 8
- * bytes, so every word is aligned. A `Byte` takes a word too, so that every field is a number of
- * words, and a `Str` takes two. A pointer is one word, and the struct that it points to is not
- * walked, so a struct can have a pointer to itself. The struct is walked without recursion, with
- * the field that is next in each struct that is open, as deep as `X64_STRUCT_DEPTH_MAX`. Returns
- * `X64_WORD_COUNT_INVALID` when the structs are inside each other deeper than that, which is the
- * case for a struct that contains itself, and a field of a type that the target does not have
- * counts as a word, because `x64_structs_check` rejects it.
+ * Returns the number of words of 8 bytes that a value of the struct `struct_node`, an
+ * `AST_NODE_TYPE_STRUCT_TYPE`, takes in the frame and as an argument: as many as its bytes need,
+ * see `x64_struct_measure`. Returns `X64_WORD_COUNT_INVALID` when its size cannot be worked out.
  */
 static size_t x64_struct_word_count(X64_Builder const *builder, Ast_Node_Index struct_node) {
-    assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
-
-    if (x64_struct_is_c(builder, struct_node)) {
-        // The bytes of C, in as many words as they need.
-        size_t size = 0;
-        size_t alignment = 1;
-        if (not x64_c_struct_measure(builder, struct_node, 0, &size, &alignment)) {
-            return X64_WORD_COUNT_INVALID;
-        }
-        return (size + X64_WORD_SIZE_BYTES - 1) / X64_WORD_SIZE_BYTES;
+    size_t size = 0;
+    size_t alignment = 1;
+    if (not x64_struct_measure(builder, struct_node, &size, &alignment)) {
+        return X64_WORD_COUNT_INVALID;
     }
-    Ast_Node_Index next_fields[X64_STRUCT_DEPTH_MAX];
-    size_t depth = 1;
-    next_fields[0] = builder->nodes[struct_node].first_child;
-    size_t count = 0;
-    for (size_t step = 0; depth > 0; step += 1) {
-        if (step == X64_STRUCT_STEP_MAX) {
-            return X64_WORD_COUNT_INVALID;
-        }
-        Ast_Node_Index field = next_fields[depth - 1];
-        if (field == AST_NODE_INDEX_NONE) {
-            depth -= 1;
-            continue;
-        }
-        next_fields[depth - 1] = builder->nodes[field].next_sibling;
-
-        Ast_Node_Index type_node = builder->nodes[field].first_child;
-        Ast_Node_Index nested = AST_NODE_INDEX_NONE;
-        size_t leaf_words = 1;
-        if (builder->nodes[type_node].node_type == AST_NODE_TYPE_STRUCT_TYPE) {
-            nested = type_node;
-        } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_TYPE_NAME) {
-            Str name = builder->nodes[type_node].payload.type_name.name;
-            nested = x64_struct_find(builder, name);
-            if (str_equals(name, STR("Str"))) {
-                leaf_words = 2;
-            }
-        } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_ARRAY_TYPE &&
-                   builder->nodes[type_node].payload.array_type.length_kind ==
-                       AST_ARRAY_LENGTH_OMITTED) {
-            // An array slice is the address of its first element and the number of them.
-            leaf_words = 2;
-        } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_ARRAY_TYPE &&
-                   builder->nodes[type_node].payload.array_type.length_kind ==
-                       AST_ARRAY_LENGTH_DYNAMIC) {
-            // A dynamic array has the room that it has, and where `make` got it, as well.
-            leaf_words = 4;
-        }
-        if (nested == AST_NODE_INDEX_NONE) {
-            count += leaf_words;
-            continue;
-        }
-        if (depth == X64_STRUCT_DEPTH_MAX) {
-            return X64_WORD_COUNT_INVALID;
-        }
-        next_fields[depth] = builder->nodes[nested].first_child;
-        depth += 1;
-    }
-    return count;
+    return (size + X64_WORD_SIZE_BYTES - 1) / X64_WORD_SIZE_BYTES;
 }
 
 size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node_Index root,
@@ -9354,77 +9449,48 @@ size_t x64_struct_size_bytes(Array_Slice nodes, Name_Table definitions, Ast_Node
     assert(root < nodes.length);
     assert(struct_node < nodes.length);
 
-    // Only the tree is looked at to count the words, so the rest of the builder stays empty.
+    // Only the tree is looked at to measure the struct, so the rest of the builder stays empty.
     X64_Builder builder = {
         .nodes = nodes.elements,
         .definitions = definitions,
         .node_count = nodes.length,
         .module = root,
     };
-    if (not x64_c_structs_collect(&builder)) {
+    size_t size = 0;
+    if (not x64_struct_measure(&builder, struct_node, &size, alignment_bytes)) {
         return SIZE_MAX;
     }
-    size_t word_count = x64_struct_word_count(&builder, struct_node);
-    if (word_count == X64_WORD_COUNT_INVALID) {
-        return SIZE_MAX;
-    }
-    *alignment_bytes = X64_STRUCT_ALIGNMENT_BYTES;
-    if (x64_struct_is_c(&builder, struct_node)) {
-        size_t size = 0;
-        x64_c_struct_measure(&builder, struct_node, 0, &size, alignment_bytes);
-    }
-    return x64_struct_size_exact(&builder, struct_node);
+    return size;
 }
 
 /**
  * Finds the field called `name` of the struct `struct_node`, an `AST_NODE_TYPE_STRUCT_TYPE`, and
- * sets `*offset_bytes` to the number of bytes before it in the struct and `*type` to its type: 8
- * for each word of the fields before it, or where the struct has the layout of C, see
- * `x64_c_structs_collect`, as many as C puts before it, after the padding that its alignment
- * needs. Returns false when the struct has no such field.
+ * sets `*offset_bytes` to the number of bytes before it in the struct, after the padding that its
+ * alignment needs, and `*type` to its type. Returns false when the struct has no such field.
  */
 static bool x64_struct_field_find(X64_Builder const *builder, Ast_Node_Index struct_node, Str name,
                                   size_t *offset_bytes, X64_Type *type) {
     assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
 
-    if (x64_struct_is_c(builder, struct_node)) {
-        size_t place = 0;
-        Ast_Node_Index member = builder->nodes[struct_node].first_child;
-        // Every field is a distinct node, so there cannot be more than there are nodes.
-        for (size_t i = 0; i < builder->node_count && member != AST_NODE_INDEX_NONE; i += 1) {
-            X64_Type member_type = x64_type_of_node(builder, builder->nodes[member].first_child);
-            size_t size = 0;
-            size_t alignment = 1;
-            if (not x64_c_type_measure(builder, member_type, 0, &size, &alignment)) {
-                return false;
-            }
-            place = (place + alignment - 1) / alignment * alignment;
-            if (str_equals(builder->nodes[member].payload.field.name, name)) {
-                *offset_bytes = place;
-                *type = member_type;
-                return true;
-            }
-            place += size;
-            member = builder->nodes[member].next_sibling;
-        }
-        return false;
-    }
-
-    size_t offset = 0;
+    size_t place = 0;
     Ast_Node_Index field = builder->nodes[struct_node].first_child;
     // Every field is a distinct node, so there cannot be more than there are nodes.
     for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
         X64_Type field_type = x64_type_of_node(builder, builder->nodes[field].first_child);
+        size_t size = 0;
+        size_t alignment = 1;
+        if (field_type.kind != X64_TYPE_KIND_STRUCT) {
+            x64_type_measure(builder, field_type, &size, &alignment);
+        } else if (not x64_struct_measure(builder, field_type.definition, &size, &alignment)) {
+            return false;
+        }
+        place = (place + alignment - 1) / alignment * alignment;
         if (str_equals(builder->nodes[field].payload.field.name, name)) {
-            *offset_bytes = offset * X64_WORD_SIZE_BYTES;
+            *offset_bytes = place;
             *type = field_type;
             return true;
         }
-        // A value of a dynamic array is two words, but a field has two more, see
-        // `x64_arena_test_write`.
-        offset += field_type.kind == X64_TYPE_KIND_DYNAMIC
-                      ? 4
-                      : x64_type_word_count(builder, field_type);
+        place += size;
         field = builder->nodes[field].next_sibling;
     }
     return false;
@@ -9748,16 +9814,13 @@ static Str x64_union_literal_member(X64_Builder const *builder, Ast_Node_Index l
  * an error.
  */
 static bool x64_structs_check(X64_Builder *builder) {
-    // A struct of the layout of C has only fields that C has too.
+    // A struct that C takes or returns by value has only fields that C has too.
     for (size_t i = 0; i < builder->c_struct_count; i += 1) {
         Ast_Node_Index member = builder->nodes[builder->c_structs[i]].first_child;
         for (size_t j = 0; j < builder->node_count && member != AST_NODE_INDEX_NONE; j += 1) {
             Ast_Node_Index type_node = builder->nodes[member].first_child;
             X64_Type type = x64_type_of_node(builder, type_node);
-            size_t size = 0;
-            size_t alignment = 1;
-            if (type.kind != X64_TYPE_KIND_STRUCT &&
-                not x64_c_type_measure(builder, type, 0, &size, &alignment)) {
+            if (not x64_type_is_field_of_c(type)) {
                 return x64_fail(builder, X64_BUILD_STATUS_TYPE_UNSUPPORTED,
                                 x64_type_subject(builder, type_node));
             }
@@ -9820,6 +9883,8 @@ static X64_Type x64_type_make(X64_Type_Kind kind) {
         .element_depth = 0,
         .is_c = false,
         .element_is_c = false,
+        .narrow_bytes = 0,
+        .element_narrow_bytes = 0,
     };
 }
 
@@ -9850,6 +9915,7 @@ static X64_Type x64_type_pointer_to(X64_Type target) {
         pointer.pointee_kind = target.kind;
         pointer.definition = target.definition;
         pointer.is_c = target.is_c;
+        pointer.narrow_bytes = target.narrow_bytes;
         pointer.depth = 1;
         return pointer;
     }
@@ -9888,6 +9954,7 @@ static X64_Type x64_type_pointee(X64_Type pointer) {
     X64_Type pointee = x64_type_make(pointer.pointee_kind);
     pointee.definition = pointer.definition;
     pointee.is_c = pointer.is_c;
+    pointee.narrow_bytes = pointer.narrow_bytes;
     return pointee;
 }
 
@@ -9903,6 +9970,7 @@ static X64_Type x64_type_element(X64_Type sequence) {
     element.pointee_kind = sequence.element_pointee_kind;
     element.depth = sequence.element_depth;
     element.is_c = sequence.element_is_c;
+    element.narrow_bytes = sequence.element_narrow_bytes;
     return element;
 }
 
@@ -9935,6 +10003,7 @@ static X64_Type x64_type_sequence_of(X64_Type element, X64_Type_Kind kind, int64
     sequence.element_pointee_kind = element.pointee_kind;
     sequence.element_depth = element.depth;
     sequence.element_is_c = element.is_c;
+    sequence.element_narrow_bytes = element.narrow_bytes;
     return sequence;
 }
 
@@ -9952,6 +10021,8 @@ static bool x64_type_equals(X64_Type first, X64_Type second) {
            first.element_definition == second.element_definition &&
            first.depth == second.depth && first.element_depth == second.element_depth &&
            first.is_c == second.is_c && first.element_is_c == second.element_is_c &&
+           first.narrow_bytes == second.narrow_bytes &&
+           first.element_narrow_bytes == second.element_narrow_bytes &&
            is_length_equal;
 }
 
@@ -10028,24 +10099,19 @@ static size_t x64_type_word_count(X64_Builder const *builder, X64_Type type) {
 
 /**
  * Returns the number of bytes that a value of `type` takes in memory as an element of an array or
- * as what a pointer points to: 8 for each of its words, so that every word is aligned, except a
- * `Byte`, which takes one byte, so that an array of bytes is as small as the bytes in it and is
- * what the C library takes as a buffer.
+ * as what a pointer points to: a struct takes its size, see `x64_struct_measure`, a value of one
+ * word takes the bytes of `x64_type_scalar_bytes`, so that an array of numbers is what C takes as
+ * one, and every other value takes 8 bytes for each of its words.
  */
 static size_t x64_type_stride_bytes(X64_Builder const *builder, X64_Type type) {
-    if (type.kind == X64_TYPE_KIND_BYTE) {
-        return 1;
-    }
-    if (x64_type_is_c_bool(type)) {
-        return 1;
-    }
-    if (x64_type_is_c_word(type)) {
-        return X64_C_WORD_SIZE_BYTES;
-    }
-    if (type.kind == X64_TYPE_KIND_STRUCT && x64_struct_is_c(builder, type.definition)) {
+    if (type.kind == X64_TYPE_KIND_STRUCT) {
         return x64_struct_size_exact(builder, type.definition);
     }
-    return x64_type_word_count(builder, type) * X64_WORD_SIZE_BYTES;
+    size_t word_count = x64_type_word_count(builder, type);
+    if (word_count == 1) {
+        return x64_type_scalar_bytes(type);
+    }
+    return word_count * X64_WORD_SIZE_BYTES;
 }
 
 /**
@@ -10109,6 +10175,14 @@ static X64_Type x64_type_of_element_name(X64_Builder const *builder, Str name) {
         base = x64_type_make(X64_TYPE_KIND_F32);
     } else if (str_equals(base_name, STR("F64"))) {
         base = x64_type_make(X64_TYPE_KIND_F64);
+    } else if (str_equals(base_name, STR("I8"))) {
+        base = x64_type_make_narrow(X64_TYPE_KIND_I32, 1);
+    } else if (str_equals(base_name, STR("I16"))) {
+        base = x64_type_make_narrow(X64_TYPE_KIND_I32, 2);
+    } else if (str_equals(base_name, STR("U8"))) {
+        base = x64_type_make_narrow(X64_TYPE_KIND_U32, 1);
+    } else if (str_equals(base_name, STR("U16"))) {
+        base = x64_type_make_narrow(X64_TYPE_KIND_U32, 2);
     } else if (str_equals(base_name, STR("I32"))) {
         base = x64_type_make(X64_TYPE_KIND_I32);
     } else if (str_equals(base_name, STR("I64"))) {
@@ -10534,6 +10608,58 @@ static X64_Type x64_type_make_c(X64_Type_Kind kind) {
 }
 
 /**
+ * Returns the integer type of `bytes` bytes, 1 or 2, that is signed for `X64_TYPE_KIND_I32` as
+ * `kind` and unsigned for `X64_TYPE_KIND_U32`: an `I8`, an `I16`, a `U8` or a `U16`. It works as
+ * the type of 32 bits of its kind does, with a range of its own.
+ */
+static X64_Type x64_type_make_narrow(X64_Type_Kind kind, uint8_t bytes) {
+    assert(kind == X64_TYPE_KIND_I32 || kind == X64_TYPE_KIND_U32);
+    assert(bytes == 1 || bytes == 2);
+
+    X64_Type type = x64_type_make(kind);
+    type.narrow_bytes = bytes;
+    return type;
+}
+
+/**
+ * Returns the type of this target of what a conversion of an `Int` gives, `I8`, `I16`, `I32`, `U8`
+ * or `U16` as the analysis names it, see `constant_int_conversion_find`.
+ */
+static X64_Type x64_converted_type(Constant_Type type) {
+    switch (type) {
+    case CONSTANT_TYPE_I8:
+        return x64_type_make_narrow(X64_TYPE_KIND_I32, 1);
+    case CONSTANT_TYPE_I16:
+        return x64_type_make_narrow(X64_TYPE_KIND_I32, 2);
+    case CONSTANT_TYPE_U8:
+        return x64_type_make_narrow(X64_TYPE_KIND_U32, 1);
+    case CONSTANT_TYPE_U16:
+        return x64_type_make_narrow(X64_TYPE_KIND_U32, 2);
+    default:
+        break;
+    }
+    assert(type == CONSTANT_TYPE_I32);
+    return x64_type_make(X64_TYPE_KIND_I32);
+}
+
+/**
+ * Returns the integer type, as the analysis names it, of `type`, an integer of 32 bits or fewer
+ * that is not a type of C.
+ */
+static Constant_Type x64_integer_constant_type(X64_Type type) {
+    assert(type.kind == X64_TYPE_KIND_I32 || type.kind == X64_TYPE_KIND_U32);
+
+    bool is_signed = type.kind == X64_TYPE_KIND_I32;
+    if (type.narrow_bytes == 1) {
+        return is_signed ? CONSTANT_TYPE_I8 : CONSTANT_TYPE_U8;
+    }
+    if (type.narrow_bytes == 2) {
+        return is_signed ? CONSTANT_TYPE_I16 : CONSTANT_TYPE_U16;
+    }
+    return is_signed ? CONSTANT_TYPE_I32 : CONSTANT_TYPE_U32;
+}
+
+/**
  * Returns the type of this target of `type`, the type of the argument or of the first value of a
  * conversion to a type of C: a float or an integer of 32 or 64 bits, or a type of C.
  */
@@ -10662,6 +10788,18 @@ static Str x64_c_type_text(X64_Type_Kind kind, int shape) {
 static Str x64_type_text(X64_Builder const *builder, X64_Type type) {
     if (type.is_c && type.kind != X64_TYPE_KIND_POINTER) {
         return x64_c_type_text(type.kind, 0);
+    }
+    if (type.narrow_bytes != 0) {
+        switch (x64_integer_constant_type(type)) {
+        case CONSTANT_TYPE_I8:
+            return STR("I8");
+        case CONSTANT_TYPE_I16:
+            return STR("I16");
+        case CONSTANT_TYPE_U8:
+            return STR("U8");
+        default:
+            return STR("U16");
+        }
     }
     switch (type.kind) {
     case X64_TYPE_KIND_ARRAY:
@@ -11904,6 +12042,17 @@ static void x64_debug_unit_write(X64_Builder *builder, size_t text_size_bytes) {
     x64_write_string(writer, STR("Int"));
     x64_write_byte(writer, X64_DWARF_ENCODING_SIGNED);
     x64_write_byte(writer, X64_WORD_SIZE_BYTES);
+    // The integers of 8 and 16 bits, whose bytes are the lower ones of their words.
+    uint32_t *const narrow_types[] = {&types.i8_type, &types.i16_type, &types.u8_type,
+                                      &types.u16_type};
+    Str const narrow_names[] = {STR("I8"), STR("I16"), STR("U8"), STR("U16")};
+    for (size_t i = 0; i < sizeof(narrow_types) / sizeof(narrow_types[0]); i += 1) {
+        *narrow_types[i] = (uint32_t)(writer->length - unit_start);
+        x64_write_unsigned_leb128(writer, X64_DWARF_ABBREVIATION_BASE_TYPE);
+        x64_write_string(writer, narrow_names[i]);
+        x64_write_byte(writer, i < 2 ? X64_DWARF_ENCODING_SIGNED : X64_DWARF_ENCODING_UNSIGNED);
+        x64_write_byte(writer, (byte)(1 + i % 2));
+    }
     // An `I32` is a word with its sign filled in, so its 4 bytes are the lower ones, which is where
     // a debugger reads a number of 4 bytes.
     types.i32_type = (uint32_t)(writer->length - unit_start);
@@ -12464,7 +12613,14 @@ static uint32_t x64_debug_address_rva(X64_Builder const *builder, size_t code_of
  */
 static uint32_t x64_debug_type_reference(X64_Builder const *builder, X64_Debug_Types types,
                                          X64_Type_Kind kind, Ast_Node_Index definition,
-                                         bool is_c) {
+                                         bool is_c, uint8_t narrow_bytes) {
+    if (narrow_bytes != 0) {
+        if (kind == X64_TYPE_KIND_I32) {
+            return narrow_bytes == 1 ? types.i8_type : types.i16_type;
+        }
+        assert(kind == X64_TYPE_KIND_U32);
+        return narrow_bytes == 1 ? types.u8_type : types.u16_type;
+    }
     if (is_c) {
         if (kind == X64_TYPE_KIND_BOOL) {
             return types.c_bool_type;
@@ -12582,7 +12738,8 @@ static uint32_t x64_debug_scalar_type_write(X64_Builder *builder, X64_Debug_Type
         return x64_debug_pointers_write(builder, types, procedure, 1);
     }
     if (type.kind != X64_TYPE_KIND_POINTER) {
-        return x64_debug_type_reference(builder, types, type.kind, type.definition, type.is_c);
+        return x64_debug_type_reference(builder, types, type.kind, type.definition, type.is_c,
+                                        type.narrow_bytes);
     }
     // A pointer to a pointer to a procedure has one caret more than the pointer to the procedure.
     if (type.pointee_kind == X64_TYPE_KIND_PROCEDURE) {
@@ -12590,7 +12747,8 @@ static uint32_t x64_debug_scalar_type_write(X64_Builder *builder, X64_Debug_Type
         return x64_debug_pointers_write(builder, types, procedure, type.depth + 1);
     }
     uint32_t pointee = x64_debug_type_reference(builder, types, type.pointee_kind,
-                                                type.definition, type.is_c);
+                                                type.definition, type.is_c,
+                                                type.narrow_bytes);
     return x64_debug_pointers_write(builder, types, pointee, type.depth);
 }
 
@@ -12628,11 +12786,11 @@ static uint32_t x64_debug_subroutine_write(X64_Builder *builder, X64_Debug_Types
         result_reference = x64_debug_pointers_write(
             builder, types,
             x64_debug_type_reference(builder, types, result.pointee_kind, result.definition,
-                                     result.is_c),
+                                     result.is_c, result.narrow_bytes),
             result.depth);
     } else if (result.kind != X64_TYPE_KIND_NONE) {
         result_reference = x64_debug_type_reference(builder, types, result.kind,
-                                                    result.definition, result.is_c);
+                                                    result.definition, result.is_c, result.narrow_bytes);
     }
     uint32_t place = (uint32_t)(writer->length - types.unit_start);
     if (result_reference == 0) {

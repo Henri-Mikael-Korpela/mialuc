@@ -1,8 +1,7 @@
-// Structs, whose fields are one word after the other: struct literals, fields that are read and
-// assigned through variables, parameters, elements and pointers, structs inside structs, also
-// without a name, structs in arrays, and structs as parameters and results, which are passed as
-// their words. The results are the ones that the language specification gives. The exit code of
-// the program is the number of wrong results, 0.
+// Structs: struct literals, fields that are read and assigned through variables, parameters,
+// elements and pointers, structs inside structs, also without a name, structs in arrays, and
+// structs as parameters and results. The results are the ones that the language specification
+// gives. The exit code of the program is the number of wrong results, 0.
 
 package struct_records
 

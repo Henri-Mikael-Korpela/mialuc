@@ -58,6 +58,10 @@ enum {
      */
     WASM_C_WORD_SIZE_BYTES = 4,
     /**
+     * The largest code point, which is what a `Rune` holds.
+     */
+    WASM_RUNE_MAX = 0x10FFFF,
+    /**
      * The largest number a `Byte` holds.
      */
     WASM_BYTE_MAX = 255,
@@ -247,6 +251,11 @@ typedef struct {
     // memory, see `wasm_type_stride_bytes`. `element_is_c` says the same of the elements.
     bool is_c;
     bool element_is_c;
+    // 1 and 2 for an integer of 8 and 16 bits, which has the kind of the one of 32 bits that it
+    // works like and a range of its own, and 0 for every other type. `element_narrow_bytes` says
+    // the same of the elements.
+    uint8_t narrow_bytes;
+    uint8_t element_narrow_bytes;
 } Wasm_Type;
 
 
@@ -302,6 +311,8 @@ typedef struct {
     Str subject;
     Wasm_Type type;
     size_t slot_offset;
+    // The same place in bytes, from the start of the root in memory.
+    size_t offset_bytes;
     Ast_Node_Index root;
     Wasm_Build_Status status;
     bool is_through_pointer;
@@ -910,6 +921,25 @@ static size_t          wasm_type_slot_count                   (Wasm_Builder cons
                                                                Wasm_Type type);
 static byte            wasm_type_slot_kind                    (Wasm_Builder const *builder,
                                                                Wasm_Type type, size_t slot);
+static size_t          wasm_type_scalar_bytes                 (Wasm_Type type);
+static void            wasm_type_measure                      (Wasm_Type type, size_t *size,
+                                                               size_t *alignment);
+static bool            wasm_struct_measure                    (Wasm_Builder const *builder,
+                                                               Ast_Node_Index struct_node,
+                                                               size_t *size, size_t *alignment);
+static void            wasm_slot_place                        (Wasm_Builder const *builder,
+                                                               Wasm_Type type, size_t slot,
+                                                               size_t *offset_bytes,
+                                                               Wasm_Type *leaf);
+static size_t          wasm_slot_offset_bytes                 (Wasm_Builder const *builder,
+                                                               Wasm_Type type, size_t slot);
+static Wasm_Type       wasm_type_make_narrow                  (Wasm_Value_Type kind, uint8_t bytes);
+static Constant_Type   wasm_integer_constant_type             (Wasm_Type type);
+static Wasm_Type       wasm_converted_type                    (Constant_Type type);
+static bool            wasm_cast_fits                         (Wasm_Type source, Wasm_Type target);
+static void            wasm_wrap_write                        (Wasm_Builder *builder,
+                                                               Ast_Node_Index procedure,
+                                                               Wasm_Type type, bool is_division);
 static size_t          wasm_type_stride_bytes                 (Wasm_Builder const *builder,
                                                                Wasm_Type element);
 static bool            wasm_type_accepts                      (Wasm_Type target, Wasm_Type value);
@@ -939,6 +969,7 @@ static size_t          wasm_struct_slots                      (Wasm_Builder cons
 static bool            wasm_struct_field_find                 (Wasm_Builder const *builder,
                                                                Ast_Node_Index struct_node,
                                                                Str name, size_t *slot_offset,
+                                                               size_t *offset_bytes,
                                                                Wasm_Type *type);
 static bool            wasm_check_structs                     (Wasm_Builder *builder);
 static bool            wasm_check_unions                      (Wasm_Builder *builder);
@@ -3282,6 +3313,21 @@ static bool wasm_build_code_section_body_procedure(Wasm_Builder *builder,
     Ast_Node_Index procedure = wasm_procedure_of(builder, definition);
     size_t defer_count = wasm_defer_count(builder, procedure);
 
+    // JavaScript can call the procedure with any number for an integer of 8 or 16 bits, which is
+    // cut down to the type before it is used.
+    size_t parameter_count = wasm_parameter_count(builder, procedure);
+    Ast_Node_Index parameter = builder->nodes[procedure].first_child;
+    for (size_t i = 0; i < parameter_count; i += 1) {
+        Wasm_Type type = wasm_type_of_node(builder, builder->nodes[parameter].first_child);
+        if (type.narrow_bytes != 0 && type.kind != WASM_VALUE_TYPE_POINTER) {
+            size_t local = wasm_parameter_local_index(builder, procedure, i);
+            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, local);
+            wasm_wrap_write(builder, procedure, type, false);
+            wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_SET, local);
+        }
+        parameter = builder->nodes[parameter].next_sibling;
+    }
+
     Wasm_Statement_Frame frames[WASM_STATEMENT_DEPTH_MAX];
     size_t frame_count = 0;
     wasm_frame_push(builder, frames, &frame_count, procedure, AST_NODE_INDEX_NONE);
@@ -4281,10 +4327,11 @@ static bool wasm_build_code_section_body_call(Wasm_Builder *builder, Ast_Node_In
         bool is_argument_valid = wasm_type_is_sequence(argument_type) ||
                                  (argument_type.kind == WASM_VALUE_TYPE_STR &&
                                   str_equals(name, STR("length_of")));
-        if (str_equals(name, STR("try_int_to_byte")) || str_equals(name, STR("int_to_i32"))) {
+        if (str_equals(name, STR("try_int_to_byte")) ||
+            constant_int_conversion_find(name, &(Constant_Type){0})) {
             is_argument_valid = argument_type.kind == WASM_VALUE_TYPE_INT ||
                                 (argument_type.kind == WASM_VALUE_TYPE_I64 &&
-                                 str_equals(name, STR("int_to_i32")));
+                                 constant_int_conversion_find(name, &(Constant_Type){0}));
         } else if (str_equals(name, STR("str_to_c_str")) ||
                    str_equals(name, STR("try_str_to_int"))) {
             is_argument_valid = argument_type.kind == WASM_VALUE_TYPE_STR;
@@ -4627,6 +4674,8 @@ static bool wasm_build_code_section_body_variable_assignment(Wasm_Builder *build
     // The operator of the assignment is applied to the variable and the value.
     wasm_write_byte(&builder->writer,
                     wasm_assignment_opcode(builder->nodes[assignment].node_type, variable_type));
+    wasm_wrap_write(builder, procedure, variable_type,
+                    builder->nodes[assignment].node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT);
     if (is_global) {
         wasm_write_byte(&builder->writer, WASM_OPCODE_GLOBAL_SET);
     } else {
@@ -4678,7 +4727,7 @@ static bool wasm_build_code_section_body_field_assignment(Wasm_Builder *builder,
             wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_ADDRESS));
         return wasm_build_code_section_body_place_store(
             builder, definition, assignment, path.type,
-            path.slot_offset * WASM_ELEMENT_SIZE_BYTES);
+            path.offset_bytes);
     }
 
     if (builder->nodes[path.root].node_type == AST_NODE_TYPE_IDENTIFIER) {
@@ -4703,7 +4752,7 @@ static bool wasm_build_code_section_body_field_assignment(Wasm_Builder *builder,
             return wasm_build_code_section_body_place_store(
                 builder, definition, assignment, path.type,
                 wasm_variable_frame_offset(builder, procedure, binding.target) +
-                    path.slot_offset * WASM_ELEMENT_SIZE_BYTES);
+                    path.offset_bytes);
         }
         size_t first = wasm_variable_local_index(builder, procedure, binding.target) +
                        path.slot_offset;
@@ -4736,6 +4785,8 @@ static bool wasm_build_code_section_body_field_assignment(Wasm_Builder *builder,
         }
         wasm_write_byte(&builder->writer,
                         wasm_assignment_opcode(builder->nodes[assignment].node_type, path.type));
+        wasm_wrap_write(builder, procedure, path.type,
+                        builder->nodes[assignment].node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT);
         wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_SET, first);
         return true;
     }
@@ -4768,7 +4819,7 @@ static bool wasm_build_code_section_body_field_assignment(Wasm_Builder *builder,
         wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_ADDRESS));
 
     return wasm_build_code_section_body_place_store(builder, definition, assignment, path.type,
-                                                    path.slot_offset * WASM_ELEMENT_SIZE_BYTES);
+                                                    path.offset_bytes);
 }
 
 /**
@@ -4835,6 +4886,8 @@ static bool wasm_build_code_section_body_place_store(Wasm_Builder *builder,
     }
     wasm_write_byte(&builder->writer,
                     wasm_assignment_opcode(builder->nodes[assignment].node_type, type));
+    wasm_wrap_write(builder, procedure, type,
+                    builder->nodes[assignment].node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT);
     wasm_write_memory_instruction(&builder->writer, wasm_type_store_opcode(builder, type, 0),
                                   offset_bytes);
     return true;
@@ -5515,8 +5568,10 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
             if (str_equals(builder->nodes[expression].payload.call.name, STR("bytes_to_str"))) {
                 return wasm_type_make(WASM_VALUE_TYPE_STR);
             }
-            if (str_equals(builder->nodes[expression].payload.call.name, STR("int_to_i32"))) {
-                return wasm_type_make(WASM_VALUE_TYPE_I32);
+            Constant_Type converted = CONSTANT_TYPE_INT;
+            if (constant_int_conversion_find(builder->nodes[expression].payload.call.name,
+                                             &converted)) {
+                return wasm_converted_type(converted);
             }
             if (str_equals(builder->nodes[expression].payload.call.name, STR("str_to_c_str"))) {
                 return wasm_type_make(WASM_VALUE_TYPE_C_STR);
@@ -5847,6 +5902,32 @@ static Str wasm_expression_subject(Wasm_Builder const *builder, Ast_Node_Index d
 }
 
 /**
+ * Returns whether every value of `source` is a number of `target`, an integer of 32 bits or fewer:
+ * a `Bool`, a `Byte`, a `Rune` or an integer, whose lowest and highest numbers are in the range of
+ * the target.
+ */
+static bool wasm_cast_fits(Wasm_Type source, Wasm_Type target) {
+    int64_t lowest = 0;
+    int64_t highest = 0;
+    if (source.kind == WASM_VALUE_TYPE_BOOL) {
+        highest = 1;
+    } else if (source.kind == WASM_VALUE_TYPE_BYTE) {
+        highest = UINT8_MAX;
+    } else if (source.kind == WASM_VALUE_TYPE_RUNE) {
+        highest = WASM_RUNE_MAX;
+    } else if (source.kind == WASM_VALUE_TYPE_I32 || source.kind == WASM_VALUE_TYPE_U32) {
+        (void)constant_type_range(wasm_integer_constant_type(source), &lowest, &highest);
+    } else {
+        return false;
+    }
+
+    int64_t target_lowest = 0;
+    int64_t target_highest = 0;
+    (void)constant_type_range(wasm_integer_constant_type(target), &target_lowest, &target_highest);
+    return lowest >= target_lowest && highest <= target_highest;
+}
+
+/**
  * Returns whether a value of type `source` can be cast to `target`: a `Byte`, a `Bool`, an `Int`
  * or a `Rune` is cast to an `Int`, and so is a float, which drops its fraction. A `Byte` is cast to
  * a `Rune`, and a `Rune` to the array of 4 bytes of its UTF-8 encoding. A `Byte`, an `Int` or a float
@@ -5858,17 +5939,21 @@ static bool wasm_cast_is_valid(Wasm_Type target, Wasm_Type source) {
     if (target.kind == WASM_VALUE_TYPE_BOOL) {
         return source.kind == WASM_VALUE_TYPE_BOOL && target.is_c != source.is_c;
     }
-    // A `U64` is made of every integer and of a `Rune`, and a `U32` holds every `Byte`, `Bool` and
-    // `Rune`, and itself. Neither is made of a float.
+    // A `U64` is made of every integer and of a `Rune`, and not of a float.
     if (target.kind == WASM_VALUE_TYPE_U64) {
         return source.kind == WASM_VALUE_TYPE_BYTE || source.kind == WASM_VALUE_TYPE_BOOL ||
                source.kind == WASM_VALUE_TYPE_I32 || source.kind == WASM_VALUE_TYPE_I64 ||
                source.kind == WASM_VALUE_TYPE_INT || source.kind == WASM_VALUE_TYPE_RUNE ||
                source.kind == WASM_VALUE_TYPE_U32 || source.kind == WASM_VALUE_TYPE_U64;
     }
-    if (target.kind == WASM_VALUE_TYPE_U32) {
-        return source.kind == WASM_VALUE_TYPE_BYTE || source.kind == WASM_VALUE_TYPE_BOOL ||
-               source.kind == WASM_VALUE_TYPE_U32 || source.kind == WASM_VALUE_TYPE_RUNE;
+    // An integer of 32 bits or fewer holds the number of a type whose every number is one of its
+    // own, and nothing else is cast to one, because it may not fit, see `int_to_i32`. A `Byte` is
+    // made of a `U8` the same way.
+    if (target.kind == WASM_VALUE_TYPE_I32 || target.kind == WASM_VALUE_TYPE_U32) {
+        return wasm_cast_fits(source, target);
+    }
+    if (target.kind == WASM_VALUE_TYPE_BYTE) {
+        return source.kind == WASM_VALUE_TYPE_U32 && source.narrow_bytes == 1;
     }
     // An `I64` is the same number as an `Int`, so each is cast to the other, and every integer, a
     // `Rune` and a float are cast to either.
@@ -5878,12 +5963,6 @@ static bool wasm_cast_is_valid(Wasm_Type target, Wasm_Type source) {
                source.kind == WASM_VALUE_TYPE_INT || source.kind == WASM_VALUE_TYPE_RUNE ||
                source.kind == WASM_VALUE_TYPE_U32 || source.kind == WASM_VALUE_TYPE_U64 ||
                wasm_type_is_float(source);
-    }
-    // An `I32` holds every `Byte`, `Bool` and `Rune`, and itself. An `Int` is not cast to one,
-    // because it may not fit, see `int_to_i32`.
-    if (target.kind == WASM_VALUE_TYPE_I32) {
-        return source.kind == WASM_VALUE_TYPE_BYTE || source.kind == WASM_VALUE_TYPE_BOOL ||
-               source.kind == WASM_VALUE_TYPE_I32 || source.kind == WASM_VALUE_TYPE_RUNE;
     }
     // Every byte is a character of the first 256, which is a rune, and a rune is a rune.
     if (target.kind == WASM_VALUE_TYPE_RUNE) {
@@ -6262,6 +6341,9 @@ static Str wasm_comparison_type_text(Wasm_Builder const *builder, Wasm_Type type
         }
         return wasm_c_type_text(type.element_kind, shape);
     }
+    if (type.element_narrow_bytes != 0) {
+        return wasm_type_text(builder, type);
+    }
     switch (type.element_kind) {
     case WASM_VALUE_TYPE_BOOL:
         if (type.kind == WASM_VALUE_TYPE_ARRAY) {
@@ -6462,17 +6544,15 @@ static void wasm_build_code_section_body_string_comparison(Wasm_Builder *builder
     wasm_write_byte(writer, WASM_OPCODE_I32_EQ);
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, is_same);
     // The end is the first address plus the length times the size of an element, which is a byte
-    // for a string and a slot of 8 bytes for the elements that are not bytes.
+    // for a string and the bytes of the element for the elements that are not bytes.
     size_t stride = 1;
     byte load = WASM_OPCODE_I32_LOAD8_U;
     byte not_equal = WASM_OPCODE_I32_NE;
     if (element.kind != WASM_VALUE_TYPE_BYTE) {
         stride = wasm_type_stride_bytes(builder, element);
+        load = wasm_type_load_opcode(builder, element, 0);
         if (wasm_type_slot_kind(builder, element, 0) == WASM_TYPE_I64) {
-            load = WASM_OPCODE_I64_LOAD;
             not_equal = WASM_OPCODE_I64_NE;
-        } else {
-            load = WASM_OPCODE_I32_LOAD;
         }
     }
     wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, end);
@@ -6833,7 +6913,8 @@ static void wasm_cast_write(Wasm_Builder *builder, Ast_Node_Index cast) {
         return;
     }
     if (target.kind == WASM_VALUE_TYPE_RUNE || target.kind == WASM_VALUE_TYPE_I32 ||
-        target.kind == WASM_VALUE_TYPE_U32 || target.kind == WASM_VALUE_TYPE_BOOL) {
+        target.kind == WASM_VALUE_TYPE_U32 || target.kind == WASM_VALUE_TYPE_BOOL ||
+        target.kind == WASM_VALUE_TYPE_BYTE) {
         // A `Byte`, a `Bool`, a `Rune`, an `I32` and a `U32` are 32-bit integers, and the number of
         // a byte is the same in an `I32`, as in a `Rune`. A `Bool` and a `C_Bool` are 0 or 1 in the
         // same way.
@@ -7040,6 +7121,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
                         wasm_type_is_32_bit_integer(wasm_arithmetic_type(builder, current))
                             ? WASM_OPCODE_I32_ADD
                             : WASM_OPCODE_I64_ADD);
+        wasm_wrap_write(builder, procedure, wasm_arithmetic_type(builder, current), false);
         break;
     case AST_NODE_TYPE_BITWISE_XOR:
     case AST_NODE_TYPE_BITWISE_AND:
@@ -7050,6 +7132,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_SHIFT_LEFT:
     case AST_NODE_TYPE_SHIFT_RIGHT:
         wasm_shift_write(builder, procedure, current);
+        wasm_wrap_write(builder, procedure, wasm_shift_type(builder, current), false);
         break;
     case AST_NODE_TYPE_AND:
     case AST_NODE_TYPE_OR:
@@ -7105,18 +7188,25 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
             wasm_build_code_section_body_try_str_to_int(builder, procedure);
             break;
         }
+        Constant_Type converted = CONSTANT_TYPE_INT;
         if (callee_binding.kind == SEMANTIC_BINDING_KIND_NONE &&
-            str_equals(node->payload.call.name, STR("int_to_i32"))) {
-            // A number that is not the same after it is cut down to 32 bits and given its sign again
-            // does not fit, so one comparison finds both too large and too small. The program stops
-            // for it.
+            constant_int_conversion_find(node->payload.call.name, &converted)) {
+            // The program stops for a number that is below the lowest or above the highest of the
+            // type, and the others are the low 32 bits of the number.
+            int64_t lowest = 0;
+            int64_t highest = 0;
+            (void)constant_type_range(converted, &lowest, &highest);
             size_t number = wasm_scratch_local_index(builder, procedure,
                                                      WASM_SCRATCH_TEMPORARY_64);
             wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_TEE, number);
-            wasm_write_byte(&builder->writer, WASM_OPCODE_I32_WRAP_I64);
-            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_EXTEND_I32_S);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_CONST);
+            wasm_write_signed(&builder->writer, lowest);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_LT_S);
             wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, number);
-            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_NE);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_CONST);
+            wasm_write_signed(&builder->writer, highest);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I64_GT_S);
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I32_OR);
             wasm_structured_trap(builder);
             wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, number);
             wasm_write_byte(&builder->writer, WASM_OPCODE_I32_WRAP_I64);
@@ -7162,6 +7252,8 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
             wasm_write_byte(&builder->writer, WASM_OPCODE_CALL);
             wasm_write_unsigned(&builder->writer,
                                 wasm_function_index(builder, callee_binding.target));
+            // The result of a foreign procedure is whatever number JavaScript returns.
+            wasm_wrap_write(builder, procedure, wasm_expression_type(builder, current), false);
             break;
         }
         // The procedure that is called is what the name holds, which is pushed after the
@@ -7174,6 +7266,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
             &builder->writer,
             wasm_signature_type_index(builder, wasm_call_signature(builder, current)));
         wasm_write_unsigned(&builder->writer, 0);
+        wasm_wrap_write(builder, procedure, wasm_expression_type(builder, current), false);
         break;
     }
     case AST_NODE_TYPE_BOOL_LITERAL:
@@ -7268,6 +7361,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
         }
         wasm_write_byte(&builder->writer,
                         wasm_division_opcode(wasm_arithmetic_type(builder, current)));
+        wasm_wrap_write(builder, procedure, wasm_arithmetic_type(builder, current), true);
         break;
     case AST_NODE_TYPE_MODULO:
         wasm_write_byte(&builder->writer,
@@ -7287,6 +7381,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
                         wasm_type_is_32_bit_integer(wasm_arithmetic_type(builder, current))
                             ? WASM_OPCODE_I32_MUL
                             : WASM_OPCODE_I64_MUL);
+        wasm_wrap_write(builder, procedure, wasm_arithmetic_type(builder, current), false);
         break;
     case AST_NODE_TYPE_SUBTRACTION:
         if (wasm_type_is_float(wasm_arithmetic_type(builder, current))) {
@@ -7299,6 +7394,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
                         wasm_type_is_32_bit_integer(wasm_arithmetic_type(builder, current))
                             ? WASM_OPCODE_I32_SUB
                             : WASM_OPCODE_I64_SUB);
+        wasm_wrap_write(builder, procedure, wasm_arithmetic_type(builder, current), false);
         break;
     case AST_NODE_TYPE_CONSTANT_DEFINITION:
         // The parser only makes operators, literals and names in an expression.
@@ -8074,11 +8170,17 @@ static void wasm_write_memory_instruction(Wasm_Writer *writer, byte opcode,
            opcode == WASM_OPCODE_I32_LOAD || opcode == WASM_OPCODE_I32_STORE ||
            opcode == WASM_OPCODE_F32_LOAD || opcode == WASM_OPCODE_F32_STORE ||
            opcode == WASM_OPCODE_F64_LOAD || opcode == WASM_OPCODE_F64_STORE ||
-           opcode == WASM_OPCODE_I32_LOAD8_U || opcode == WASM_OPCODE_I32_STORE8);
+           opcode == WASM_OPCODE_I32_LOAD8_U || opcode == WASM_OPCODE_I32_STORE8 ||
+           opcode == WASM_OPCODE_I32_LOAD8_S || opcode == WASM_OPCODE_I32_LOAD16_S ||
+           opcode == WASM_OPCODE_I32_LOAD16_U || opcode == WASM_OPCODE_I32_STORE16);
 
     wasm_write_byte(writer, opcode);
-    if (opcode == WASM_OPCODE_I32_LOAD8_U || opcode == WASM_OPCODE_I32_STORE8) {
+    if (opcode == WASM_OPCODE_I32_LOAD8_U || opcode == WASM_OPCODE_I32_STORE8 ||
+        opcode == WASM_OPCODE_I32_LOAD8_S) {
         wasm_write_unsigned(writer, 0);
+    } else if (opcode == WASM_OPCODE_I32_LOAD16_S || opcode == WASM_OPCODE_I32_LOAD16_U ||
+               opcode == WASM_OPCODE_I32_STORE16) {
+        wasm_write_unsigned(writer, 1);
     } else if (opcode == WASM_OPCODE_I32_LOAD || opcode == WASM_OPCODE_I32_STORE ||
                opcode == WASM_OPCODE_F32_LOAD || opcode == WASM_OPCODE_F32_STORE) {
         wasm_write_unsigned(writer, 2);
@@ -8149,8 +8251,11 @@ static bool wasm_procedure_uses_arrays(Wasm_Builder const *builder, Ast_Node_Ind
             node_type == AST_NODE_TYPE_DEREFERENCE || wasm_cast_is_array(builder, node)) {
             return true;
         }
-        // A shift keeps its count in a scratch local, and a remainder its divisor.
-        if (ast_node_type_is_shift(node_type) || node_type == AST_NODE_TYPE_REMAINDER) {
+        // A shift keeps its count in a scratch local, a remainder its divisor, and a division of
+        // small signed integers its result.
+        if (ast_node_type_is_shift(node_type) || node_type == AST_NODE_TYPE_REMAINDER ||
+            node_type == AST_NODE_TYPE_DIVISION ||
+            node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT) {
             return true;
         }
         // `length_of` keeps the length of its argument in a scratch local.
@@ -9402,7 +9507,7 @@ static bool wasm_place_address_write(Wasm_Builder *builder, Ast_Node_Index defin
             return wasm_fail(builder, path.status, path.subject);
         }
         root = path.root;
-        offset_bytes = path.slot_offset * WASM_ELEMENT_SIZE_BYTES;
+        offset_bytes = path.offset_bytes;
 
         // The address of a field of what a pointer points to follows the pointer, so it is a null
         // pointer that is reported and not a small address.
@@ -9799,6 +9904,8 @@ static Wasm_Type wasm_type_make(Wasm_Value_Type kind) {
         .element_depth = 0,
         .is_c = false,
         .element_is_c = false,
+        .narrow_bytes = 0,
+        .element_narrow_bytes = 0,
     };
 }
 
@@ -9833,6 +9940,7 @@ static Wasm_Type wasm_type_pointer_to(Wasm_Type target) {
         pointer.pointee_kind = target.kind;
         pointer.definition = target.definition;
         pointer.is_c = target.is_c;
+        pointer.narrow_bytes = target.narrow_bytes;
         pointer.depth = 1;
         return pointer;
     }
@@ -9871,6 +9979,7 @@ static Wasm_Type wasm_type_pointee(Wasm_Type pointer) {
     Wasm_Type pointee = wasm_type_make(pointer.pointee_kind);
     pointee.definition = pointer.definition;
     pointee.is_c = pointer.is_c;
+    pointee.narrow_bytes = pointer.narrow_bytes;
     return pointee;
 }
 
@@ -10001,7 +10110,8 @@ static Wasm_Type wasm_struct_literal_type(Wasm_Builder const *builder, Ast_Node_
     for (size_t i = name_count; i > 0; i -= 1) {
         size_t slot_offset = 0;
         if (type.kind != WASM_VALUE_TYPE_STRUCT ||
-            not wasm_struct_field_find(builder, type.definition, names[i - 1], &slot_offset, &type)) {
+            not wasm_struct_field_find(builder, type.definition, names[i - 1], &slot_offset, NULL,
+                                       &type)) {
             return wasm_type_make(WASM_VALUE_TYPE_NONE);
         }
     }
@@ -10178,7 +10288,7 @@ static Wasm_Type wasm_literal_expected_type_in(Wasm_Builder const *builder,
             if (struct_type.kind == WASM_VALUE_TYPE_STRUCT) {
                 (void)wasm_struct_field_find(builder, struct_type.definition,
                                              parent_node->payload.field_initializer.name,
-                                             &slot_offset, &expected);
+                                             &slot_offset, NULL, &expected);
             }
         }
         break;
@@ -10238,6 +10348,7 @@ static Wasm_Type wasm_type_of_name(Wasm_Builder const *builder, Str type_name) {
         slice.element_pointee_kind = element.pointee_kind;
         slice.element_depth = element.depth;
         slice.element_is_c = element.is_c;
+        slice.element_narrow_bytes = element.narrow_bytes;
         return slice;
     }
     return wasm_type_of_element_name(builder, type_name);
@@ -10322,6 +10433,18 @@ static Wasm_Type wasm_type_of_plain_name(Wasm_Builder const *builder, Str type_n
     }
     if (str_equals(type_name, STR("F64"))) {
         return wasm_type_make(WASM_VALUE_TYPE_F64);
+    }
+    if (str_equals(type_name, STR("I8"))) {
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_I32, 1);
+    }
+    if (str_equals(type_name, STR("I16"))) {
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_I32, 2);
+    }
+    if (str_equals(type_name, STR("U8"))) {
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_U32, 1);
+    }
+    if (str_equals(type_name, STR("U16"))) {
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_U32, 2);
     }
     if (str_equals(type_name, STR("I32"))) {
         return wasm_type_make(WASM_VALUE_TYPE_I32);
@@ -10460,6 +10583,7 @@ static Wasm_Type wasm_type_of_node(Wasm_Builder const *builder, Ast_Node_Index t
     sequence.element_pointee_kind = element.pointee_kind;
     sequence.element_depth = element.depth;
     sequence.element_is_c = element.is_c;
+    sequence.element_narrow_bytes = element.narrow_bytes;
     return sequence;
 }
 
@@ -10474,6 +10598,7 @@ static Wasm_Type wasm_type_element(Wasm_Type sequence) {
     element.pointee_kind = sequence.element_pointee_kind;
     element.depth = sequence.element_depth;
     element.is_c = sequence.element_is_c;
+    element.narrow_bytes = sequence.element_narrow_bytes;
     return element;
 }
 
@@ -10680,30 +10805,170 @@ static byte wasm_type_slot_kind(Wasm_Builder const *builder, Wasm_Type type, siz
 }
 
 /**
- * Returns the number of bytes that an element of `element` type takes in memory: 8 for each slot,
- * whether it is a 32-bit one or a 64-bit one, so that every slot is aligned and the offset of a
- * slot is its index times 8. A `Byte` is the exception, and takes one byte, so that an array of
- * bytes is as small as the bytes in it.
+ * Returns the number of bytes that a value of `type`, which is one slot, takes in memory: 1 for a
+ * `Byte`, a `C_Bool`, an `I8` and a `U8`, 2 for an `I16` and a `U16`, 4 for the numbers of 32 bits,
+ * `I32`, `U32`, `F32` and the ones of C, and 8 for every other, also a pointer, whose 4 bytes are
+ * given 8.
  */
-static size_t wasm_type_stride_bytes(Wasm_Builder const *builder, Wasm_Type element) {
-    if (element.kind == WASM_VALUE_TYPE_BYTE) {
-        return 1;
-    }
+static size_t wasm_type_scalar_bytes(Wasm_Type type) {
     // A `C_Bool` is one byte, as a `bool` is in C.
-    if (element.is_c && element.kind == WASM_VALUE_TYPE_BOOL) {
+    if (type.kind == WASM_VALUE_TYPE_BYTE || (type.is_c && type.kind == WASM_VALUE_TYPE_BOOL)) {
         return 1;
     }
-    // A type of C takes its bytes in C: 4 for a `C_Float`, a `C_Int` and a `C_UInt`.
-    if (element.is_c && element.kind != WASM_VALUE_TYPE_POINTER &&
-        element.kind != WASM_VALUE_TYPE_F64) {
+    if (type.kind == WASM_VALUE_TYPE_I32 || type.kind == WASM_VALUE_TYPE_U32) {
+        return type.narrow_bytes != 0 ? type.narrow_bytes : WASM_C_WORD_SIZE_BYTES;
+    }
+    if (type.kind == WASM_VALUE_TYPE_F32) {
         return WASM_C_WORD_SIZE_BYTES;
     }
-    // A dynamic array in memory has two more values, how many elements there is room for and where
-    // `make` got them.
-    if (element.kind == WASM_VALUE_TYPE_DYNAMIC) {
-        return (wasm_type_slot_count(builder, element) + 2) * WASM_ELEMENT_SIZE_BYTES;
+    return WASM_ELEMENT_SIZE_BYTES;
+}
+
+/**
+ * Sets `*size` and `*alignment` to the bytes that a value of `type`, which is not a struct, takes
+ * as a field of a struct, and the multiple of bytes that it starts at, which are the same as in the
+ * other target: the bytes of `wasm_type_scalar_bytes` for one slot, 16 for a `Str` and an array
+ * slice, and 32 for a dynamic array.
+ */
+static void wasm_type_measure(Wasm_Type type, size_t *size, size_t *alignment) {
+    assert(type.kind != WASM_VALUE_TYPE_STRUCT);
+
+    if (type.kind == WASM_VALUE_TYPE_STR || type.kind == WASM_VALUE_TYPE_SLICE) {
+        *size = 2 * WASM_ELEMENT_SIZE_BYTES;
+        *alignment = WASM_ELEMENT_SIZE_BYTES;
+        return;
     }
-    return wasm_type_slot_count(builder, element) * WASM_ELEMENT_SIZE_BYTES;
+    if (type.kind == WASM_VALUE_TYPE_DYNAMIC) {
+        *size = WASM_DYNAMIC_SLOT_COUNT * WASM_ELEMENT_SIZE_BYTES;
+        *alignment = WASM_ELEMENT_SIZE_BYTES;
+        return;
+    }
+    *size = wasm_type_scalar_bytes(type);
+    *alignment = *size;
+}
+
+/**
+ * Sets `*size` and `*alignment` of the struct `struct_node`, which is laid out as C lays out a
+ * struct: each field is placed at the next multiple of its alignment, the alignment of the struct
+ * is the widest of its fields, and its size is made a multiple of that. The struct is walked without
+ * recursion, with the field that is next in each struct that is open, as deep as
+ * `WASM_STRUCT_DEPTH_MAX`. Returns false when the structs are inside each other deeper than that.
+ */
+static bool wasm_struct_measure(Wasm_Builder const *builder, Ast_Node_Index struct_node,
+                                size_t *size, size_t *alignment) {
+    assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
+
+    Ast_Node_Index next_fields[WASM_STRUCT_DEPTH_MAX];
+    size_t places[WASM_STRUCT_DEPTH_MAX];
+    size_t widest[WASM_STRUCT_DEPTH_MAX];
+    size_t depth = 1;
+    next_fields[0] = builder->nodes[struct_node].first_child;
+    places[0] = 0;
+    widest[0] = 1;
+    for (size_t step = 0; step < WASM_STRUCT_STEP_MAX; step += 1) {
+        size_t top = depth - 1;
+        Ast_Node_Index field = next_fields[top];
+        size_t field_size = 0;
+        size_t field_alignment = 1;
+        if (field == AST_NODE_INDEX_NONE) {
+            // The struct is done, and is a field of the one that has it, which it is placed in.
+            field_alignment = widest[top];
+            field_size = (places[top] + field_alignment - 1) / field_alignment * field_alignment;
+            if (top == 0) {
+                *size = field_size;
+                *alignment = field_alignment;
+                return true;
+            }
+            depth -= 1;
+            top -= 1;
+        } else {
+            next_fields[top] = builder->nodes[field].next_sibling;
+            Wasm_Type type = wasm_type_of_node(builder, builder->nodes[field].first_child);
+            if (type.kind == WASM_VALUE_TYPE_STRUCT) {
+                if (depth == WASM_STRUCT_DEPTH_MAX) {
+                    return false;
+                }
+                next_fields[depth] = builder->nodes[type.definition].first_child;
+                places[depth] = 0;
+                widest[depth] = 1;
+                depth += 1;
+                continue;
+            }
+            wasm_type_measure(type, &field_size, &field_alignment);
+        }
+        places[top] = (places[top] + field_alignment - 1) / field_alignment * field_alignment +
+                      field_size;
+        if (field_alignment > widest[top]) {
+            widest[top] = field_alignment;
+        }
+    }
+    return false;
+}
+
+/**
+ * Sets `*offset_bytes` to where the slot `slot` of a value of `type` is in memory, from the start
+ * of the value, and `*leaf` to the type of what it is a slot of: the value itself, or the field at
+ * the end of the structs that the slot is in. The slots of a `Str` and of the arrays are 8 bytes
+ * apart.
+ */
+static void wasm_slot_place(Wasm_Builder const *builder, Wasm_Type type, size_t slot,
+                            size_t *offset_bytes, Wasm_Type *leaf) {
+    size_t offset = 0;
+    // Each step goes into one struct, so there are at most as many steps as structs inside each
+    // other.
+    for (size_t depth = 0;
+         depth < WASM_STRUCT_DEPTH_MAX && type.kind == WASM_VALUE_TYPE_STRUCT; depth += 1) {
+        size_t place = 0;
+        Ast_Node_Index field = builder->nodes[type.definition].first_child;
+        // Every field is a distinct node, so there cannot be more than there are nodes.
+        for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
+            Wasm_Type field_type = wasm_type_of_node(builder, builder->nodes[field].first_child);
+            size_t size = 0;
+            size_t alignment = 1;
+            if (field_type.kind != WASM_VALUE_TYPE_STRUCT) {
+                wasm_type_measure(field_type, &size, &alignment);
+            } else {
+                bool is_measured =
+                    wasm_struct_measure(builder, field_type.definition, &size, &alignment);
+                assert(is_measured);
+                (void)is_measured;
+            }
+            place = (place + alignment - 1) / alignment * alignment;
+            size_t slot_count = field_type.kind == WASM_VALUE_TYPE_DYNAMIC
+                                    ? WASM_DYNAMIC_SLOT_COUNT
+                                    : wasm_type_slot_count(builder, field_type);
+            if (slot < slot_count) {
+                offset += place;
+                type = field_type;
+                break;
+            }
+            slot -= slot_count;
+            place += size;
+            field = builder->nodes[field].next_sibling;
+        }
+    }
+    *offset_bytes = offset + slot * WASM_ELEMENT_SIZE_BYTES;
+    *leaf = type;
+}
+
+/**
+ * Returns the number of bytes that an element of `element` type takes in memory: a struct takes its
+ * size, see `wasm_struct_measure`, a value of one slot the bytes of `wasm_type_scalar_bytes`, so
+ * that an array of numbers is what C takes as one, and the others 8 for each slot.
+ */
+static size_t wasm_type_stride_bytes(Wasm_Builder const *builder, Wasm_Type element) {
+    if (element.kind == WASM_VALUE_TYPE_STRUCT) {
+        size_t size = 0;
+        size_t alignment = 1;
+        bool is_measured = wasm_struct_measure(builder, element.definition, &size, &alignment);
+        assert(is_measured);
+        (void)is_measured;
+        return size;
+    }
+    size_t size = 0;
+    size_t alignment = 1;
+    wasm_type_measure(element, &size, &alignment);
+    return size;
 }
 
 /**
@@ -10760,6 +11025,7 @@ static bool wasm_type_elements_equal(Wasm_Type first, Wasm_Type second) {
     return first.element_kind == second.element_kind &&
            first.element_definition == second.element_definition &&
            first.element_is_c == second.element_is_c &&
+           first.element_narrow_bytes == second.element_narrow_bytes &&
            first.element_pointee_kind == second.element_pointee_kind &&
            first.element_depth == second.element_depth;
 }
@@ -10795,7 +11061,8 @@ static bool wasm_type_equals(Wasm_Type first, Wasm_Type second) {
         return first.definition == second.definition;
     case WASM_VALUE_TYPE_POINTER:
         return first.depth == second.depth && first.pointee_kind == second.pointee_kind &&
-               first.definition == second.definition && first.is_c == second.is_c;
+               first.definition == second.definition && first.is_c == second.is_c &&
+               first.narrow_bytes == second.narrow_bytes;
     case WASM_VALUE_TYPE_ARRAY:
     case WASM_VALUE_TYPE_DYNAMIC:
     case WASM_VALUE_TYPE_SLICE:
@@ -10815,7 +11082,7 @@ static bool wasm_type_equals(Wasm_Type first, Wasm_Type second) {
     case WASM_VALUE_TYPE_NONE:
     case WASM_VALUE_TYPE_RUNE:
     case WASM_VALUE_TYPE_STR:
-        return first.is_c == second.is_c;
+        return first.is_c == second.is_c && first.narrow_bytes == second.narrow_bytes;
     }
 
     // Unreachable: every kind is handled above.
@@ -10896,6 +11163,14 @@ static Wasm_Type wasm_constant_type(Constant_Type type) {
         return wasm_type_make(WASM_VALUE_TYPE_F32);
     case CONSTANT_TYPE_F64:
         return wasm_type_make(WASM_VALUE_TYPE_F64);
+    case CONSTANT_TYPE_I8:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_I32, 1);
+    case CONSTANT_TYPE_I16:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_I32, 2);
+    case CONSTANT_TYPE_U8:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_U32, 1);
+    case CONSTANT_TYPE_U16:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_U32, 2);
     case CONSTANT_TYPE_I32:
         return wasm_type_make(WASM_VALUE_TYPE_I32);
     case CONSTANT_TYPE_I64:
@@ -10944,6 +11219,10 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
     case CONSTANT_TYPE_C_UINT:
     case CONSTANT_TYPE_F32:
     case CONSTANT_TYPE_F64:
+    case CONSTANT_TYPE_I8:
+    case CONSTANT_TYPE_I16:
+    case CONSTANT_TYPE_U8:
+    case CONSTANT_TYPE_U16:
     case CONSTANT_TYPE_I32:
     case CONSTANT_TYPE_I64:
     case CONSTANT_TYPE_INT:
@@ -10967,10 +11246,14 @@ static bool wasm_constant_is_accepted(Wasm_Type target, Constant_Value value) {
             return target.kind != WASM_VALUE_TYPE_POINTER &&
                    constant_fits_c(wasm_c_constant_type(target), value);
         }
+        if (target.kind == WASM_VALUE_TYPE_I32 || target.kind == WASM_VALUE_TYPE_U32) {
+            int64_t lowest = 0;
+            int64_t highest = 0;
+            return constant_type_range(wasm_integer_constant_type(target), &lowest, &highest) &&
+                   value.integer >= lowest && value.integer <= highest;
+        }
         return target.kind == WASM_VALUE_TYPE_INT || target.kind == WASM_VALUE_TYPE_I64 ||
                (target.kind == WASM_VALUE_TYPE_BYTE && constant_is_byte(value)) ||
-               (target.kind == WASM_VALUE_TYPE_I32 && constant_is_i32(value)) ||
-               (target.kind == WASM_VALUE_TYPE_U32 && constant_is_u32(value)) ||
                (target.kind == WASM_VALUE_TYPE_U64 && constant_is_u64(value));
     case CONSTANT_TYPE_UNTYPED_RUNE:
         return target.kind == WASM_VALUE_TYPE_RUNE ||
@@ -11363,31 +11646,49 @@ static bool wasm_type_is_sequence(Wasm_Type type) {
 }
 
 /**
- * Finds the field called `name` in the struct `struct_node`. Returns whether there is one, and then
- * sets `*slot_offset` to the number of slots before the field in a value of the struct, and `*type`
- * to the type of the field. The field types must have been checked by `wasm_check_structs`.
+ * Finds the field called `name` of the struct `struct_node`, and sets `*slot_offset` to the number
+ * of slots before the field in a value of the struct, `*offset_bytes`, unless it is NULL, to the
+ * number of bytes before it in memory, after the padding that its alignment needs, and `*type` to
+ * the type of the field. Returns false when the struct has no such field.
  */
 static bool wasm_struct_field_find(Wasm_Builder const *builder, Ast_Node_Index struct_node,
-                                   Str name, size_t *slot_offset, Wasm_Type *type) {
+                                   Str name, size_t *slot_offset, size_t *offset_bytes,
+                                   Wasm_Type *type) {
     assert(struct_node < builder->node_count);
     assert(slot_offset != NULL);
     assert(type != NULL);
 
     size_t offset = 0;
+    size_t place = 0;
     Ast_Node_Index field = builder->nodes[struct_node].first_child;
     // Every field is a distinct node, so there cannot be more than there are nodes.
     for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
         Wasm_Type field_type = wasm_type_of_node(builder, builder->nodes[field].first_child);
+        size_t size = 0;
+        size_t alignment = 1;
+        if (offset_bytes != NULL) {
+            if (field_type.kind != WASM_VALUE_TYPE_STRUCT) {
+                wasm_type_measure(field_type, &size, &alignment);
+            } else if (not wasm_struct_measure(builder, field_type.definition, &size,
+                                               &alignment)) {
+                return false;
+            }
+            place = (place + alignment - 1) / alignment * alignment;
+        }
         if (str_equals(builder->nodes[field].payload.field.name, name)) {
             *slot_offset = offset;
+            if (offset_bytes != NULL) {
+                *offset_bytes = place;
+            }
             *type = field_type;
             return true;
         }
         // A value of a dynamic array is two slots, but a field has two more, see
         // `wasm_allocator_test_write`.
         offset += field_type.kind == WASM_VALUE_TYPE_DYNAMIC
-                      ? 4
+                      ? WASM_DYNAMIC_SLOT_COUNT
                       : wasm_type_slot_count(builder, field_type);
+        place += size;
         field = builder->nodes[field].next_sibling;
     }
 
@@ -11829,12 +12130,23 @@ static byte wasm_store_opcode(byte kind) {
 }
 
 /**
- * Returns the instruction that loads the slot `slot` of a value of `type` from memory: a byte is
- * loaded as one byte, and any other slot by its WebAssembly type.
+ * Returns the instruction that loads the slot `slot` of a value of `type` from memory: a number of
+ * 8 or 16 bits is loaded as its bytes, filled in with its sign or with zeros, and any other slot by
+ * its WebAssembly type.
  */
 static byte wasm_type_load_opcode(Wasm_Builder const *builder, Wasm_Type type, size_t slot) {
-    if (type.kind == WASM_VALUE_TYPE_BYTE || (type.is_c && type.kind == WASM_VALUE_TYPE_BOOL)) {
-        return WASM_OPCODE_I32_LOAD8_U;
+    size_t offset_bytes = 0;
+    Wasm_Type leaf = type;
+    wasm_slot_place(builder, type, slot, &offset_bytes, &leaf);
+    bool is_signed = leaf.kind == WASM_VALUE_TYPE_I32;
+    if (leaf.kind != WASM_VALUE_TYPE_STR && leaf.kind != WASM_VALUE_TYPE_SLICE &&
+        leaf.kind != WASM_VALUE_TYPE_DYNAMIC) {
+        if (wasm_type_scalar_bytes(leaf) == 1) {
+            return is_signed ? WASM_OPCODE_I32_LOAD8_S : WASM_OPCODE_I32_LOAD8_U;
+        }
+        if (wasm_type_scalar_bytes(leaf) == 2) {
+            return is_signed ? WASM_OPCODE_I32_LOAD16_S : WASM_OPCODE_I32_LOAD16_U;
+        }
     }
     return wasm_load_opcode(wasm_type_slot_kind(builder, type, slot));
 }
@@ -11844,15 +12156,34 @@ static byte wasm_type_load_opcode(Wasm_Builder const *builder, Wasm_Type type, s
  * `wasm_type_load_opcode`.
  */
 static byte wasm_type_store_opcode(Wasm_Builder const *builder, Wasm_Type type, size_t slot) {
-    if (type.kind == WASM_VALUE_TYPE_BYTE || (type.is_c && type.kind == WASM_VALUE_TYPE_BOOL)) {
-        return WASM_OPCODE_I32_STORE8;
+    size_t offset_bytes = 0;
+    Wasm_Type leaf = type;
+    wasm_slot_place(builder, type, slot, &offset_bytes, &leaf);
+    if (leaf.kind != WASM_VALUE_TYPE_STR && leaf.kind != WASM_VALUE_TYPE_SLICE &&
+        leaf.kind != WASM_VALUE_TYPE_DYNAMIC) {
+        if (wasm_type_scalar_bytes(leaf) == 1) {
+            return WASM_OPCODE_I32_STORE8;
+        }
+        if (wasm_type_scalar_bytes(leaf) == 2) {
+            return WASM_OPCODE_I32_STORE16;
+        }
     }
     return wasm_store_opcode(wasm_type_slot_kind(builder, type, slot));
 }
 
 /**
+ * Returns where the slot `slot` of a value of `type` is in memory, see `wasm_slot_place`.
+ */
+static size_t wasm_slot_offset_bytes(Wasm_Builder const *builder, Wasm_Type type, size_t slot) {
+    size_t offset_bytes = 0;
+    Wasm_Type leaf = type;
+    wasm_slot_place(builder, type, slot, &offset_bytes, &leaf);
+    return offset_bytes;
+}
+
+/**
  * Writes the instructions that push the slots of a value of `type` that is in memory, from the
- * local `address` plus `offset_bytes`. Each slot is 8 bytes there, see `wasm_type_stride_bytes`.
+ * local `address` plus `offset_bytes`, each from its place, see `wasm_slot_place`.
  */
 static void wasm_slots_load(Wasm_Builder *builder, Wasm_Type type, size_t address,
                             size_t offset_bytes) {
@@ -11861,7 +12192,7 @@ static void wasm_slots_load(Wasm_Builder *builder, Wasm_Type type, size_t addres
         wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, address);
         wasm_write_memory_instruction(
             &builder->writer, wasm_type_load_opcode(builder, type, slot),
-            offset_bytes + slot * WASM_ELEMENT_SIZE_BYTES);
+            offset_bytes + wasm_slot_offset_bytes(builder, type, slot));
     }
 }
 
@@ -11908,7 +12239,8 @@ static void wasm_slots_store(Wasm_Builder *builder, Ast_Node_Index procedure, Wa
         wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, held);
         wasm_write_memory_instruction(&builder->writer,
                                       wasm_type_store_opcode(builder, type, slot - 1),
-                                      offset_bytes + (slot - 1) * WASM_ELEMENT_SIZE_BYTES);
+                                      offset_bytes +
+                                          wasm_slot_offset_bytes(builder, type, slot - 1));
     }
 }
 
@@ -13217,6 +13549,7 @@ static Wasm_Field_Path wasm_field_path(Wasm_Builder const *builder, Ast_Node_Ind
         .subject = builder->nodes[access].payload.field_access.name,
         .type = wasm_type_make(WASM_VALUE_TYPE_NONE),
         .slot_offset = 0,
+        .offset_bytes = 0,
         .root = current,
         .status = WASM_BUILD_STATUS_OK,
         .is_through_pointer = false,
@@ -13270,6 +13603,7 @@ static Wasm_Field_Path wasm_field_path(Wasm_Builder const *builder, Ast_Node_Ind
             }
             path.is_through_pointer = true;
             path.slot_offset = 0;
+            path.offset_bytes = 0;
             current_type = wasm_type_pointee(current_type);
         }
         if (current_type.kind != WASM_VALUE_TYPE_STRUCT) {
@@ -13279,8 +13613,10 @@ static Wasm_Field_Path wasm_field_path(Wasm_Builder const *builder, Ast_Node_Ind
         }
 
         size_t slot_offset = 0;
+        size_t offset_bytes = 0;
         Ast_Node_Index struct_node = current_type.definition;
-        if (not wasm_struct_field_find(builder, struct_node, name, &slot_offset, &current_type)) {
+        if (not wasm_struct_field_find(builder, struct_node, name, &slot_offset, &offset_bytes,
+                                       &current_type)) {
             path.status = WASM_BUILD_STATUS_STRUCT_FIELD_UNKNOWN;
             path.subject = name;
             return path;
@@ -13298,6 +13634,7 @@ static Wasm_Field_Path wasm_field_path(Wasm_Builder const *builder, Ast_Node_Ind
             return path;
         }
         path.slot_offset += slot_offset;
+        path.offset_bytes += offset_bytes;
         before = name;
     }
 
@@ -13333,7 +13670,7 @@ static bool wasm_build_code_section_body_field_access(Wasm_Builder *builder,
             return false;
         }
         wasm_slots_load_from_stack(builder, procedure, path.type,
-                                   path.slot_offset * WASM_ELEMENT_SIZE_BYTES);
+                                   path.offset_bytes);
         return true;
     }
 
@@ -13350,7 +13687,7 @@ static bool wasm_build_code_section_body_field_access(Wasm_Builder *builder,
                 wasm_slots_load(builder, path.type,
                                 wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_FRAME),
                                 wasm_variable_frame_offset(builder, procedure, binding.target) +
-                                    path.slot_offset * WASM_ELEMENT_SIZE_BYTES);
+                                    path.offset_bytes);
                 return true;
             }
             first = wasm_variable_local_index(builder, procedure, binding.target);
@@ -13388,7 +13725,7 @@ static bool wasm_build_code_section_body_field_access(Wasm_Builder *builder,
     wasm_element_address_write(builder, procedure,
                                wasm_type_stride_bytes(builder, wasm_type_element(base_type)));
     wasm_slots_load_from_stack(builder, procedure, path.type,
-                               path.slot_offset * WASM_ELEMENT_SIZE_BYTES);
+                               path.offset_bytes);
     return true;
 }
 
@@ -13452,7 +13789,8 @@ static bool wasm_build_code_section_body_struct_literal(Wasm_Builder *builder,
         Str name = builder->nodes[initializer].payload.field_initializer.name;
         size_t slot_offset = 0;
         Wasm_Type field_type = wasm_type_make(WASM_VALUE_TYPE_NONE);
-        if (not wasm_struct_field_find(builder, struct_node, name, &slot_offset, &field_type)) {
+        if (not wasm_struct_field_find(builder, struct_node, name, &slot_offset, NULL,
+                                       &field_type)) {
             return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_FIELD_UNKNOWN, name);
         }
 
@@ -13611,6 +13949,94 @@ static Wasm_Type wasm_type_make_c(Wasm_Value_Type kind) {
 }
 
 /**
+ * Returns the integer type of `bytes` bytes, 1 or 2, that is signed for `WASM_VALUE_TYPE_I32` as
+ * `kind` and unsigned for `WASM_VALUE_TYPE_U32`: an `I8`, an `I16`, a `U8` or a `U16`. It works as
+ * the type of 32 bits of its kind does, with a range of its own.
+ */
+static Wasm_Type wasm_type_make_narrow(Wasm_Value_Type kind, uint8_t bytes) {
+    assert(kind == WASM_VALUE_TYPE_I32 || kind == WASM_VALUE_TYPE_U32);
+    assert(bytes == 1 || bytes == 2);
+
+    Wasm_Type type = wasm_type_make(kind);
+    type.narrow_bytes = bytes;
+    return type;
+}
+
+/**
+ * Returns the integer type, as the analysis names it, of `type`, an integer of 32 bits or fewer. A
+ * type of C is the type that it works like.
+ */
+static Constant_Type wasm_integer_constant_type(Wasm_Type type) {
+    assert(type.kind == WASM_VALUE_TYPE_I32 || type.kind == WASM_VALUE_TYPE_U32);
+
+    bool is_signed = type.kind == WASM_VALUE_TYPE_I32;
+    if (type.narrow_bytes == 1) {
+        return is_signed ? CONSTANT_TYPE_I8 : CONSTANT_TYPE_U8;
+    }
+    if (type.narrow_bytes == 2) {
+        return is_signed ? CONSTANT_TYPE_I16 : CONSTANT_TYPE_U16;
+    }
+    return is_signed ? CONSTANT_TYPE_I32 : CONSTANT_TYPE_U32;
+}
+
+/**
+ * Returns the type of this target of what a conversion of an `Int` gives, `I8`, `I16`, `I32`, `U8`
+ * or `U16` as the analysis names it, see `constant_int_conversion_find`.
+ */
+static Wasm_Type wasm_converted_type(Constant_Type type) {
+    switch (type) {
+    case CONSTANT_TYPE_I8:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_I32, 1);
+    case CONSTANT_TYPE_I16:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_I32, 2);
+    case CONSTANT_TYPE_U8:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_U32, 1);
+    case CONSTANT_TYPE_U16:
+        return wasm_type_make_narrow(WASM_VALUE_TYPE_U32, 2);
+    default:
+        break;
+    }
+    assert(type == CONSTANT_TYPE_I32);
+    return wasm_type_make(WASM_VALUE_TYPE_I32);
+}
+
+/**
+ * Writes what the result of arithmetic of two values of `type`, an integer of 8 or 16 bits, needs,
+ * which was done on 32 bits: it is cut down to the bits of the type, and filled in again with the
+ * sign or with zeros, so that it wraps around as they do. A division of the smallest signed number
+ * by -1 is not a number of the type, and traps instead, as in the other types. Nothing is written
+ * for any other type.
+ */
+static void wasm_wrap_write(Wasm_Builder *builder, Ast_Node_Index procedure, Wasm_Type type,
+                            bool is_division) {
+    if (type.narrow_bytes == 0 || type.kind == WASM_VALUE_TYPE_POINTER) {
+        return;
+    }
+    Wasm_Writer *writer = &builder->writer;
+    int64_t unused_bits = 32 - 8 * (int64_t)type.narrow_bytes;
+    if (type.kind == WASM_VALUE_TYPE_U32) {
+        wasm_write_i32_const(writer, (int64_t)(((uint32_t)1 << (8 * type.narrow_bytes)) - 1));
+        wasm_write_byte(writer, WASM_OPCODE_I32_AND);
+        return;
+    }
+    size_t result = 0;
+    if (is_division) {
+        result = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, result);
+    }
+    wasm_write_i32_const(writer, unused_bits);
+    wasm_write_byte(writer, WASM_OPCODE_I32_SHL);
+    wasm_write_i32_const(writer, unused_bits);
+    wasm_write_byte(writer, WASM_OPCODE_I32_SHR_S);
+    if (is_division) {
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, result);
+        wasm_write_byte(writer, WASM_OPCODE_I32_NE);
+        wasm_structured_trap(builder);
+        wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, result);
+    }
+}
+
+/**
  * Returns the type of C, as the analysis names it, of `type`, a type of C that is not a pointer.
  */
 static Constant_Type wasm_c_constant_type(Wasm_Type type) {
@@ -13707,6 +14133,18 @@ static Str wasm_c_type_text(Wasm_Value_Type kind, int shape) {
 static Str wasm_type_text(Wasm_Builder const *builder, Wasm_Type type) {
     if (type.is_c && type.kind != WASM_VALUE_TYPE_POINTER) {
         return wasm_c_type_text(type.kind, 0);
+    }
+    if (type.narrow_bytes != 0 && type.kind != WASM_VALUE_TYPE_POINTER) {
+        switch (wasm_integer_constant_type(type)) {
+        case CONSTANT_TYPE_I8:
+            return STR("I8");
+        case CONSTANT_TYPE_I16:
+            return STR("I16");
+        case CONSTANT_TYPE_U8:
+            return STR("U8");
+        default:
+            return STR("U16");
+        }
     }
     switch (type.kind) {
     case WASM_VALUE_TYPE_ARRAY:

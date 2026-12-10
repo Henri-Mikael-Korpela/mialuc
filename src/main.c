@@ -1127,6 +1127,7 @@ static bool main_built_in_result_write(Str name, size_t result_index, char *text
                                        size_t text_size_bytes) {
     char const *type = NULL;
     Constant_C_Conversion const *conversion = constant_c_conversion_find(name);
+    Constant_Type converted = CONSTANT_TYPE_INT;
     if (conversion != NULL && result_index < 2) {
         type = result_index == 0 ? conversion->result_name : "Bool";
     } else if (str_equals(name, STR("try_int_to_byte")) && result_index < 2) {
@@ -1136,8 +1137,8 @@ static bool main_built_in_result_write(Str name, size_t result_index, char *text
     } else if (result_index == 0) {
         if (str_equals(name, STR("length_of")) || str_equals(name, STR("last_index_of"))) {
             type = "Int";
-        } else if (str_equals(name, STR("int_to_i32"))) {
-            type = "I32";
+        } else if (constant_int_conversion_find(name, &converted)) {
+            type = main_constant_type_text(converted, false);
         } else if (str_equals(name, STR("int_to_str")) || str_equals(name, STR("bytes_to_str"))) {
             type = "Str";
         } else if (str_equals(name, STR("str_to_c_str"))) {
@@ -1268,6 +1269,14 @@ static char const *main_constant_type_text(Constant_Type type, bool is_constant)
         return "F32";
     case CONSTANT_TYPE_F64:
         return "F64";
+    case CONSTANT_TYPE_I8:
+        return "I8";
+    case CONSTANT_TYPE_I16:
+        return "I16";
+    case CONSTANT_TYPE_U8:
+        return "U8";
+    case CONSTANT_TYPE_U16:
+        return "U16";
     case CONSTANT_TYPE_I32:
         return "I32";
     case CONSTANT_TYPE_I64:
@@ -1874,6 +1883,10 @@ static bool main_constant_value_write(Ast_Node const *nodes, Semantic_Binding co
     case CONSTANT_TYPE_BYTE:
     case CONSTANT_TYPE_C_INT:
     case CONSTANT_TYPE_C_UINT:
+    case CONSTANT_TYPE_I8:
+    case CONSTANT_TYPE_I16:
+    case CONSTANT_TYPE_U8:
+    case CONSTANT_TYPE_U16:
     case CONSTANT_TYPE_I32:
     case CONSTANT_TYPE_I64:
     case CONSTANT_TYPE_INT:
@@ -2301,8 +2314,20 @@ static char const *main_built_in_signature(Str name) {
     if (str_equals(name, STR("try_int_to_byte"))) {
         return "proc(number: Int) (Byte, Bool)";
     }
+    if (str_equals(name, STR("int_to_i8"))) {
+        return "proc(number: Int | I64) I8";
+    }
+    if (str_equals(name, STR("int_to_i16"))) {
+        return "proc(number: Int | I64) I16";
+    }
     if (str_equals(name, STR("int_to_i32"))) {
         return "proc(number: Int | I64) I32";
+    }
+    if (str_equals(name, STR("int_to_u8"))) {
+        return "proc(number: Int | I64) U8";
+    }
+    if (str_equals(name, STR("int_to_u16"))) {
+        return "proc(number: Int | I64) U16";
     }
     if (str_equals(name, STR("int_to_str"))) {
         return "proc(number: Int | I32 | I64) Str";

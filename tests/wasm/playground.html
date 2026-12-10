@@ -302,6 +302,7 @@
             attributes: "attributes",
             "arena allocator": "arena",
             "short circuit": "short-circuit",
+            "sized integers": "sized-integers",
             arrays: "arrays",
             "slice bounds left out": "slice-bounds-left-out",
             "array length constants": "array-length-constants",
@@ -367,7 +368,7 @@
          * foreign-functions.imports.js. The other examples have no such file, and the section
          * stays empty for them.
          */
-        const EXAMPLES_WITH_IMPORTS = new Set(["c-bool", "c-strings", "constants", "contextless", "dynamic-arrays", "foreign-functions", "integers", "link-name"]);
+        const EXAMPLES_WITH_IMPORTS = new Set(["c-bool", "c-strings", "constants", "contextless", "dynamic-arrays", "foreign-functions", "integers", "link-name", "sized-integers"]);
 
         // Waits this long after the last key press before compiling, so that typing does not send
         // a request per key.

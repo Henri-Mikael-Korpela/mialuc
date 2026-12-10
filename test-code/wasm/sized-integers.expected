@@ -1,0 +1,14 @@
+127 + 1 as I8 is -128: -128
+200 * 2 as U8 is 144: 144
+-100 / 7 as I16 is -14: -14
+An argument of 300 for an I8 is 44: 44
+255 * 1000000 - 1 * 1000 - 128 is 254998872: 254998872n
+The fields that are wrong after JavaScript wrote them: 0n
+The fields of three colors of 3 bytes: 3200001n
+The sum of four I16 values is -2: -2n
+Two arrays of I16 are equal, 1: 1
+1 + 65535 + 7 - 3 + 9 + 4 + 0 is 65553: 65553n
+The 300 that JavaScript returns as a U8 is 44: 44n
+int_to_i8(-128) is: -128n
+int_to_i8(128) stops the program.
+exit code: 0

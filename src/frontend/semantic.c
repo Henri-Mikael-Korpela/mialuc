@@ -450,7 +450,9 @@ static bool semantic_array_lengths_resolve(Semantic_Analyzer *analyzer) {
                           value.type == CONSTANT_TYPE_INT || value.type == CONSTANT_TYPE_I32 ||
                           value.type == CONSTANT_TYPE_I64 || value.type == CONSTANT_TYPE_U32 ||
                           value.type == CONSTANT_TYPE_U64 || value.type == CONSTANT_TYPE_BYTE ||
-                          value.type == CONSTANT_TYPE_C_INT || value.type == CONSTANT_TYPE_C_UINT;
+                          value.type == CONSTANT_TYPE_C_INT || value.type == CONSTANT_TYPE_C_UINT ||
+                          value.type == CONSTANT_TYPE_I8 || value.type == CONSTANT_TYPE_I16 ||
+                          value.type == CONSTANT_TYPE_U8 || value.type == CONSTANT_TYPE_U16;
         if (not is_integer || value.integer < 0) {
             return semantic_fail(analyzer, SEMANTIC_STATUS_ARRAY_LENGTH_INVALID, subject);
         }
@@ -1653,7 +1655,8 @@ bool semantic_is_built_in_procedure(Str name) {
            str_equals(name, STR("make")) || str_equals(name, STR("last_element_of")) ||
            str_equals(name, STR("last_index_of")) ||
            str_equals(name, STR("str_to_c_str")) || str_equals(name, STR("try_str_to_int")) ||
-           str_equals(name, STR("bytes_to_str")) || str_equals(name, STR("int_to_i32")) ||
+           str_equals(name, STR("bytes_to_str")) ||
+           constant_int_conversion_find(name, &(Constant_Type){0}) ||
            str_equals(name, STR("int_to_str")) || str_equals(name, STR("type_member_get_attr")) ||
            constant_c_conversion_find(name) != NULL;
 }

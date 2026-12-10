@@ -202,9 +202,13 @@ static void             x64_text_write_operand      (X64_Text_Writer *writer,
                                                      X64_Text_Operand operand, bool is_wide);
 static void             x64_text_write_operand_byte (X64_Text_Writer *writer,
                                                      X64_Text_Operand operand);
+static void             x64_text_write_operand_word (X64_Text_Writer *writer,
+                                                     X64_Text_Operand operand);
 static void             x64_text_write_register     (X64_Text_Writer *writer,
                                                      byte register_number, bool is_wide);
 static void             x64_text_write_register_byte(X64_Text_Writer *writer,
+                                                     byte register_number);
+static void             x64_text_write_register_word(X64_Text_Writer *writer,
                                                      byte register_number);
 static void             x64_text_write_signed       (X64_Text_Writer *writer, int64_t number);
 static void             x64_text_write_unsigned     (X64_Text_Writer *writer, uint64_t number);
@@ -225,6 +229,16 @@ static Str const X64_TEXT_REGISTERS_NARROW[X64_TEXT_REGISTER_COUNT] = {
     {.bytes = "r9d", .length = 3},  {.bytes = "r10d", .length = 4}, {.bytes = "r11d", .length = 4},
     {.bytes = "r12d", .length = 4}, {.bytes = "r13d", .length = 4}, {.bytes = "r14d", .length = 4},
     {.bytes = "r15d", .length = 4},
+};
+
+// The lowest 2 bytes of the registers.
+static Str const X64_TEXT_REGISTERS_WORD[X64_TEXT_REGISTER_COUNT] = {
+    {.bytes = "ax", .length = 2}, {.bytes = "cx", .length = 2}, {.bytes = "dx", .length = 2},
+    {.bytes = "bx", .length = 2}, {.bytes = "sp", .length = 2}, {.bytes = "bp", .length = 2},
+    {.bytes = "si", .length = 2}, {.bytes = "di", .length = 2}, {.bytes = "r8w", .length = 3},
+    {.bytes = "r9w", .length = 3}, {.bytes = "r10w", .length = 4}, {.bytes = "r11w", .length = 4},
+    {.bytes = "r12w", .length = 4}, {.bytes = "r13w", .length = 4}, {.bytes = "r14w", .length = 4},
+    {.bytes = "r15w", .length = 4},
 };
 
 // The lowest bytes of the registers, as the code names them with a prefix before the instruction,
@@ -571,6 +585,16 @@ static size_t x64_text_format_instruction(X64_Text_Formatter *formatter,
         is_known = x64_text_format_jump(formatter, cursor, (byte)(opcode & 0x0F), 1);
     } else if (opcode == X64_TEXT_OPCODE_TWO_BYTE) {
         is_known = x64_text_format_two_byte(formatter, cursor, rex, prefix);
+    } else if (prefix == X64_TEXT_PREFIX_OPERAND_SIZE && opcode == 0x89) {
+        // The prefix makes the move of 32 bits one of 16, which stores a number of 2 bytes.
+        X64_Text_Operand operand = x64_text_operand_read(cursor, rex);
+        is_known = operand.is_supported && not operand.is_register;
+        if (is_known) {
+            x64_text_write(writer, STR("mov "));
+            x64_text_write_operand_word(writer, operand);
+            x64_text_write(writer, STR(", "));
+            x64_text_write_register_word(writer, operand.register_number);
+        }
     } else if (prefix != 0) {
         is_known = false;
     } else {
@@ -725,7 +749,7 @@ static bool x64_text_format_sse(X64_Text_Formatter *formatter, X64_Text_Cursor *
 
 /**
  * Formats the instructions of two bytes of opcode, after the 0x0F that starts them: `imul` of two
- * registers, `movzx` of a byte, `set` of a condition and the conditional jumps with a distance of
+ * registers, `movzx` and `movsx` of a byte and of 2 bytes, `set` of a condition and the conditional jumps with a distance of
  * 32 bits. Returns false when the instruction is not one of them.
  */
 static bool x64_text_format_two_byte(X64_Text_Formatter *formatter, X64_Text_Cursor *cursor,
@@ -755,11 +779,16 @@ static bool x64_text_format_two_byte(X64_Text_Formatter *formatter, X64_Text_Cur
         x64_text_write_register(writer, operand.register_number, is_wide);
         x64_text_write(writer, STR(", "));
         x64_text_write_operand(writer, operand, is_wide);
-    } else if (opcode == 0xB6) {
-        x64_text_write(writer, STR("movzx "));
+    } else if (opcode == 0xB6 || opcode == 0xBE) {
+        x64_text_write(writer, opcode == 0xB6 ? STR("movzx ") : STR("movsx "));
         x64_text_write_register(writer, operand.register_number, is_wide);
         x64_text_write(writer, STR(", "));
         x64_text_write_operand_byte(writer, operand);
+    } else if (opcode == 0xB7 || opcode == 0xBF) {
+        x64_text_write(writer, opcode == 0xB7 ? STR("movzx ") : STR("movsx "));
+        x64_text_write_register(writer, operand.register_number, is_wide);
+        x64_text_write(writer, STR(", "));
+        x64_text_write_operand_word(writer, operand);
     } else {
         return false;
     }
@@ -1155,6 +1184,22 @@ static void x64_text_write_operand_byte(X64_Text_Writer *writer, X64_Text_Operan
         x64_text_write_memory(writer, operand);
         x64_text_write(writer, STR(":u8"));
     }
+}
+
+static void x64_text_write_operand_word(X64_Text_Writer *writer, X64_Text_Operand operand) {
+    if (operand.is_register) {
+        x64_text_write_register_word(writer, operand.base);
+    } else {
+        x64_text_write_memory(writer, operand);
+        x64_text_write(writer, STR(":u16"));
+    }
+}
+
+static void x64_text_write_register_word(X64_Text_Writer *writer, byte register_number) {
+    assert(register_number < X64_TEXT_REGISTER_COUNT);
+
+    x64_text_write(writer, STR("%"));
+    x64_text_write(writer, X64_TEXT_REGISTERS_WORD[register_number]);
 }
 
 static void x64_text_write_register_byte(X64_Text_Writer *writer, byte register_number) {

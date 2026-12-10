@@ -1,8 +1,8 @@
-// C writes an `int` or a `float` through a pointer as 4 bytes, and a number of 32 bits that is
-// not of C, an `I32` or an `F32`, takes 8 bytes in memory: the 4 bytes that C wrote are the number,
-// and what is in the other 4 is not. So only the 4 bytes are read, with the sign of an `I32`
-// filled in, wherever the number is: a variable, a field of a struct, an element of an array or
-// what a pointer points to. The exit code is the number of wrong results, 0.
+// C writes an `int` or a `float` through a pointer as 4 bytes, which is what an `I32` and an `F32`
+// take. A variable has a place of 8 bytes, in which the other 4 are not defined after C wrote, so
+// only the 4 bytes are read, with the sign of an `I32` filled in, wherever the number is: a
+// variable, a field of a struct, an element of an array or what a pointer points to. The exit code
+// is the number of wrong results, 0.
 
 package c_writes_4_bytes
 

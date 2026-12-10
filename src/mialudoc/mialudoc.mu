@@ -61,11 +61,8 @@
 ///     `put_int` makes the digits.
 ///   - MISSING: arguments of `main`, so the command line is read with `mu:process` and split by hand,
 ///     and the quotes that it may have are not looked at.
-///   - MISSING: the sizes of the integers in memory. An `I32` takes 8 bytes in a struct or an array,
-///     so a pointer to one is not a pointer to an `int`. `mu:net` makes the structures that Winsock
-///     takes, `WSADATA` and `sockaddr_in`, and the `DWORD` that `setsockopt` takes, as bytes by hand.
-///   - MISSING: unsigned and small integers, `U16` and the byte order of the network, so `mu:net`
-///     splits the port in two bytes by hand.
+///   - MISSING: the byte order of the network, so `mu:net` splits the port in two bytes by hand. It
+///     also still makes `sockaddr_in` and the `DWORD` of `setsockopt` as bytes.
 ///   - MISSING: threads and a way to wait on many sockets, so the server answers one connection at
 ///     a time. A client that is slow is cut off by a timeout of the socket.
 ///   - MISSING: a log with the values of different types in a line. `printf` of the C library is

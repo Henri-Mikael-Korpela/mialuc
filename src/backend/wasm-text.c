@@ -35,6 +35,7 @@ enum {
      * The same for a 32-bit load or store:
      * 4 bytes.
      */
+    WASM_TEXT_ALIGNMENT_I16 = 1,
     WASM_TEXT_ALIGNMENT_I32 = 2,
 };
 
@@ -1117,6 +1118,10 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
             break;
         case WASM_OPCODE_I32_LOAD:
         case WASM_OPCODE_I32_LOAD8_U:
+        case WASM_OPCODE_I32_LOAD8_S:
+        case WASM_OPCODE_I32_LOAD16_S:
+        case WASM_OPCODE_I32_LOAD16_U:
+        case WASM_OPCODE_I32_STORE16:
         case WASM_OPCODE_I32_STORE:
         case WASM_OPCODE_I32_STORE8:
         case WASM_OPCODE_F32_LOAD:
@@ -1153,6 +1158,18 @@ static bool wasm_text_format_functions_body_instructions(Wasm_Text_Formatter *fo
             } else if (opcode == WASM_OPCODE_I32_STORE8) {
                 wasm_text_write_instruction(&formatter->writer, STR("i32.store8"));
                 alignment_natural = 0;
+            } else if (opcode == WASM_OPCODE_I32_LOAD8_S) {
+                wasm_text_write_instruction(&formatter->writer, STR("i32.load8_s"));
+                alignment_natural = 0;
+            } else if (opcode == WASM_OPCODE_I32_LOAD16_S) {
+                wasm_text_write_instruction(&formatter->writer, STR("i32.load16_s"));
+                alignment_natural = WASM_TEXT_ALIGNMENT_I16;
+            } else if (opcode == WASM_OPCODE_I32_LOAD16_U) {
+                wasm_text_write_instruction(&formatter->writer, STR("i32.load16_u"));
+                alignment_natural = WASM_TEXT_ALIGNMENT_I16;
+            } else if (opcode == WASM_OPCODE_I32_STORE16) {
+                wasm_text_write_instruction(&formatter->writer, STR("i32.store16"));
+                alignment_natural = WASM_TEXT_ALIGNMENT_I16;
             } else if (opcode == WASM_OPCODE_I64_LOAD) {
                 wasm_text_write_instruction(&formatter->writer, STR("i64.load"));
             } else {

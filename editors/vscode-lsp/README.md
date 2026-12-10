@@ -30,7 +30,7 @@ A [package](../../docs/mialu-programming-language.md#packages) is a folder, and 
 
 The imports of packages are relative to the folder of the file that is checked, as when it is compiled. A file in a folder below the program imports packages from the folder of the program, so set `mialu.lsp.rootDirectory` to that folder, relative to the folder of the workspace.
 
-The server does not know the layout of the structs itself, the compiler does: it runs [`mialuc dump-struct-sizes`](../../docs/mialu-cli.md#print-the-sizes-of-the-structs) on the text of the document, which is what is in the editor and not only what is saved. The sizes are those of the `x64-win32` target, where every field is made of words of 8 bytes and there is no padding, so a struct is aligned to 8 bytes, except a struct that a foreign procedure takes or returns by value, which has the size and the alignment that C gives it. While the text does not compile, such as in the middle of typing a line, the lenses of the last text that did are kept.
+The server does not know the layout of the structs itself, the compiler does: it runs [`mialuc dump-struct-sizes`](../../docs/mialu-cli.md#print-the-sizes-of-the-structs) on the text of the document, which is what is in the editor and not only what is saved. The sizes are the [sizes in memory](../../docs/mialu-programming-language.md#sizes-in-memory) of the language, where a struct is laid out as C lays one out. While the text does not compile, such as in the middle of typing a line, the lenses of the last text that did are kept.
 
 ## Requirements
 
