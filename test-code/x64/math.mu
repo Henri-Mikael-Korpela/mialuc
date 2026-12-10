@@ -41,6 +41,12 @@ main :: proc() Int ->
     check(@wrong, "tan", mu.tan(0.0), 0.0)
     check(@wrong, "tan", mu.tan(0.7853981633974483), 1.0)
     check(@wrong, "tan", mu.tan(-0.7853981633974483), -1.0)
+    check(@wrong, "hypot", mu.hypot(3.0, 4.0), 5.0)
+    check(@wrong, "hypot", mu.hypot(-5.0, 12.0), 13.0)
+    check(@wrong, "hypot", mu.hypot(0.0, 0.0), 0.0)
+    // The squares of these are above the largest F64, but the length is not.
+    huge := mu.exp(460.0)
+    check(@wrong, "hypot", mu.hypot(3.0 * huge, 4.0 * huge) / huge, 5.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong
