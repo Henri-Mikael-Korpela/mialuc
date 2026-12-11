@@ -57,6 +57,7 @@
     - [Returning a dynamic array](#returning-a-dynamic-array)
     - [Dynamic array fields](#dynamic-array-fields)
 - [Maps](#maps)
+  - [Reading the value of a key](#reading-the-value-of-a-key)
   - [How a map works](#how-a-map-works)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
@@ -2362,6 +2363,28 @@ A map value refers to its entries and does not hold them, so a copy of a map is 
 A map does not copy the bytes of a `Str`, or what a pointer or an array slice views. A key or a value that is made while the program runs, such as one in the [temporary storage](#str_to_c_str), must live as long as the map does.
 
 A procedure can have [type parameters](#parametric-polymorphism) as the types of a map, such as `proc(entries: map[$K]$V) Int`.
+
+### Reading the value of a key
+
+The value of a key is read with the key between brackets after the map, as an element of an array is read with its index:
+
+```mialu
+age_of_alice :: proc() Int ->
+    ages := map[Str]Int{ "Alice" = 25 }
+    defer destroy(ages)
+    age := ages["Alice"]
+    return age
+```
+
+`age_of_alice` returns 25. A key that the map does not have gives the default value of the type of the values, which is `0` for an `Int`, as for a [variable](#variables) that is not given a value, so `ages["Bob"]` is 0.
+
+The value is a copy of what the map has, like the result of a call: it has no address, and the fields of a struct are not read through the map. Give it to a variable first:
+
+```mialu
+x_of :: proc(points: map[Str]Point) Int ->
+    point := points["origin"]
+    return point.x
+```
 
 ### How a map works
 

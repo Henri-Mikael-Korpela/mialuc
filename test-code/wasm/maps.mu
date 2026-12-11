@@ -43,6 +43,28 @@ other_types :: proc() Int ->
     defer destroy(nested)
     return size_of_map(points) * 100 + size_of_map(names) * 10 + size_of_map(nested)
 
+// The value of a key is read with the key between brackets. A key that the map does not have gives
+// the default value of the type of the values: 25 * 100 + 0
+read_ages :: proc() Int ->
+    ages := ages_of_friends()
+    defer destroy(ages)
+    age := ages["John"]
+    return (age + 3) * 100 + ages["nobody"]
+
+// A struct, a string and a value of another map: 3 + 5 + 7 + 0
+read_other_values :: proc() Int ->
+    points := map[Color]Point{ .GREEN = Point { x = 3, y = 4 } }
+    defer destroy(points)
+    names := map[U8]Str{ 7 = "seven" }
+    defer destroy(names)
+    inner := map[Int]Int{ 1 = 7 }
+    defer destroy(inner)
+    outer := map[Str]map[Int]Int{ "inner" = inner }
+    defer destroy(outer)
+    point := points[.GREEN]
+    missing := points[.RED]
+    return point.x + length_of(names[7]) + outer["inner"][1] + missing.x
+
 // A map that is not given a value is empty.
 empty_field :: proc() Int ->
     register : Register

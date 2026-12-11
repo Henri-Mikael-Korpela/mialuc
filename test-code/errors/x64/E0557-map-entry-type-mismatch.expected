@@ -1,0 +1,11 @@
+error[E0557]: a key or a value of a map is not of its type in the type of the map
+ --> test-code/errors/x64/E0557-map-entry-type-mismatch.mu:5:16
+  |
+3 | main :: proc() Int ->
+4 |     ages := map[Str]Int{ "Alice" = 25 }
+5 |     age := ages[1]
+  |                ^
+6 |     return age
+  |
+  = note: a map of the type 'map[K]V' has keys of the type 'K' and values of the type 'V', and
+          nothing is converted implicitly

@@ -244,6 +244,8 @@ typedef struct {
 
 static bool             specialize_map_built_in        (Specializer *specializer,
                                                         Ast_Node_Index call);
+static bool             specialize_map_read            (Specializer *specializer,
+                                                        Ast_Node_Index subscript);
 static bool             specialize_is_map              (Specializer const *specializer,
                                                         Ast_Node_Index expression);
 static bool             specialize_is_map_key          (Specializer const *specializer, Str key);
@@ -653,6 +655,26 @@ static bool specialize_round_scan(Specializer *specializer) {
             }
             Str text = STR_EMPTY;
             switch (current->node_type) {
+            case AST_NODE_TYPE_ADDITION_ASSIGNMENT:
+            case AST_NODE_TYPE_ASSIGNMENT:
+            case AST_NODE_TYPE_DIVISION_ASSIGNMENT:
+            case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
+            case AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT: {
+                // What is assigned to is not read, so it is not the value of a key of a map. The
+                // target of an assignment comes after it.
+                Ast_Node_Index target = current->first_child;
+                if (nodes[target].node_type == AST_NODE_TYPE_SUBSCRIPT) {
+                    specializer->rewrites[target] =
+                        (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+                }
+                break;
+            }
+            case AST_NODE_TYPE_SUBSCRIPT:
+                if (specializer->rewrites[node].length == 0 &&
+                    not specialize_map_read(specializer, node)) {
+                    return false;
+                }
+                break;
             case AST_NODE_TYPE_CALL:
                 if (not specialize_call_scan(specializer, node, definition)) {
                     return false;
@@ -844,6 +866,25 @@ static bool specialize_map_built_in(Specializer *specializer, Ast_Node_Index cal
         return false;
     }
     specializer->rewrites[call] = stored;
+    specializer->change_count += 1;
+    return true;
+}
+
+/**
+ * Gives `subscript`, whose value is read, the procedure of `mu:map` that reads the value of a key
+ * when its base is a map: the node of the subscript becomes the call, whose arguments are the base
+ * and the key. Returns false after it recorded an error.
+ */
+static bool specialize_map_read(Specializer *specializer, Ast_Node_Index subscript) {
+    Ast_Node const *node = &specializer->nodes[subscript];
+    if (not specialize_is_map(specializer, node->first_child)) {
+        return true;
+    }
+    Str stored = specialize_store(specializer, STR("mu.map_get"), node->payload.subscript.bracket);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    specializer->rewrites[subscript] = stored;
     specializer->change_count += 1;
     return true;
 }
@@ -2755,6 +2796,13 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
                 copied->payload.call.name = rewrite;
             }
             break;
+        case AST_NODE_TYPE_SUBSCRIPT:
+            // The value of a key of a map is read by a call, see `specialize_map_read`.
+            if (rewrite.bytes != NULL) {
+                copied->node_type = AST_NODE_TYPE_CALL;
+                copied->payload.call.name = rewrite;
+            }
+            break;
         case AST_NODE_TYPE_CAST:
         case AST_NODE_TYPE_TRANSMUTE:
             if (substitution != NULL) {
@@ -3215,6 +3263,16 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
             return false;
         }
         Str type = specialize_text_str(&base_type);
+        if (node->node_type == AST_NODE_TYPE_SUBSCRIPT) {
+            // The value of a key of a map has the type of the values of the map.
+            Specialize_Type_Tokens const tokens = specialize_type_tokenize(type);
+            if (tokens.is_valid && tokens.count > 4 && tokens.tokens[0].kind == 'w' &&
+                str_equals(tokens.tokens[0].text, STR("mu.Map"))) {
+                Specialize_Type_Text value = specialize_canonical(&tokens, 4, tokens.count - 1);
+                specialize_text_append(text, specialize_text_str(&value));
+                return not text->is_overflowed;
+            }
+        }
         if (node->node_type == AST_NODE_TYPE_DEREFERENCE) {
             if (type.length < 2 || type.bytes[0] != '^') {
                 return false;

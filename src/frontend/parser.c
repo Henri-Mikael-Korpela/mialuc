@@ -192,6 +192,7 @@ static Ast_Node_Index parse_statement           (Parser *parser);
 static Ast_Node_Index parse_string_literal      (Parser *parser);
 static void           parse_skip_indentation    (Parser *parser);
 static Ast_Node_Index parse_struct_literal      (Parser *parser);
+static Str            parse_source_byte         (Parser const *parser, size_t token_index);
 static bool           parse_map_parts           (Parser *parser, Ast_Node_Index parent,
                                                  char const **end);
 static Ast_Node_Index parse_map_type            (Parser *parser);
@@ -3601,6 +3602,7 @@ static Ast_Node_Index parse_subscripts(Parser *parser, Ast_Node_Index operand) {
         if (next != TOKEN_KIND_BRACKET_LEFT) {
             break;
         }
+        size_t bracket_index = parser->token_index;
         parse_token_advance(parser);
 
         // The first index can be left out, `a[:4]`, which starts at the first element, so it is a
@@ -3651,6 +3653,9 @@ static Ast_Node_Index parse_subscripts(Parser *parser, Ast_Node_Index operand) {
         if (is_slice) {
             parser->nodes[subscript].payload.slice.is_first_omitted = is_first_omitted;
             parser->nodes[subscript].payload.slice.is_end_omitted = is_end_omitted;
+        } else {
+            parser->nodes[subscript].payload.subscript.bracket =
+                parse_source_byte(parser, bracket_index);
         }
         parse_node_append_child(parser, subscript, base);
         parse_node_append_child(parser, subscript, first);
@@ -4455,6 +4460,25 @@ static Ast_Node_Index parse_type_name(Parser *parser, Str expected, bool is_proc
     }
     parse_node_append_child(parser, innermost, type_name);
     return outermost;
+}
+
+/**
+ * Returns the byte of the source that the token at `token_index` starts at, as a view of it, for a
+ * token that has no text of its own, such as `[`. The tokens do not point at the source, but the
+ * text of a `proc` before the token does. Returns an empty text when there is none.
+ */
+static Str parse_source_byte(Parser const *parser, size_t token_index) {
+    assert(token_index < parser->token_count);
+
+    for (size_t i = token_index; i > 0; i -= 1) {
+        Token const *before = &parser->tokens[i - 1];
+        if (before->kind == TOKEN_KIND_KEYWORD_PROC) {
+            char const *source_bytes =
+                before->payload.identifier.text.bytes - before->source_offset;
+            return str_make(source_bytes + parser->tokens[token_index].source_offset, 1);
+        }
+    }
+    return STR_EMPTY;
 }
 
 /**

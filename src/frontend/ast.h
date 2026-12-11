@@ -716,6 +716,11 @@ typedef struct {
             bool is_end_omitted;
         } slice;
         struct {
+            // The `[` of the subscript in the source, which an error about a map points at, or an
+            // empty text outside the procedures.
+            Str bracket;
+        } subscript;
+        struct {
             // The text between the quotes, as a view of the source text: the vendor, a colon and
             // the path. See `ast_import_path`.
             char const *path_bytes;

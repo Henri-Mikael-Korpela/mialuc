@@ -239,6 +239,8 @@ These are found when a target builds the program, and are the same mistake in th
 | E0554 | 'type_member_get_attr' is not used as it can be | Give it the member ID of the loop that it is in and an attribute with parameters, and take one value for each parameter. It cannot be a statement on its own. |
 | E0555 | the dynamic array that 'name' returns is not kept | The caller of a procedure that returns a dynamic array destroys it, so the call is the value of a new variable or of a field of a struct literal, or it is returned. |
 | E0556 | the dynamic array 'name' cannot be returned | A returned dynamic array is backed by an allocator: one that `make` made or that a call returned, a field of a struct, or the empty `[dynamic]T`. The elements of a variable that is defined as `[dynamic]T` are in the temporary storage. |
+| E0557 | a key or a value of a map is not of its type in the type of the map | A `map[K]V` has keys of the type `K` and values of the type `V`. |
+| E0558 | the value of a key of a map is a copy, which has no address and whose fields are not reached through the map | As in `points[key].x` and `@ages[key]`. Give the value to a variable first. |
 
 ## E0601 - E0699: what the x64 target rejects
 

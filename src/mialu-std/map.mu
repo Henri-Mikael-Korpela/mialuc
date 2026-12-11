@@ -171,6 +171,17 @@ map_set :: proc #(contextless) (handle: ^Map($K, $V), key: K, value: V) ->
     map_place(table, Map_Entry(K, V) { hash = hash, key = key, value = value })
     table.length += 1
 
+/// Returns the value of `key`, which is what `m[key]` is, or the default value of the type of the
+/// values when the map does not have the key.
+map_get :: proc #(contextless) (handle: Map($K, $V), key: K) V ->
+    if length_of(handle.table) > 0 ->
+        table := @handle.table[0]
+        index := map_find(table, key, map_hash(key))
+        if index >= 0 ->
+            return table.entries[index].value
+    missing : V
+    return missing
+
 /// Returns the number of entries, which is what `length_of` of a map is.
 map_length :: proc #(contextless) (handle: Map($K, $V)) Int ->
     if length_of(handle.table) == 0 ->

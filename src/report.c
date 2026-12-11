@@ -660,6 +660,16 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .help = "write a type for each type parameter between parentheses after the name of the "
                 "struct, as in 'Pair(Int)'",
     },
+    [ERROR_CODE_MAP_ENTRY_TYPE_MISMATCH] = {
+        .title = "a key or a value of a map is not of its type in the type of the map",
+        .note = "a map of the type 'map[K]V' has keys of the type 'K' and values of the type 'V', "
+                "and nothing is converted implicitly",
+    },
+    [ERROR_CODE_MAP_VALUE_ADDRESS_INVALID] = {
+        .title = "the value of a key of a map is a copy, which has no address and whose fields are "
+                 "not reached through the map",
+        .help = "give the value to a variable first, as in 'value := m[key]'",
+    },
     [ERROR_CODE_MAP_KEY_TYPE_INVALID] = {
         .title = "'{detail}' cannot be the type of the keys of a map",
         .note = "the type of the keys of a map is 'Str', an integer, 'Byte', 'Rune', 'Bool' or an "
@@ -2170,6 +2180,17 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
 
     // A text that the specialization wrote is told at the place of the source that it is made of.
     subject = specialize_source_of(reporter->texts, subject);
+    // What is done with a map is a call of the library, which has the `=` of an entry of a literal
+    // or the `[` of a subscript for its name in the source, and no one wrote that call.
+    if (code == ERROR_CODE_CALL_ARGUMENT_TYPE_MISMATCH &&
+        (str_equals(subject, STR("=")) || str_equals(subject, STR("[")))) {
+        code = ERROR_CODE_MAP_ENTRY_TYPE_MISMATCH;
+    }
+    if ((code == ERROR_CODE_X64_ADDRESS_INVALID || code == ERROR_CODE_WASM_ADDRESS_INVALID ||
+         code == ERROR_CODE_WASM_FIELD_BASE_INVALID) &&
+        str_equals(subject, STR("["))) {
+        code = ERROR_CODE_MAP_VALUE_ADDRESS_INVALID;
+    }
     // A name that was given a package name is told as it is, at the place of the name that it was
     // made of.
     Str place = packages_source_of(reporter->packages, subject);

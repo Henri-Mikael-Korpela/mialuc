@@ -1,0 +1,9 @@
+error[E0558]: the value of a key of a map is a copy, which has no address and whose fields are not reached through the map
+ --> test-code/errors/x64/E0558-map-value-address-invalid.mu:8:18
+  |
+6 | main :: proc() Int ->
+7 |     points := map[Str]Point{}
+8 |     return points["origin"].x
+  |                  ^
+  |
+  = help: give the value to a variable first, as in 'value := m[key]'
