@@ -9,9 +9,9 @@
 
 ## Verdict
 
-Mialu is **not production ready**. It is version 0.5.0, and the first commit is from 2026-10-31. It is a well-specified, carefully built language with a compiler that is good for learning, experiments, small tools and its own programs: the release scripts and `mialudoc`, the server of the documentation and the playground, are written in it. It meets the goals of explicit memory and fast compilation only in part, and it cannot yet write a web service, which is the use that matters most.
+Mialu is **not production ready**. It is version 0.6.0, and the first commit is from 2026-10-31. It is a well-specified, carefully built language with a compiler that is good for learning, experiments, small tools and its own programs: the release scripts and `mialudoc`, the server of the documentation and the playground, are written in it. It meets the goals of explicit memory and fast compilation only in part, and it cannot yet write a web service, which is the use that matters most.
 
-What exists is not listed again here, see the [specification](mialu-programming-language.md), the [command line](mialu-cli.md) and the documents of the [targets](build-target-x64-win32.md). In short: a front end and two back ends written in about 42,000 lines of C (`x64-win32` and WebAssembly), a verified grammar, a debugger and a language server for VS Code, a playground, and a standard library of four files. What follows is what is missing.
+What exists is not listed again here, see the [specification](mialu-programming-language.md), the [command line](mialu-cli.md) and the documents of the [targets](build-target-x64-win32.md). In short: a front end and two back ends written in about 60,000 lines of C (`x64-win32` and WebAssembly), a verified grammar, a debugger and a language server for VS Code, a playground, and a small standard library. What follows is what is missing.
 
 ## What is missing, by impact
 
@@ -19,15 +19,15 @@ The impact says how much the gap matters for production readiness: **Critical** 
 
 ### Critical
 
-- **A heap by hand only.** `make([]T, count)` allocates the elements of an array slice that outlives its procedure, and `destroy` gives them back, with `malloc` and `free` on x64-win32 and a heap of the module on WebAssembly. An array slice can be returned and kept in a field of a struct, and `mu:allocator` has an arena that gives out pieces of such memory and gives them back at once. A dynamic array that `make` constructs grows on the heap or in an arena, and a procedure can return it to its caller, which destroys it. But an empty `[dynamic]Int` variable still grows in the temporary storage, which a procedure gives back when it returns, and an array cannot be a parameter, a result, a field of a struct or a global variable. An array slice that `make` made cannot be grown, and nothing checks that memory is not used after it is destroyed. Without data that grows and lives on (lists, maps, strings built at run time, a cache) a service cannot be written.
-- **Generics without constraints or a library.** Procedures and structs take type parameters (`$T`), which are deduced from the arguments of a call and specialized for each list of types before the targets see the program. But nothing says what a type parameter must be able to do, so a wrong type is found inside the specialization, and the standard library has no containers written with them yet.
-- **No networking and no concurrency.** `mialudoc` declares Winsock by hand and answers one connection at a time, because there are no threads, no async and no way to wait on many sockets. A web server that answers many clients is the first thing that a web language is asked for.
+- **A heap by hand only.** `make([]T, count)` allocates the elements of an array slice that outlives its procedure, and `destroy` gives them back, with `malloc` and `free` on x64-win32 and a heap of the module on WebAssembly. An array slice can be returned and kept in a field of a struct, and `mu:allocator` has an arena that gives out pieces of such memory and gives them back at once. A dynamic array that `make` constructs grows on the heap or in an arena, and a procedure can return it to its caller, which destroys it, and a built-in `map` grows on the heap too. But a `[dynamic]Int` variable that is not constructed with `make` still grows in the temporary storage, which a procedure gives back when it returns, an array cannot be a parameter or a global variable, and a fixed array cannot be a result or a field of a struct. An array slice that `make` made cannot be grown, and nothing checks that memory is not used after it is destroyed. A service that keeps data that grows and lives on (lists, maps, strings built at run time, a cache) has to manage all of it by hand.
+- **Generics without constraints or a library.** Procedures and structs take type parameters (`$T`), which are deduced from the arguments of a call and specialized for each list of types before the targets see the program. But nothing says what a type parameter must be able to do, so a wrong type is found inside the specialization, and the standard library has few containers and algorithms written with them.
+- **No concurrency.** `mu:net` has blocking TCP sockets on Windows only, and `mialudoc` answers one connection at a time, because there are no threads, no async and no way to wait on many sockets. A web server that answers many clients is the first thing that a web language is asked for.
 - **One native platform.** `x64-win32` is the only native target. Servers run on Linux, and developers on macOS and ARM.
 
 ### High
 
-- **Text at run time.** `++` and `int_to_str` work on constants only, there is no formatting, split, trim or find, and the builder of `mu:strings` only appends. HTTP, JSON and logs are all text built at run time.
-- **Standard library too small.** No collections, time, random numbers, sockets, process start, directory listing or file size. What exists works on Windows only.
+- **Text at run time.** `++` and `int_to_str` work on constants only, there is no formatting or trim, and `mu:strings` has little more than a builder that appends, splitting, finding and lowercasing. HTTP, JSON and logs are all text built at run time.
+- **Standard library too small.** No collections beyond the built-in ones, time, random numbers, process start or directory listing. Files, sockets and the command line work on Windows only.
 - **No package manager and no project file.** A package is a folder of a program or a file of the standard library, but there are no versioned dependencies, no visibility rules and no build description. Every build compiles the program and everything it imports.
 - **Byte order.** The integers have exact sizes in memory, but protocols and file formats also need a byte order, which a program works out byte by byte.
 - **No optimizer.** Code is a direct translation that keeps values on a stack in memory. This is the price of the goal of fast compilation, which is why it is no Critical gap: the generated code is slow (see [M6](#m6-real-programs-011)), but the compiler is simple and quick. An optimization is worth adding only when it is cheap, such as register allocation and the removal of redundant moves, and not at the cost of the speed of the compiler.
@@ -119,13 +119,13 @@ A language that only catches up with C, a better C, competes with Zig and Rust, 
 
 | | C++ | C# | Java | Kotlin | Python | Rust | Zig | Mialu |
 |---|---|---|---|---|---|---|---|---|
-| Memory safety by default | No | Yes | Yes | Yes | Yes | Yes | Partly | Partly: bounds and null trap, no heap |
+| Memory safety by default | No | Yes | Yes | Yes | Yes | Yes | Partly | Partly: bounds and null trap, the heap is by hand |
 | Generics | Templates | Yes | Erased | Yes | Dynamic | Traits | `comptime` | Specialized, no constraints |
 | Concurrency | Threads | Tasks | Threads | Coroutines | GIL, `asyncio` | `Send`, async | Threads | **None** |
-| Allocators | Yes | GC | GC | GC | GC | Yes | Explicit | **None** |
+| Allocators | Yes | GC | GC | GC | GC | Yes | Explicit | Passed or in `context`, with an arena |
 | Package manager | Several | NuGet | Maven | Gradle | pip | Cargo | Yes | **None** |
 | Runs in the browser | Emscripten | Blazor | No | Kotlin/Wasm | Pyodide | Wasm | Wasm | Wasm, no runtime |
-| Standard library | Large | Large | Large | Large | Large | Medium | Medium | **4 files** |
+| Standard library | Large | Large | Large | Large | Large | Medium | Medium | **Small** |
 | Native platforms | Many | Many | Many | Many | Many | Many | Many | **One** |
 | Toolchain to install | Large | Large | Large | Large | Medium | Medium | One file | One file |
 | Compiler is tested in CI | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -178,7 +178,7 @@ Each milestone has an exit criterion that can be checked, and its steps are in t
 
 1. Separate what the target needs from the system into one small layer: process exit, standard streams, files, memory, sockets, the command line.
 2. Add an `x64-linux` target: ELF output, the System V calling convention, system calls or the C library.
-3. Make `mu:filesystem` and `mu:process` work on both systems, add `mu:net`, and WebAssembly where it can.
+3. Make `mu:filesystem`, `mu:net` and `mu:process` work on both systems, and WebAssembly where it can.
 4. Build the compiler itself on Linux and macOS, and run the CI of M1 on all of them.
 5. Package a release for each platform.
 
@@ -223,7 +223,7 @@ Each milestone has an exit criterion that can be checked, and its steps are in t
 | Fast compilation and iteration | Fast by design (no optimizer, no linker), not measured, no watch mode |
 | Memory, generics, concurrency | Memory by hand and generics without constraints, no concurrency |
 | Standard library | Minimal |
-| Web development | A Wasm target and a playground, no networking library |
+| Web development | A Wasm target and a playground, blocking TCP sockets on Windows only, no HTTP library |
 | Stability | Pre-1.0, nothing promised |
 
 Mialu is best called alpha. The first things to change are the rest of the tests (M1), an allocator with checked lifetimes (M2) and generics (M3). The things that would make it worth choosing over the languages above are structured concurrency and one source for the server and the browser (M5).

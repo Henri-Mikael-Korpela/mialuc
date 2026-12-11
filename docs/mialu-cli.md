@@ -24,7 +24,7 @@ run         compile a source file and run the program
 
 Use `mialuc --version` to print the version of the compiler.
 
-A command takes exactly one source file, and reads it as a whole, with the other files of its [package](mialu-programming-language.md#the-files-of-a-package) and the packages that they import. A command that is given anything else, or that is not known, prints its usage to the standard error and ends with exit status 2, without reading any file. A command checks the program in a fixed order, and stops at the first error: the tokens, the syntax, the names, and then, for the commands that build, what the target can build. See [Errors](#errors).
+A command takes exactly one source file, and reads it as a whole, with the other files of its [package](mialu-programming-language.md#the-files-of-a-package) and the packages that they import, except [`dump-outline`](#print-the-outline-of-a-file), which reads only the file. A command that is given anything else, or that is not known, prints its usage to the standard error and ends with exit status 2, without reading any file. A command checks the program in a fixed order, and stops at the first error: the tokens, the syntax, the names, and then, for the commands that build, what the target can build. See [Errors](#errors).
 
 See the [language specification](mialu-programming-language.md) for the language itself, and [Getting Started](getting-started.md) for how to build the compiler.
 
@@ -167,7 +167,7 @@ The type is written as it is in the source when the definition gives one, as for
 
 ## Imports
 
-Every command that reads a source file also reads the other files of its package, which are the `.mu` files of its folder that have its package name, and the files that they [import](mialu-programming-language.md#imports): the packages of the program, such as `import "world/terrain"`, which are folders below the [root](#options), and the files of the standard library of Mialu, such as `import "mu:filesystem"`. The library is source code, found in the directory `lib` that is next to `mialuc.exe`, which is where a release has it, and else in the directory `src/mialu-std` of the project that the compiler was built from. The errors in another file are told with the path of the file, and the outline, the sizes of the structs and the types are those of the source file that is given only.
+Every command that reads a source file, except `dump-outline`, also reads the other files of its package, which are the `.mu` files of its folder that have its package name, and the files that they [import](mialu-programming-language.md#imports): the packages of the program, such as `import "world/terrain"`, which are folders below the [root](#options), and the files of the standard library of Mialu, such as `import "mu:filesystem"`. The library is source code, found in the directory `lib` that is next to `mialuc.exe`, which is where a release has it, and else in the directory `src/mialu-std` of the project that the compiler was built from. The errors in another file are told with the path of the file, and the sizes of the structs and the types are those of the source file that is given only.
 
 ## Compile a program and run it
 
@@ -205,7 +205,7 @@ mialuc --version
 Prints the name of the compiler and its version, which is a semantic version, such as:
 
 ```
-mialuc 0.4.0
+mialuc 0.6.0
 ```
 
 The flag works only on its own. The version is the one in the file `VERSION` of the project, which CMake gives to the compiler when it is built, and `scripts/bump-version.mu` sets it, see [Releasing](releasing.md#versioning).

@@ -32,7 +32,7 @@
   - [Logical operators](#logical-operators)
   - [Bitwise operators](#bitwise-operators)
   - [Shift operators](#shift-operators)
-  - [Address of and dereference operators### Address of and dereference operators](#address-of-and-dereference-operators-address-of-and-dereference-operators)
+  - [Address of and dereference operators](#address-of-and-dereference-operators)
   - [Casts](#casts)
   - [Transmutes](#transmutes)
 - [Constants](#constants)
@@ -189,7 +189,7 @@ foo :: proc() Int ->
 
 The compiler does not ignore comments: the tokenizer makes each comment a token (`COMMENT` for `//` and `DOCUMENTATION_COMMENT` for a documentation comment), which holds the text exactly as it is in the source, including the slashes. A documentation comment of many lines is one token, which holds the lines with their line breaks. The parser leaves the comment tokens out, so a comment never changes the syntax tree or the program that is built. The tokens are there for tools, such as formatters and generators of documentation, which need to know where the comments are. `mialuc dump-ast` prints them with the other tokens, see [mialuc](mialu-cli.md#compile-a-program-and-print-its-syntax-tree).
 
-The reason for `///` is that documentation should be found by tools and not guessed from the `//` comments around it, so it has a form of its own, which is also the form that editors can color apart. What a documentation comment is attached to is not yet used by the compiler.
+The reason for `///` is that documentation should be found by tools and not guessed from the `//` comments around it, so it has a form of its own, which is also the form that editors can color apart. The compiler attaches a documentation comment to the definition below it, which `mialuc dump-types` prints and the language server shows when hovering. It changes nothing in the program that is built.
 
 ## Reserved words
 
@@ -223,7 +223,7 @@ false nil true
 
 `false` and `true` are the two values of a [`Bool`](#booleans), and `nil` is the [null pointer](#null-and-lifetime), a value of every pointer type.
 
-Mialu also defines the following unused keywords. They are reserved for possible future use:
+Mialu also sets aside the following words for possible future use. The compiler does not reject them as names yet, but a program should not use them:
 
 ```mialu
 abstract alias as async await
@@ -249,7 +249,7 @@ yield
 
 ## Identifiers
 
-Identifiers can contain alphanumeric characters and underscores. Case matters for identifiers in Mialu are case-sensitive. An identifier cannot begin with a digit. A [keyword](#keywords) or a [literal word](#literal-words) cannot be used as an identifier.
+Identifiers can contain alphanumeric characters and underscores. Case matters for identifiers in Mialu are case-sensitive. An identifier cannot begin with a digit. A [keyword](#reserved-words) or a [literal word](#reserved-words) cannot be used as an identifier.
 
 
 ## Packages
@@ -387,8 +387,8 @@ Every value has a type, which is written as an identifier. Mialu has the followi
 | `I16` | A signed 16-bit integer, from -32768 to 32767. It is the `short` of C. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
 | `U8` | An unsigned 8-bit integer, from 0 to 255, which is a number, where a `Byte` is a piece of memory. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
 | `U16` | An unsigned 16-bit integer, from 0 to 65535. It is the `unsigned short` of C and the `WORD` of Windows. See [8-bit and 16-bit integers](#8-bit-and-16-bit-integers). |
-| `I32` | A signed 32-bit integer, from -2147483648 to 2147483647. It is the `int` of the C library. See [32-bit integers](#32-bit-integers). |
-| `I64` | A signed 64-bit integer, the size of an `Int` and a type of its own. It is the `long long`, `int64_t` and `size_t` of the C library. See [64-bit integers](#64-bit-integers). |
+| `I32` | A signed 32-bit integer, from -2147483648 to 2147483647. It is the `int` of the C library. See [32-bit integers](#integers). |
+| `I64` | A signed 64-bit integer, the size of an `Int` and a type of its own. It is the `long long`, `int64_t` and `size_t` of the C library. See [64-bit integers](#integers). |
 | `U32` | An unsigned 32-bit integer, from 0 to 4294967295. It is the `unsigned int` and the `DWORD` of the C library and of Windows. See [Integers](#integers). |
 | `U64` | An unsigned 64-bit integer, from 0 to 18446744073709551615. It is the `unsigned long long` and the `QWORD`. A constant of it is at most 9223372036854775807. See [Integers](#integers). |
 | `F32` | A 32-bit floating point number. Written as a number with a fractional part, such as `1.42`. See [Floats](#floating-point-numbers). |
@@ -399,7 +399,7 @@ Every value has a type, which is written as an identifier. Mialu has the followi
 | `C_UInt` | The `unsigned int` of C, an unsigned 32-bit integer. See [Types of C](#types-of-c). |
 | `C_Float` | The `float` of C, a 32-bit floating point number. See [Types of C](#types-of-c). |
 | `C_Double` | The `double` of C, a 64-bit floating point number. See [Types of C](#types-of-c). |
-| `C_Str` | A null-terminated C string, the address of bytes that end with a zero. It is for passing text to and from code written in C, to a parameter of type `char *` or `char const *`. See [C strings](#c-strings). |
+| `C_Str` | A null-terminated C string, the address of bytes that end with a zero. It is for passing text to and from code written in C, to a parameter of type `char *` or `char const *`. See [C strings](#types-of-c). |
 
 ### Sizes in memory
 
@@ -432,7 +432,7 @@ A local variable and a parameter are not seen this way, and can take more.
 
 ### Booleans
 
-There's only one boolean value type, `Bool`, which is either `true` or `false`, which are [literal words](#literal-words):
+There's only one boolean value type, `Bool`, which is either `true` or `false`, which are [literal words](#reserved-words):
 
 ```mialu
 ready : Bool = true
@@ -492,7 +492,7 @@ The escape sequences are:
 
 The digits of a hexadecimal number are of either case, so `'\u00e9'` and `'\u00E9'` are the same rune. A number has all of its digits, so `'\x4'` is an error, and so is a number that is not a Unicode character: `'\ud800'` is a surrogate, and `'\U00110000'` is above the last code point. The octal form takes exactly three digits, so the character with the code point 0 is `'\000'` or `'\x00'`, and not `'\0'`. A backslash followed by anything else, such as `'\q'`, is an error. The single quote is written `'\''` in a rune literal, because a quote that is not escaped ends it, while the double quote, which is no problem there, can be written either way. A character that is a line break cannot be written as itself, because a literal is on one line, so a new line is `'\n'`.
 
-An escape sequence is a way to write one character, so a rune literal that has one is the same rune as the character: `'\u0041'`, `'\x41'`, `'\101'` and `'A'` are all 65. The ones that are in the ASCII range, such as `'\n'`, `'\t'` and `'\x41'`, are one byte in UTF-8, so a rune that has one is a [`Byte`](#bytes) where one is wanted. The escape sequences are only for rune literals now: a string has no escape sequences yet, and a backslash in one is an error.
+An escape sequence is a way to write one character, so a rune literal that has one is the same rune as the character: `'\u0041'`, `'\x41'`, `'\101'` and `'A'` are all 65. The ones that are in the ASCII range, such as `'\n'`, `'\t'` and `'\x41'`, are one byte in UTF-8, so a rune that has one is a [`Byte`](#bytes) where one is wanted. A [string](#strings) has the same escape sequences.
 
 > **Lessons learnt from C** In C, a character literal such as `'A'` is an `int`, and the type `char` is a byte that may or may not be signed, so text in UTF-8 is a sequence of numbers that are not characters, and a character that takes several bytes cannot be one literal. In Mialu a character is a `Rune`, which is as wide as the largest code point, and its literal is one character in any alphabet.
 
@@ -513,7 +513,7 @@ flags := 0b1111_0000
 mask := 0xFF_FF
 ```
 
-A literal is the same untyped integer whatever its base, which is an `Int` where nothing else is wanted, see [Untyped constants](#untyped-constants), so the bases can be mixed, and `0b1010 + 10 + 0xA` is 30. A literal that does not fit in an `Int` is an error in every base, so the largest hexadecimal literal is `0x7FFF_FFFF_FFFF_FFFF`, and `0xFFFF_FFFF_FFFF_FFFF` is an error and not -1. A negative literal is written with a minus sign, see below. The lowest `Int`, -9223372036854775808, has no literal, because its digits alone do not fit, so the lowest literal is `-9_223_372_036_854_775_807`. A literal must not be directly followed by a letter or an underscore, so `12a`, `0b102` and `0xFG` are errors that name the character that is not a digit of the literal.
+A literal is the same untyped integer whatever its base, which is an `Int` where nothing else is wanted, see [Untyped constants](#constants), so the bases can be mixed, and `0b1010 + 10 + 0xA` is 30. A literal that does not fit in an `Int` is an error in every base, so the largest hexadecimal literal is `0x7FFF_FFFF_FFFF_FFFF`, and `0xFFFF_FFFF_FFFF_FFFF` is an error and not -1. A negative literal is written with a minus sign, see below. The lowest `Int`, -9223372036854775808, has no literal, because its digits alone do not fit, so the lowest literal is `-9_223_372_036_854_775_807`. A literal must not be directly followed by a letter or an underscore, so `12a`, `0b102` and `0xFG` are errors that name the character that is not a digit of the literal.
 
 A negative number is written as a signed integer literal: a `-` directly followed by the digits of an integer literal, in any base, with no space between them. `-5`, `-112`, `-0x10` and `-0b101` are signed literals, whose values are -5, -112, -16 and -5.
 
@@ -523,17 +523,17 @@ offset : Int = -112
 deltas := [const]Int { -1, 0, 1 }
 ```
 
-A signed literal is one literal, not the operator `-` applied to a number, so it is an operand like any other and has the same type, an untyped integer that is an `Int` where nothing else is wanted, see [Untyped constants](#untyped-constants). It can be written wherever an operand can: as the value of a variable or a constant, an argument, a returned value, an element of an array, a bound of a range, the case of a match statement, and the operand of an operator, so `3 * -4` is -12 and `a - -2` is `a + 2`.
+A signed literal is one literal, not the operator `-` applied to a number, so it is an operand like any other and has the same type, an untyped integer that is an `Int` where nothing else is wanted, see [Untyped constants](#constants). It can be written wherever an operand can: as the value of a variable or a constant, an argument, a returned value, an element of an array, a bound of a range, the case of a match statement, and the operand of an operator, so `3 * -4` is -12 and `a - -2` is `a + 2`.
 
 Whether a `-` is part of a literal depends on where it is. A `-` where an operand is expected, which is at the start of an expression and after an operator, a comma, `(`, `[`, `{`, `in`, `case`, `return` or an assignment, starts a signed literal. A `-` between two operands is the subtraction, so `a - 5`, `a -5` and `a-5` all subtract 5 from `a`, and `a - -5` adds 5. A signed literal needs the digits directly after the `-`: `- 5` is an error, and so is `-x`, because there is no negation of a name, which is written `0 - x`. A literal that does not fit is an error also when it is signed, and a signed literal is not a `Byte`, so `b : Byte = -1` is an error.
 
 > **Lessons learnt from C** In C, a literal that starts with `0`, such as `010`, is octal, so a number that is padded with a zero to line up with others quietly becomes another number. In Mialu a leading zero changes nothing, `010` is ten, and a base other than decimal is always spelled out with a letter, `0b` or `0x`.
 
-The arithmetic operators `+`, `-`, `*` and `/` take two `Int` values and give an `Int`, see [Operators](#operators), and so do the assignment operators `+=`, `-=`, `*=` and `/=`, see [Assignment](#assignment). Addition, subtraction and multiplication wrap around on overflow, so the largest `Int` plus 1 is the smallest. Division truncates toward zero, so `-7 / 2` is -3. Dividing by zero, or dividing the smallest `Int` by -1, whose result does not fit, is an error at run time, see [WebAssembly](#webassembly).
+The arithmetic operators `+`, `-`, `*` and `/` take two `Int` values and give an `Int`, see [Operators](#operators), and so do the assignment operators `+=`, `-=`, `*=` and `/=`, see [Assignment](#assignment-and-compound-assignment-operators). Addition, subtraction and multiplication wrap around on overflow, so the largest `Int` plus 1 is the smallest. Division truncates toward zero, so `-7 / 2` is -3. Dividing by zero, or dividing the smallest `Int` by -1, whose result does not fit, is an error at run time, see [WebAssembly](#webassembly).
 
 > **Lessons learnt from C** In C, the size of `int` and `long` depends on the platform, so the same code can overflow on one machine and not on another, and overflow of a signed integer is undefined behavior, which lets a compiler assume that it never happens and remove checks that a programmer wrote against it. Integer types of different sizes and signs are also converted into each other silently, so a comparison of a signed and an unsigned number can give a surprising answer. In Mialu there is one `Int` of 64 bits whose overflow wraps around in a defined way, nothing is converted implicitly, and the cases of division that have no result are traps and not undefined behavior.
 
-An `Int` is not converted implicitly: it is not a `Bool`, it is not a `Byte`, and an operand of arithmetic that is not an `Int` is an error. A literal or a constant without a type is not an `Int` yet, so it becomes a `Byte` where one is wanted without being converted, see [Untyped constants](#untyped-constants).
+An `Int` is not converted implicitly: it is not a `Bool`, it is not a `Byte`, and an operand of arithmetic that is not an `Int` is an error. A literal or a constant without a type is not an `Int` yet, so it becomes a `Byte` where one is wanted without being converted, see [Untyped constants](#constants).
 
 An `I32` is a signed 32-bit integer: it holds the numbers from -2147483648 to 2147483647. It is the type of the `int` of C, which is what it is for: a procedure of the C library that takes or gives an `int` is declared with an `I32`, see [Foreign procedures in the C library](#foreign-procedures-in-the-c-library), and so is a procedure of JavaScript that takes numbers of 32 bits, which are plain numbers there and not a `BigInt`, see [Foreign procedures in WebAssembly](#foreign-procedures-in-webassembly). The default value of an `I32` is `0`.
 
@@ -545,7 +545,7 @@ add :: proc(a: I32, b: I32) I32 ->
     return a + b
 ```
 
-An `I32` is a type of its own, and nothing is converted to it or from it implicitly, as for a `Byte`: an `Int` is not an `I32`, so `n : I32 = count` is an error when `count` is an `Int`, and so is `a + count` for an `I32` `a`. A literal or a constant without a type is not an `Int` yet, so it becomes an `I32` where one is wanted, as long as its value fits in 32 bits, see [Untyped constants](#untyped-constants): `level : I32 = 3` needs no conversion, and `n : I32 = 2147483648` is an error. A constant can have the type, `LIMIT : I32 : 100`, and arithmetic of constants of it is exact, and so is an error when the result does not fit, as for an `Int`.
+An `I32` is a type of its own, and nothing is converted to it or from it implicitly, as for a `Byte`: an `Int` is not an `I32`, so `n : I32 = count` is an error when `count` is an `Int`, and so is `a + count` for an `I32` `a`. A literal or a constant without a type is not an `Int` yet, so it becomes an `I32` where one is wanted, as long as its value fits in 32 bits, see [Untyped constants](#constants): `level : I32 = 3` needs no conversion, and `n : I32 = 2147483648` is an error. A constant can have the type, `LIMIT : I32 : 100`, and arithmetic of constants of it is exact, and so is an error when the result does not fit, as for an `Int`.
 
 The arithmetic operators `+`, `-`, `*` and `/` take two `I32` values, or an `I32` and a literal that fits in one, and give an `I32`, and so do `+=`, `-=`, `*=` and `/=`. The comparison operators take two `I32` values with all six operators, and the order is the one of the numbers with their signs. Addition, subtraction and multiplication wrap around in 32 bits, as those of an `Int` do in 64, so the largest `I32` plus 1 is the smallest, and `46341 * 46341` is -2147479015. A division goes toward zero, and traps when the divisor is zero, and when the smallest `I32` is divided by -1, since the result, 2147483648, is not an `I32`, as for an `Int`.
 
@@ -563,7 +563,7 @@ total :: proc(a: I64, b: I64) I64 ->
     return a + b
 ```
 
-A literal or a constant without a type is not an `Int` yet, so it becomes an `I64` where one is wanted, whatever its value, because every one fits, see [Untyped constants](#untyped-constants). A constant can have the type, `LIMIT : I64 : 100`, and arithmetic of constants of it is exact, and so is an error when the result does not fit, as for an `Int`.
+A literal or a constant without a type is not an `Int` yet, so it becomes an `I64` where one is wanted, whatever its value, because every one fits, see [Untyped constants](#constants). A constant can have the type, `LIMIT : I64 : 100`, and arithmetic of constants of it is exact, and so is an error when the result does not fit, as for an `Int`.
 
 The arithmetic operators `+`, `-`, `*` and `/` take two `I64` values, or an `I64` and a literal, and give an `I64`, and so do `+=`, `-=`, `*=` and `/=`. The comparison operators take two `I64` values with all six operators, and the order is the one of the numbers with their signs. The operations are the ones of an `Int`: addition, subtraction and multiplication wrap around in 64 bits, and a division goes toward zero and traps when the divisor is zero and when the smallest number is divided by -1.
 
@@ -579,7 +579,7 @@ total :: proc(a: U32, b: U32) U32 ->
     return a + b
 ```
 
-A literal or a constant without a type becomes a `U32` where one is wanted when it is from 0 to 4294967295, and a `U64` when it is not negative, see [Untyped constants](#untyped-constants). A constant can have the type, `MASK : U32 : 4294967295`, and arithmetic of constants of it is exact, so it is an error when the result is below 0 or does not fit. A constant of a `U64` goes as far as an `Int` does, 9223372036854775807, because the constants are 64-bit numbers with a sign, but the value of a variable goes up to 18446744073709551615.
+A literal or a constant without a type becomes a `U32` where one is wanted when it is from 0 to 4294967295, and a `U64` when it is not negative, see [Untyped constants](#constants). A constant can have the type, `MASK : U32 : 4294967295`, and arithmetic of constants of it is exact, so it is an error when the result is below 0 or does not fit. A constant of a `U64` goes as far as an `Int` does, 9223372036854775807, because the constants are 64-bit numbers with a sign, but the value of a variable goes up to 18446744073709551615.
 
 The arithmetic operators `+`, `-`, `*` and `/` take two `U32` values, or a `U32` and a literal, and give a `U32`, and so do `+=`, `-=`, `*=` and `/=`, and the same goes for a `U64`. The comparison operators take two values of the type with all six operators, and the order is the unsigned one, so `3000000000 > 5` is true for a `U32`, and `0 - 1 > 5` is true for a `U64`. Addition, subtraction and multiplication wrap around in the bits of the type, so `0 - 1` is 4294967295 for a `U32` and 18446744073709551615 for a `U64`, and a division goes down, and traps when the divisor is zero. There is no unary minus.
 
@@ -617,7 +617,7 @@ A `Byte` is an unsigned 8-bit integer: it holds the numbers from 0 to 255. It ca
 
 A `Byte` is made an `Int` with a [cast](#casts), `cast(Int)b`, which never loses anything, and the built-in procedure [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` that is from 0 to 255.
 
-An untyped integer from 0 to 255, which is a literal, a constant without a type or a constant expression of them, is a `Byte` where a `Byte` is wanted, so `b : Byte = 200`, `b >= 65` and `[3]Byte { 1, 2, 3 }` need no conversion, and `b : Byte = 300` is an error, see [Untyped constants](#untyped-constants). An `Int` is never a `Byte`, whatever its value, because its value is known only when the program runs.
+An untyped integer from 0 to 255, which is a literal, a constant without a type or a constant expression of them, is a `Byte` where a `Byte` is wanted, so `b : Byte = 200`, `b >= 65` and `[3]Byte { 1, 2, 3 }` need no conversion, and `b : Byte = 300` is an error, see [Untyped constants](#constants). An `Int` is never a `Byte`, whatever its value, because its value is known only when the program runs.
 
 An untyped rune, which is a rune literal or a constant of one that has no type, such as `ZERO :: '0'`, is a `Byte` where a `Byte` is wanted too, when it is in the ASCII range, from 0 to 127, because a character in that range is one byte in UTF-8, and is the byte that has its number, which no other character is. So a character is looked for, ordered and kept in bytes without a number or a [cast](#casts): in a comparison with a `Byte`, with all six [comparison operators](#comparison-operators) and the rune on either side, in a [bitwise operator](#bitwise-operators) with a `Byte`, and in a definition, an assignment, an argument, a returned value, a field of a struct, an element of an array, a typed constant such as `DOT : Byte : '.'`, the initial value of a global variable and the pattern of a [match statement](#match-statements). `b == '\n'` holds when the byte is the new line, which is a rune that is written as an [escape sequence](#characters). A rune above 127, such as `'é'`, takes more than one byte, so `b == 'é'` is an error, and a `Byte` above 127 is never the same as a rune in the range. Where nothing wants a `Byte`, an untyped rune is a `Rune`, so `character := ZERO` defines a `Rune`.
 
@@ -662,7 +662,7 @@ There are digits on both sides of the dot, so `1.` and `.5` are not literals: wr
 
 A float literal is not an integer: `1.0` and `1` are different literals, and an integer is not converted to a float or the other way round without `cast`. The value of a literal is the number that its digits are nearest to, as a 64-bit floating point number (a `double` in C), so `1.42` is stored as the nearest number to it that the type can hold, which is not exactly 1.42 for most numbers, as in every language that has floats. A literal that is larger than the largest 64-bit float, about 1.8e308, is an error. A `-` directly before the digits makes a signed float literal in the same places where it makes a signed integer literal, see [Integers](#integers), so `-0.5` is one literal and `a - 0.5` subtracts.
 
-A float literal is untyped, like an integer literal, and it is an `F32` or an `F64` where one is wanted, and an `F64` where nothing says, as in `x := 1.42`, which is the default type of a float, see [Untyped constants](#untyped-constants). A literal that is too large for an `F32`, above about 3.4e38, is an error where an `F32` is wanted, and it is rounded to the nearest number of the type, so `0.1` is not exactly 0.1 in either. Arithmetic and comparisons of float literals are known when the program is compiled, as they are for integer literals, so `1.5 + 2.25` is the untyped float 3.75, and dividing by zero is an error there.
+A float literal is untyped, like an integer literal, and it is an `F32` or an `F64` where one is wanted, and an `F64` where nothing says, as in `x := 1.42`, which is the default type of a float, see [Untyped constants](#constants). A literal that is too large for an `F32`, above about 3.4e38, is an error where an `F32` is wanted, and it is rounded to the nearest number of the type, so `0.1` is not exactly 0.1 in either. Arithmetic and comparisons of float literals are known when the program is compiled, as they are for integer literals, so `1.5 + 2.25` is the untyped float 3.75, and dividing by zero is an error there.
 
 ```mialu
 scale :: proc(x: F32, factor: F32) F32 ->
@@ -673,7 +673,7 @@ average :: proc(a: F32, b: F32) F32 ->
     return sum / 2.0
 ```
 
-The arithmetic operators `+`, `-`, `*` and `/` take two floats of one type and give a float of that type, and so do the assignment operators `+=`, `-=`, `*=` and `/=`, see [Operators](#operators). The comparison operators take two floats of one type, see [Comparison operators](#comparison-operators). Nothing is converted implicitly, so an `Int` is not a float, an `F32` is not an `F64`, and an operand that is a mixture of them is an error, and `cast` converts, see [Casts](#casts): `cast(F32)count` makes an `F32` of an `Int`, `cast(Int)ratio` makes an `Int` of a float, dropping its fraction, and `cast(F64)small` and `cast(F32)large` change the size. An untyped float, which a float literal is, becomes an `F32` or an `F64` where one is wanted, see [Untyped constants](#untyped-constants).
+The arithmetic operators `+`, `-`, `*` and `/` take two floats of one type and give a float of that type, and so do the assignment operators `+=`, `-=`, `*=` and `/=`, see [Operators](#operators). The comparison operators take two floats of one type, see [Comparison operators](#comparison-operators). Nothing is converted implicitly, so an `Int` is not a float, an `F32` is not an `F64`, and an operand that is a mixture of them is an error, and `cast` converts, see [Casts](#casts): `cast(F32)count` makes an `F32` of an `Int`, `cast(Int)ratio` makes an `Int` of a float, dropping its fraction, and `cast(F64)small` and `cast(F32)large` change the size. An untyped float, which a float literal is, becomes an `F32` or an `F64` where one is wanted, see [Untyped constants](#constants).
 
 An operation of floats follows IEEE 754, so it never traps and never wraps around: a result that is too large is infinity, `1.0 / 0.0` is infinity when the program runs, and `0.0 / 0.0` is not a number. A comparison with not a number is false for all of `==`, `<`, `<=`, `>` and `>=`, and true for `not=`, so a number that is not equal to itself is not a number. Every result is rounded to the nearest number of its type, so `0.1 + 0.2 == 0.3` is not true in the way that it is not in any language that has floats, in either type, and a comparison for equality of results that are computed is usually wrong: compare the difference with a small number instead. The result of a division by zero is known when the program is compiled when both operands are constants, which is an error, see [Constants](#constants).
 
@@ -701,9 +701,9 @@ A string can have the [escape sequences](#characters) of a rune literal, and the
 
 Escape sequences are worked out when the program is compiled, so a string constant that has them is the same as one that has the characters, and `++` joins the characters that they stand for.
 
-A `C_Str` (short for "C string") represents a null-terminated string. Unlike `Str`, it doesn't store length, it must determined by a null-terminator, which is a byte with value `0`.
+A `C_Str` (short for "C string") represents a null-terminated string. Unlike `Str`, it doesn't store length, its end is determined by a null-terminator, which is a byte with value `0`.
 
-A `C_Str` is for interoperating with existing C code, as in [foreign procedures](#foreign-procedures), the equivalent type in C being `char*` or `char const*` Nothing can be done with a `C_Str` but to keep it in a variable or a parameter, pass it on, return it, and hand it to a foreign procedure.
+A `C_Str` is for interoperating with existing C code, as in [foreign procedures](#foreign-procedures), the equivalent type in C being `char*` or `char const*`. Nothing can be done with a `C_Str` but to keep it in a variable or a parameter, pass it on, return it, and hand it to a foreign procedure.
 
 A `Str` value is never converted to a `C_Str` implicitly. The built-in procedure [`str_to_c_str`](#str_to_c_str) makes a `C_Str` of a `Str` explicitly, and an untyped string is a `C_Str` where one is wanted, see there.
 
@@ -727,7 +727,7 @@ a := text[0:5]
 b := text[7:12]
 ```
 
-`a` is `"Hello"` and `b` is `"World"`. Either bound can be left out, as for an [array slice](#array-slices): `text[:5]` starts at the first character, which is `"Hello"`, `text[7:]` goes to the last one, which is `"World!"`, and `text[:]` is the whole string. The low bound that is written can be as large as the number of characters, and then the string is empty, and a string can be taken a chunk of in two steps, `text[7:][:5]`, which is `text[7:12]`. Unlike the subscript of a single character, which gives a `Rune`, the range gives another string, which can be subscripted, sliced again, compared, joined to a `C_Str` with `str_to_c_str` and given anywhere a `Str` is wanted. The string that it makes is not a copy: like a string literal, it is a view of bytes that are not its own, the ones of the string that it is a slice of, so making one allocates nothing, and one that is returned from a procedure stays good as long as the bytes that it views do, which is for ever when they are the bytes of a literal. A slice of a character in the middle of the string is on the bytes of whole characters, since the bounds are characters, so the result is always valid UTF-8, as every `Str` is. Both bounds must be written, and both must be `Int` values. `low` must not be above `high`, and `high` must not be above the number of characters, and a program that has other bounds is stopped, as for an array. The range `s[2:2]` has no characters, and is the empty string.
+`a` is `"Hello"` and `b` is `"World"`. Either bound can be left out, as for an [array slice](#array-slices): `text[:5]` starts at the first character, which is `"Hello"`, `text[7:]` goes to the last one, which is `"World!"`, and `text[:]` is the whole string. The low bound that is written can be as large as the number of characters, and then the string is empty, and a string can be taken a chunk of in two steps, `text[7:][:5]`, which is `text[7:12]`. Unlike the subscript of a single character, which gives a `Rune`, the range gives another string, which can be subscripted, sliced again, compared, joined to a `C_Str` with `str_to_c_str` and given anywhere a `Str` is wanted. The string that it makes is not a copy: like a string literal, it is a view of bytes that are not its own, the ones of the string that it is a slice of, so making one allocates nothing, and one that is returned from a procedure stays good as long as the bytes that it views do, which is for ever when they are the bytes of a literal. A slice of a character in the middle of the string is on the bytes of whole characters, since the bounds are characters, so the result is always valid UTF-8, as every `Str` is. A bound that is written must be an `Int` value. `low` must not be above `high`, and `high` must not be above the number of characters, and a program that has other bounds is stopped, as for an array. The range `s[2:2]` has no characters, and is the empty string.
 
 `array_slice[low:high]` makes a view of the elements of an array in the same way, see [Array slices](#array-slices): the difference is that the bounds of the elements of an array are found at once, and the bounds of the characters of a string are found by walking over the bytes from the start, like the subscript.
 
@@ -760,7 +760,7 @@ main :: proc() Str ->
 | Type | In C | Works like | Bytes in memory |
 |------|------|------------|-------------------|
 | `C_Bool` | `bool` | [`Bool`](#booleans) | 1 |
-| `C_Int` | `int` | [`I32`](#32-bit-integers) | 4 |
+| `C_Int` | `int` | [`I32`](#integers) | 4 |
 | `C_UInt` | `unsigned int` | [`U32`](#integers) | 4 |
 | `C_Float` | `float` | [`F32`](#floating-point-numbers) | 4 |
 | `C_Double` | `double` | [`F64`](#floating-point-numbers) | 8 |
@@ -861,7 +861,7 @@ Mialu supports the following operators. A higher precedence binds tighter:
 | `cast`   | Cast. `cast(Type)` is written before its operand, and converts its value to the type, where nothing is lost. It binds like `@`. See [Casts](#casts). | 7 | `cast(Int)b` is the `Int` of the `Byte` `b` |
 | `transmute` | Transmute. `transmute(Type)` is written before its operand, and gives the memory of its value another type, without a copy. It binds like `@`. See [Transmutes](#transmutes). | 7 | `transmute([]Byte)s` is the bytes of the `Str` `s` |
 | `[ ]`    | Subscript. The index of an element between brackets. It is written after the name of an array or of an array slice, and binds tighter than every operator. See [Elements](#elements). | 8 | `a[2]` is the element at index 2 of `a` |
-| `.`      | Field access. The name of a field after a struct object, which is a name, an element of an array, what a pointer points to, or another field. See [Fields](#fields). | 8 | `p.age` is the field `age` of `p` |
+| `.`      | Field access. The name of a field after a struct object, which is a name, an element of an array, what a pointer points to, or another field. See [Fields](#structs). | 8 | `p.age` is the field `age` of `p` |
 | `[ : ]`  | Slice. The two bounds of an array slice between brackets, separated by a colon. It includes the low bound and excludes the high bound. See [Array slices](#array-slices). | 8 | `a[1:4]` has the elements 1 through 3 |
 | `^`      | Dereference. It is written after its operand. See [Address of and dereference operators](#address-of-and-dereference-operators). | 8 | `p^` is the value that `p` points to |
 | `+=`     | Addition assignment. It adds the value to a variable that is defined already. | 0 | `x += 2` adds 2 to `x` |
@@ -899,11 +899,11 @@ may_open :: proc(is_owner: Bool, is_admin: Bool, is_locked: Bool) Bool ->
 
 An expression in parentheses can be written wherever an operand can: in the value of a variable or a constant, in a condition, as an argument of a call, as an index or a bound of a slice or of a range, as an element of an array literal or the value of a field of a struct literal, in the length of an array, and in the subject or a pattern of a match statement. Parentheses can be inside each other, up to 32 deep, and the opening and the closing one are on the same line. A space is written between a word, such as `and`, `not`, `if` or `return`, and a parenthesis next to it, and none is needed inside the parentheses.
 
-Parentheses only group. They have no value of their own and cost nothing when the program runs, and an expression is a [constant](#constants) in parentheses when it is one without them. They are not followed by a [subscript](#elements), a [field](#fields) or a [dereference](#address-of-and-dereference-operators), which follow the name that they are part of, as in `p^.x`, so `(a)[0]` is an error. A `-` before a parenthesis is not the sign of a [number](#integers), and the negation of an `Int` is written `0 - (a + b)`.
+Parentheses only group. They have no value of their own and cost nothing when the program runs, and an expression is a [constant](#constants) in parentheses when it is one without them. They are not followed by a [subscript](#elements), a [field](#structs) or a [dereference](#address-of-and-dereference-operators), which follow the name that they are part of, as in `p^.x`, so `(a)[0]` is an error. A `-` before a parenthesis is not the sign of a [number](#integers), and the negation of an `Int` is written `0 - (a + b)`.
 
 ### Arithmetic operators
 
-Addition, subtraction, multiplication and division are defined for [`Int`](#integers) and for the [float types](#floating-point-numbers), so both operands must be `Int` or both must be of one float type, and the result is of the same type, and `a + 1.5` is an error when `a` is an `Int`, and so is the sum of an `F32` and an `F64`. A [`Byte`](#bytes) has no arithmetic, and is converted with [`cast(Int)`](#casts) first.
+Addition, subtraction, multiplication and division are defined for the [integer types](#integers), `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64`, the [float types](#floating-point-numbers) and the numbers of the [types of C](#types-of-c). Both operands must be of one type, and the result is of that type, so `a + 1.5` is an error when `a` is an `Int`, and so is the sum of an `F32` and an `F64`. A [`Byte`](#bytes) has no arithmetic, and is converted with [`cast(Int)`](#casts) first.
 
 | Operator | Meaning | Precedence | Example |
 |----------|---------|------------|---------|
@@ -918,7 +918,7 @@ Addition, subtraction, multiplication and division are defined for [`Int`](#inte
 
 Division of `Int` values truncates toward zero, as described in [Integers](#integers), while division of floats is not truncated, so `7.0 / 2.0` is 3.5. Dividing by zero is an error at compile-time when both operands are constants, see [Constants](#constants).
 
-`a % b` is what is left of `a` when the division `a / b` has taken as many times `b` as it holds, so `a` is `(a / b) * b + a % b` for every `b` that is not zero. Both operands are integers of one type, `Int`, `I32`, `I64`, `U32`, `U64`, `C_Int` or `C_UInt`, and the result has it. A float and a [`Byte`](#bytes) have no modulo. Because the division truncates toward zero, the result has the sign of `a`: `7 % 3` and `7 % -3` are 1, and `-7 % 3` and `-7 % -3` are -1. A modulo by zero stops the program when it runs, and is an error when both operands are constants. The smallest integer of a signed type `% -1` is 0, though the division of the two stops the program, because its quotient does not fit. `%` and `%%` are symbols, so the spaces around them are optional, as around `*`.
+`a % b` is what is left of `a` when the division `a / b` has taken as many times `b` as it holds, so `a` is `(a / b) * b + a % b` for every `b` that is not zero. Both operands are integers of one type, `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64`, `C_Int` or `C_UInt`, and the result has it. A float and a [`Byte`](#bytes) have no modulo. Because the division truncates toward zero, the result has the sign of `a`: `7 % 3` and `7 % -3` are 1, and `-7 % 3` and `-7 % -3` are -1. A modulo by zero stops the program when it runs, and is an error when both operands are constants. The smallest integer of a signed type `% -1` is 0, though the division of the two stops the program, because its quotient does not fit. `%` and `%%` are symbols, so the spaces around them are optional, as around `*`.
 
 ```mialu
 is_even :: proc(n: Int) Bool ->
@@ -975,7 +975,7 @@ swap :: proc() Int ->
 
 `swap` returns 73. An assignment can be in a block of an if or a for statement, and the variable that it assigns to can be defined above the block. A variable that is defined with a type and no value, such as `x : Int`, is given its value with `=` as well. The name must stand for a variable, so `n = 2` is an error for a parameter `n`, and so is assigning to a constant or to the iterator of a for statement.
 
-A compound assignment operator applies an arithmetic operator to the variable and the value, and stores the result in the variable, so `x += 2` means `x = x + 2`. The variable and the value must be both `Int` or both floats of one type.
+A compound assignment operator applies an arithmetic operator to the variable and the value, and stores the result in the variable, so `x += 2` means `x = x + 2`. The variable and the value must be numbers of one type, as for the [arithmetic operator](#arithmetic-operators).
 
 | Operator | Meaning |
 |----------|---------|
@@ -1043,7 +1043,7 @@ is_even :: proc(n: Int) Bool ->
     return n / 2 * 2 == n
 ```
 
-Both operands must have the same type, because nothing is converted. Two [`Int`](#integers) values can be compared with all six operators, and the comparison is signed. Two [`Rune`](#characters) values can be compared with all six operators too, and the comparison is of their code points. Two [floats](#floating-point-numbers) of one type can be compared with all six operators too, and an untyped float is of that type there, so `x < 0.5` is allowed whether `x` is an `F32` or an `F64`. A comparison with not a number is false, except `not=`, which is true. `Int`, `Byte`, `Rune` and the floats are the only types that have an order, so `<`, `<=`, `>` and `>=` are defined for them only. Two [`Bool`](#booleans) values can be compared with `==` and `not=`, so `a not= b` holds when exactly one of them is `true`. Two pointers can be compared with `==` and `not=` as well, and so can two [pointers to procedures](#pointers-to-procedures), see [Null and lifetime](#null-and-lifetime). Two members of one [enum](#enumerations) can be compared with `==` and `not=` too. Two [`Byte`](#bytes) values can be compared with all six operators, and the comparison is of the numbers from 0 to 255; an untyped integer from 0 to 255 is a `Byte` when the other operand is one, so `b >= 65` is allowed, but a `Byte` is never compared with an `Int`. Two [strings](#strings) can be compared with `==` and `not=`: they are the same when they have the same length and the same bytes, so `"go"` is not the same as `"gone"` or `"Go"`, and `""` is the same as the empty string only. A string has no order, so `<`, `<=`, `>` and `>=` are errors for strings, and so is the comparison of a [`C_Str`](#c-strings), which has no length that is known, with anything. An operand is a `Str` or an untyped string, such as a literal, which is a `Str` there. The comparison of two constants is a constant, which is worked out when the program is compiled, so `SAME :: "a" == "b"` is the untyped truth value `false`. Strings that are known only when the program runs are compared then, byte by byte, and the comparison stops at the first byte that differs. Two arrays, two dynamic arrays or two array slices of the same type of elements, such as `Byte` or `Int`, can be compared with `==` and `not=` too, but not an array, a dynamic array and a slice with each other, see [Comparing arrays and slices](#comparing-arrays-and-slices). A `Byte` can be compared with a rune that is known when the program is compiled and is in the ASCII range, with all six operators when the rune is untyped, see [Bytes](#bytes), and an array, a dynamic array or an array slice of `Byte` to a string that is known then and is ASCII, see [Comparing bytes with a string](#comparing-bytes-with-a-string). Example:
+Both operands must have the same type, because nothing is converted. Two [`Int`](#integers) values can be compared with all six operators, and the comparison is signed. Two [`Rune`](#characters) values can be compared with all six operators too, and the comparison is of their code points. Two [floats](#floating-point-numbers) of one type can be compared with all six operators too, and an untyped float is of that type there, so `x < 0.5` is allowed whether `x` is an `F32` or an `F64`. A comparison with not a number is false, except `not=`, which is true. Two values of one of the other [integer types](#integers) or of a [type of C](#types-of-c) that is a number can be compared with all six operators too. The numbers, `Byte` and `Rune` are the only types that have an order, so `<`, `<=`, `>` and `>=` are defined for them only. Two [`Bool`](#booleans) values can be compared with `==` and `not=`, so `a not= b` holds when exactly one of them is `true`. Two pointers can be compared with `==` and `not=` as well, and so can two [pointers to procedures](#pointers-to-procedures), see [Null and lifetime](#null-and-lifetime). Two members of one [enum](#enumerations) can be compared with `==` and `not=` too. Two [`Byte`](#bytes) values can be compared with all six operators, and the comparison is of the numbers from 0 to 255; an untyped integer from 0 to 255 is a `Byte` when the other operand is one, so `b >= 65` is allowed, but a `Byte` is never compared with an `Int`. Two [strings](#strings) can be compared with `==` and `not=`: they are the same when they have the same length and the same bytes, so `"go"` is not the same as `"gone"` or `"Go"`, and `""` is the same as the empty string only. A string has no order, so `<`, `<=`, `>` and `>=` are errors for strings, and so is the comparison of a [`C_Str`](#types-of-c), which has no length that is known, with anything. An operand is a `Str` or an untyped string, such as a literal, which is a `Str` there. The comparison of two constants is a constant, which is worked out when the program is compiled, so `SAME :: "a" == "b"` is the untyped truth value `false`. Strings that are known only when the program runs are compared then, byte by byte, and the comparison stops at the first byte that differs. Two arrays, two dynamic arrays or two array slices of the same type of elements, such as `Byte` or `Int`, can be compared with `==` and `not=` too, but not an array, a dynamic array and a slice with each other, see [Comparing arrays and slices](#comparing-arrays-and-slices). A `Byte` can be compared with a rune that is known when the program is compiled and is in the ASCII range, with all six operators when the rune is untyped, see [Bytes](#bytes), and an array, a dynamic array or an array slice of `Byte` to a string that is known then and is ASCII, see [Comparing bytes with a string](#comparing-bytes-with-a-string). Example:
 
 ```mialu
 is_help :: proc(command: Str) Bool ->
@@ -1173,7 +1173,7 @@ The shifts bind like `*` and `/`, so tighter than `+` and `-`: `1 << n - 1` mean
 
 > **Lessons learnt from C** In C, a shift by a count that is below zero, or as large as the width of the type, is undefined behavior, and `1 << n - 1` means `1 << (n - 1)`, because a shift binds looser than `-`. In Mialu every count that is not below zero has a result, and a shift binds like a multiplication, which it is.
 
-### Address of and dereference operators### Address of and dereference operators
+### Address of and dereference operators
 
 | Operator | Result |
 |----------|--------|
@@ -1196,7 +1196,7 @@ increment :: proc() Int ->
 
 A cast converts a value to another type with `cast(Type)` before the value: `my_int := cast(Int)my_byte`. Nothing is converted implicitly in Mialu, so a cast is how a value of one type is used as a value of another, and it is written wherever the conversion happens, which makes it easy to find.
 
-A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never loses anything, and neither does a cast of those, or of an `Int`, to an `I64`. A cast of a `Byte`, a `Bool`, a `Rune` or an `I32` to an `I32` never does either, but an `Int` or an `I64` is not cast to an `I32`, see [`int_to_i32`](#int_to_i32), a cast of a `Byte` to a `Rune` never does either, and a cast of a `Rune` to the 4 bytes of its UTF-8 encoding, `[4]Byte`, never does, because no character takes more than 4 bytes. A cast of an `Int` to a `Rune` is not allowed, since most numbers are not Unicode characters. and a cast of an `Int` to a float rounds to the nearest number of the type when the number has more digits than it holds, and a cast of a float to an `Int` drops the fraction, truncating toward zero, and stops the program for a number that is not in the range of an `Int` and for not a number, since there is no `Int` for it. A cast of an `F32` to an `F64` never loses anything, and a cast of an `F64` to an `F32` rounds, to infinity for a number that is too large. The types of 8 and 16 bits follow the rule of the ones of 32: a type of 8, 16 or 32 bits is cast to from a type whose every number is one of its own, and not from any other, which [`int_to_i8`](#int_to_i32) and the like are for. Today these casts are allowed, and every other one is an error:
+A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never loses anything, and neither does a cast of those, or of an `Int`, to an `I64`. A cast of a `Byte`, a `Bool`, a `Rune` or an `I32` to an `I32` never does either, but an `Int` or an `I64` is not cast to an `I32`, see [`int_to_i32`](#int_to_i32), a cast of a `Byte` to a `Rune` never does either, and a cast of a `Rune` to the 4 bytes of its UTF-8 encoding, `[4]Byte`, never does, because no character takes more than 4 bytes. A cast of an `Int` to a `Rune` is not allowed, since most numbers are not Unicode characters. A cast of an `Int` to a float rounds to the nearest number of the type when the number has more digits than it holds, and a cast of a float to an `Int` drops the fraction, truncating toward zero, and stops the program for a number that is not in the range of an `Int` and for not a number, since there is no `Int` for it. A cast of an `F32` to an `F64` never loses anything, and a cast of an `F64` to an `F32` rounds, to infinity for a number that is too large. The types of 8 and 16 bits follow the rule of the ones of 32: a type of 8, 16 or 32 bits is cast to from a type whose every number is one of its own, and not from any other, which [`int_to_i8`](#int_to_i32) and the like are for. Today these casts are allowed, and every other one is an error:
 
 | From | To | Result |
 |------|----|--------|
@@ -1361,7 +1361,7 @@ COUNT : Int : 3
 NAME : Str : "Mialu"
 ```
 
-The type of a constant is `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `C_Bool`, `C_Int`, `C_UInt`, `C_Float`, `C_Double`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
+The type of a constant is `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64`, `Byte`, `Rune`, `F32`, `F64`, `C_Bool`, `C_Int`, `C_UInt`, `C_Float`, `C_Double`, `Bool` or `Str`, and its value must be a constant expression that has that type, or that is untyped and fits in it, so `MASK : Byte : 256` and `COUNT : Int : "three"` are errors. A typed constant follows the rules of its type: `MASK + 1` is an error, because a `Byte` has no arithmetic, and so is `b : Byte = COUNT`, because an `Int` is not a `Byte`. A typed and an untyped operand give a value of the type, so `COUNT * 2` is the `Int` 6.
 
 That is how a literal is written once and used with every type that can hold it: no type is chosen for it until it is used, so it needs no conversion, which a [cast](#casts) and `try_int_to_byte` are for values that are known only when the program runs.
 
@@ -1375,7 +1375,7 @@ A variable is a name for a value that is local to a procedure. It is defined by 
 x := 4
 ```
 
-The type of the variable is deduced from the initial value. It is implicit. `x` above is of type `Int`, because `4` is an untyped integer, whose default type is `Int`, see [Untyped constants](#untyped-constants).
+The type of the variable is deduced from the initial value. It is implicit. `x` above is of type `Int`, because `4` is an untyped integer, whose default type is `Int`, see [Untyped constants](#constants).
 
 The type can also be written explicitly, between the `:` and the `=`:
 
@@ -1418,7 +1418,7 @@ The type of a global variable is deduced from its initial value, or written betw
 ready #(static) : Bool = false
 ```
 
-The initial value is a constant expression, such as `0`, `"calls"`, `true` or `LIMIT * 2`, see [Constants](#constants), or else a field of [type information](#static-reflection), such as `type_info_of(Color).members`, which is known when the program is compiled too. It is stored when the program starts, before any code runs, so it cannot be a call, a variable or another global variable. An untyped value becomes the type that is written for the global variable, when it fits, or else the variable has its default type. A global variable can be used and assigned to in every procedure of the module, also in the ones that are written above its definition, because it is in the module scope, see [Scope resolution](#scope-resolution). Like a constant, it has a name of its own in that scope, so it cannot have the name of a constant or of another global variable, and a parameter or a variable of a procedure cannot have its name.
+The initial value is a constant expression, such as `0`, `"calls"`, `true` or `LIMIT * 2`, see [Constants](#constants), or else a field of [type information](#reflection), such as `type_info_of(Color).members`, which is known when the program is compiled too. It is stored when the program starts, before any code runs, so it cannot be a call, a variable or another global variable. An untyped value becomes the type that is written for the global variable, when it fits, or else the variable has its default type. A global variable can be used and assigned to in every procedure of the module, also in the ones that are written above its definition, because it is in the module scope, see [Scope resolution](#scope-resolution). Like a constant, it has a name of its own in that scope, so it cannot have the name of a constant or of another global variable, and a parameter or a variable of a procedure cannot have its name.
 
 ## Control flow structures
 
@@ -1496,7 +1496,7 @@ describe :: proc(x: Int) Str ->
 
 > **Lessons learnt from C** In C, the cases of a `switch` fall through into each other unless each ends with `break`, and a forgotten `break` is a well-known bug that compilers can only warn about. A Mialu case never falls through: its block is its own, like the branch of an `if`.
 
-The subject is an integer, which is an `Int`, a `Byte`, an `I32`, an `I64`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a [`Rune`](#characters), a `Str` or an enum. It can also be a type, `type_of(x)`, which makes a match of types, see [Type of](#type-of). A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
+The subject is an integer, which is an `Int`, a `Byte`, an `I8`, an `I16`, an `I32`, an `I64`, a `U8`, a `U16`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a [`Rune`](#characters), a `Str` or an enum. It can also be a type, `type_of(x)`, which makes a match of types, see [Type of](#type-of). A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
 
 ```mialu
 command_number :: proc(command: Str) Int ->
@@ -1636,7 +1636,7 @@ A match statement can be [deferred](#defer), like an if statement, with `defer m
 
 ### For statements
 
-A for statement runs a block of statements once for each number in a range. There is also a [infinite loop](#infinite-loops), and a loop can be left early or skipped ahead with [`break` and `continue`](#break-and-continue). After `for` comes the name of the iterator, then the keyword `in`, and then the range. The `->` after the range starts the block, which is indented one level deeper than the `for`, like the block of an `if`:
+A for statement runs a block of statements once for each number in a range. There is also an [infinite loop](#for-statements), and a loop can be left early or skipped ahead with [`break` and `continue`](#break-and-continue). After `for` comes the name of the iterator, then the keyword `in`, and then the range. The `->` after the range starts the block, which is indented one level deeper than the `for`, like the block of an `if`:
 
 ```mialu
 sum_to_nine :: proc() Int ->
@@ -1773,7 +1773,7 @@ find_first :: proc(limit: Int) Int ->
 
 The name of a label follows the rules of an [identifier](#identifiers), so a keyword or a literal word cannot be one, and `: outer` with a space is an error. Labels are a kind of name of their own: they cannot be used as variables, and a variable or a procedure with the same name does not clash with them. A statement cannot have the label of a statement that it is inside of, so a label has one meaning wherever it can be used, but statements that are not inside each other can have the same label.
 
-An if statement, a for statement and a [infinite loop](#infinite-loops) can have a label as well. It is written before the `if` or the `for` on the same line, with a space after it:
+An if statement, a for statement and an [infinite loop](#for-statements) can have a label as well. It is written before the `if` or the `for` on the same line, with a space after it:
 
 ```mialu
 :check if n > 5 ->
@@ -1825,7 +1825,7 @@ count_pairs :: proc(n: Int) Int ->
     return pairs
 ```
 
-A [scope statement](#scopes) can be left with a `break` as well, and so can a labeled if statement, see below. A `break` without a label leaves the innermost loop or scope, whichever is nearer, so in a scope inside a loop it leaves the scope and the loop goes on. `continue` is only for loops: it goes on with the innermost loop, also when scopes are in between.
+A [scope statement](#labels-and-scopes) can be left with a `break` as well, and so can a labeled if statement, see below. A `break` without a label leaves the innermost loop or scope, whichever is nearer, so in a scope inside a loop it leaves the scope and the loop goes on. `continue` is only for loops: it goes on with the innermost loop, also when scopes are in between.
 
 ```mialu
 break_early :: proc() Int ->
@@ -1857,7 +1857,7 @@ break_early_with_label :: proc() Int ->
 
 `break_early_with_label()` returns 6: `break my_block` leaves the labeled scope, and `x += 5` runs next. A `break` writes the label without the `:`, which is for the line that declares it only, and `break :my_block` is an error. The label must be one of a statement that the `break` is inside of.
 
-A `break` with a label can leave a [labeled if statement](#scopes) from any of its branches, also from a loop inside it, and then the statement after the if statement runs next. A `break` without a label passes an if statement, labeled or not, and leaves the loop or scope around it, because the block of an `if` is not a scope:
+A `break` with a label can leave a [labeled if statement](#labels-and-scopes) from any of its branches, also from a loop inside it, and then the statement after the if statement runs next. A `break` without a label passes an if statement, labeled or not, and leaves the loop or scope around it, because the block of an `if` is not a scope:
 
 ```mialu
 classify :: proc(n: Int) Int ->
@@ -2038,7 +2038,7 @@ buffer := [SIZE]Byte { .. = 0 }
 packet : [SIZE + HEADER]Byte = [SIZE + HEADER]Byte { .. = 0 }
 ```
 
-The expression is worked out when the program is compiled, as the value of a [constant](#constants) is, so it can use constants and literals, the operators `+`, `-`, `*` and `/`, and nothing that is known only when the program runs: the name of a variable or a parameter, or a call, is an error that says that the length must be known when the program is compiled. It is an integer, of the type `Int`, `I32`, `I64`, `U32`, `U64` or `Byte` or an untyped one, and is not below zero, so `[SIZE - 5]Int` is an error when `SIZE` is 4, and so is a length that is a float. After that the length is a number like any other: `[SIZE]Int { 1, 2 }` is an error when `SIZE` is 4, because the literal has another number of elements than its length, and `length_of` of the array is `SIZE`, a number that is known when the program is compiled.
+The expression is worked out when the program is compiled, as the value of a [constant](#constants) is, so it can use constants and literals, the operators `+`, `-`, `*` and `/`, and nothing that is known only when the program runs: the name of a variable or a parameter, or a call, is an error that says that the length must be known when the program is compiled. It is an integer, of the type `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64` or `Byte` or an untyped one, and is not below zero, so `[SIZE - 5]Int` is an error when `SIZE` is 4, and so is a length that is a float. After that the length is a number like any other: `[SIZE]Int { 1, 2 }` is an error when `SIZE` is 4, because the literal has another number of elements than its length, and `length_of` of the array is `SIZE`, a number that is known when the program is compiled.
 
 `a` above is of type `[5]Int`, which is deduced from the value like the type of any variable. A literal that has a number as its length must have exactly that many elements, so `[3]Int { 1, 2 }` is an error. A literal must have a number, a constant or `const` as its length, so `[]Int { 1, 2 }` is an error: that is the type of an array slice, which has no elements of its own, see [Array slices](#array-slices). The elements are expressions of the type of the elements, and there may be none, so `[const]Int { }` is an array of length zero. The elements can be on lines of their own, and a comma can come after the last one:
 
@@ -2069,7 +2069,7 @@ An array literal is an expression, so it can also be used without a variable, fo
 
 > **Lessons learnt from C** In C, an array turns into a pointer to its first element as soon as it is passed to a procedure, and the length is lost on the way, so `sizeof` gives the wrong answer there and the callee has to be told the length by another parameter that can be wrong. A parameter that is written like an array is really a pointer. In Mialu, a procedure takes an array slice, which carries its length, also when it is [given an array](#passing-arrays-to-procedures), and an index outside of it traps and does not read or write the memory next to the array.
 
-An array cannot be the type of a parameter, of a global variable (except for the [members of an enum](#static-reflection), which are constant) or of a returned value, because its elements are in the frame of the procedure that defines it: a parameter would have to be a copy, and the elements of a returned array would be gone when the procedure returns. A procedure that works on the elements of an array takes an [array slice](#array-slices) of them.
+An array cannot be the type of a parameter, of a global variable (except for the [members of an enum](#reflection), which are constant) or of a returned value, because its elements are in the frame of the procedure that defines it: a parameter would have to be a copy, and the elements of a returned array would be gone when the procedure returns. A procedure that works on the elements of an array takes an [array slice](#array-slices) of them.
 
 ### Elements
 
@@ -2083,7 +2083,7 @@ array_element_access :: proc() Int ->
 
 `array_element_access` returns 4, which is `1 + a[2]`. An index that is not in the array, which is one that is negative or not below the length, is an error at run time: the program traps, see [WebAssembly](#webassembly).
 
-An element is a place that can be assigned to. The plain assignment `=` works on an element like on a variable, and the assignment operators `+=`, `-=`, `*=` and `/=` work on an element of type `Int` like they do on a variable:
+An element is a place that can be assigned to. The plain assignment `=` works on an element like on a variable, and the assignment operators `+=`, `-=`, `*=` and `/=` work on an element that is a number like they do on a variable:
 
 ```mialu
 array_element_assignment :: proc() Int ->
@@ -2097,7 +2097,7 @@ array_element_assignment :: proc() Int ->
 
 ### Comparing arrays and slices
 
-Two arrays, two [dynamic arrays](#dynamic-arrays) or two array slices can be compared with `==` and `not=`: they are the same when they have the same number of elements and every element is the same as the one at its place in the other, which is what a [for statement](#for-statements) over both that compared the elements one by one would find. Both are arrays, or both are dynamic arrays, or both are slices. Two arrays must have the same length, which is known when the program is compiled, also when it is the value of a constant expression such as `[SIZE * 2]Int`, so two arrays of different lengths are an error, which says both lengths, and the parts of them that are as long are compared as slices instead, as in `a[0:2] == b[0:2]`. Two dynamic arrays or two slices of different lengths are compared, and are not the same. The three kinds are not compared with each other, even when their elements are the same, because the length of an array is known when the program is compiled, the length of a dynamic array changes, and a slice views some of the elements of another, so an array with a dynamic array, an array with a slice and a dynamic array with a slice are errors. A slice of each is compared instead, as in `fixed[:] == growing[:]`, which is also how an array is compared with a slice. The elements of both must be of one type, and of a type that `==` compares: `Int`, `I32`, `I64`, `U32`, `U64`, `Byte`, `Rune`, `Bool`, a member of an [enum](#enumerations), a [pointer](#pointers) or a [pointer to a procedure](#pointers-to-procedures):
+Two arrays, two [dynamic arrays](#dynamic-arrays) or two array slices can be compared with `==` and `not=`: they are the same when they have the same number of elements and every element is the same as the one at its place in the other, which is what a [for statement](#for-statements) over both that compared the elements one by one would find. Both are arrays, or both are dynamic arrays, or both are slices. Two arrays must have the same length, which is known when the program is compiled, also when it is the value of a constant expression such as `[SIZE * 2]Int`, so two arrays of different lengths are an error, which says both lengths, and the parts of them that are as long are compared as slices instead, as in `a[0:2] == b[0:2]`. Two dynamic arrays or two slices of different lengths are compared, and are not the same. The three kinds are not compared with each other, even when their elements are the same, because the length of an array is known when the program is compiled, the length of a dynamic array changes, and a slice views some of the elements of another, so an array with a dynamic array, an array with a slice and a dynamic array with a slice are errors. A slice of each is compared instead, as in `fixed[:] == growing[:]`, which is also how an array is compared with a slice. The elements of both must be of one type, and of a type that `==` compares: `Int`, `I8`, `I16`, `I32`, `I64`, `U8`, `U16`, `U32`, `U64`, `C_Int`, `C_UInt`, `Byte`, `Rune`, `Bool`, a member of an [enum](#enumerations), a [pointer](#pointers) or a [pointer to a procedure](#pointers-to-procedures):
 
 ```mialu
 is_header :: proc(bytes: []Byte) Bool ->
@@ -2443,7 +2443,7 @@ without_bob :: proc() Int ->
 
 A map is a hash table, which is written in Mialu in [mu:map](../src/mialu-std/map.mu) and is added to a program that uses `map`, with no import. It uses open addressing with Robin Hood hashing: the entries are in one block of memory, an entry whose place is taken goes to one after it, and an entry that is further from its place than another takes the other's place, so that every search is short. The table doubles before it is more than three quarters full. Removing a key moves the entries after it one place back, so no trace of it is left to make later searches longer. The table does not become smaller. The hash is a modified 64-bit FNV-1a hash of the bytes of the key: its highest bit is cleared, and a hash of zero is 1, since zero marks an empty place.
 
-The order of the keys of a map is not something that a program can rely on.
+The order of the keys of a map is not something that a program can rely on. There is no way to go through the keys of a map yet.
 
 ## Custom data types
 
@@ -2464,7 +2464,7 @@ Color :: enum Int ->
     BLUE
 ```
 
-Enum members must have name but values are optional. An enum must have at least one member, and no two members have the same name. If the first enum member does not have a value, it has value `0`. Every subsequent member without an explicit value continues from the previous member value by `1` so in the example above, RED = 0, GREEN = 1 and BLUE = 2.
+Each member is a name on a line of its own. An enum must have at least one member, and no two members have the same name. The members are numbered in the order of the definition, from `0`, so in the example above RED is 0, GREEN is 1 and BLUE is 2.
 
 `Int` is the only type that the values of an enum can have for now.
 
@@ -2494,7 +2494,7 @@ In the future, the language spec and implementation will address the following i
 
 - An enum cannot be the type of a global variable, because its initial value is a constant expression, and no constant expression is a member.
 - A member has no value of its own, such as a number or a string, that is written in the definition.
-- A member cannot be the value of a variable without a type written, as above, and a member is not called or followed with `^`.
+- A member is not called or followed with `^`.
 
 ### Structs
 
@@ -2506,7 +2506,7 @@ Person :: struct ->
     name: Str
 ```
 
-The type of a field can be a [number](#integers), `Bool`, `Byte`, `Str`, another struct, a [pointer](#pointers), an [array slice](#array-slices), such as `bytes: []Byte`, or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It cannot be an [array](#arrays), whose elements are in the frame of a procedure. Where the fields are in memory is in [Sizes in memory](#sizes-in-memory).
+The type of a field can be a [number](#integers), `Bool`, `Byte`, `Rune`, `Str`, an [enum](#enumerations), another struct, a [pointer](#pointers), a [pointer to a procedure](#pointers-to-procedures), an [array slice](#array-slices), such as `bytes: []Byte`, a [map](#maps), or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It cannot be an [array](#arrays), whose elements are in the frame of a procedure. Where the fields are in memory is in [Sizes in memory](#sizes-in-memory).
 
 The fields of a struct must have names unique to the fieldset. A struct cannot contain itself, since it would never end, as in a field `next: Person` of `Person`, and not through other structs. A pointer to the struct is not the struct, so a field `next: ^Person` is fine because it's a pointer whose size can be determined without the knowing the full struct definition.
 
@@ -2796,17 +2796,19 @@ The match is decided when the program is compiled: only the block of the first c
 
 ### Procedure type info
 
-For a [procedure](#procedures), `type_info_of` gives a `Procedure_Type_Info` object.
+> **Not implemented yet.** The compiler gives no information about procedures. This section describes what is planned.
+
+For a [procedure](#procedures), `type_info_of` would give a `Procedure_Type_Info` object.
 
 It has the following fields:
 
-- `name`, a `Str` with the name of the enum, such as `"create_token"`,
+- `name`, a `Str` with the name of the procedure, such as `"create_token"`,
 - `parameters`, an array slice of  `Procedure_Parameter_Type_Info`. If no parameters exist, the length is `0`.
 - `return_types`, an array slice of `Procedure_Return_Type_Info`. If no return types exist, the length is `0`.
 
 ## Pointers
 
-A pointer is the address of a value: it says where the value is, so that the value can be read and changed by code that does not have the variable that holds it, such as another procedure. The type of a pointer is a caret, `^`, followed by the type of the value that it points to, so `^Int` is a pointer to an `Int`, `^Str` is a pointer to a `Str`, `^Bool` is a pointer to a `Bool` and `^Person` is a pointer to a [struct object](#struct-objects). What is pointed to can be a pointer again, with one more caret: `^^Int` is a pointer to a pointer to an `Int`. A pointer cannot point to an [array or an array slice](#arrays), because those are addresses of their elements already. The type of a pointer is written where any type is: for a variable, a parameter, a field of a struct, the elements of an array, as in `[const]^Int` and `[]^Int`, and the return type of a procedure. Spaces may be written after a caret, but the convention is none.
+A pointer is the address of a value: it says where the value is, so that the value can be read and changed by code that does not have the variable that holds it, such as another procedure. The type of a pointer is a caret, `^`, followed by the type of the value that it points to, so `^Int` is a pointer to an `Int`, `^Str` is a pointer to a `Str`, `^Bool` is a pointer to a `Bool` and `^Person` is a pointer to a [struct object](#structs). What is pointed to can be a pointer again, with one more caret: `^^Int` is a pointer to a pointer to an `Int`. A pointer cannot point to an [array or an array slice](#arrays), because those are addresses of their elements already. The type of a pointer is written where any type is: for a variable, a parameter, a field of a struct, the elements of an array, as in `[const]^Int` and `[]^Int`, and the return type of a procedure. Spaces may be written after a caret, but the convention is none.
 
 ```mialu
 pointer_with_explicit_type :: proc() Int ->
@@ -2847,7 +2849,7 @@ see_changes_of_variable :: proc() Int ->
 
 ### Following a pointer
 
-`^` is written after an expression whose value is a pointer, and gives what the pointer points to. It is written after, so that a chain of pointers reads from left to right: `p^` and `pp^^`. Following a pointer is an expression, and it can also be assigned to, with `=` and with the operators `+=`, `-=`, `*=` and `/=` for an `Int`, like a variable can:
+`^` is written after an expression whose value is a pointer, and gives what the pointer points to. It is written after, so that a chain of pointers reads from left to right: `p^` and `pp^^`. Following a pointer is an expression, and it can also be assigned to, with `=` and, for a number, with the operators `+=`, `-=`, `*=` and `/=`, like a variable can:
 
 ```mialu
 swap :: proc(a: ^Int, b: ^Int) ->
@@ -2868,7 +2870,7 @@ The value that is assigned through a pointer must be of the type that the pointe
 
 ### Fields of a pointer
 
-A field of a pointer to a struct is written with a dot, like the field of a struct object, and means the field of the struct object that the pointer points to: `p.age` is the same as `p^.age`. This is the recommended way to write it, because it reads the same for a pointer as for a struct object, so a procedure that takes a pointer to a struct and one that takes the struct object read alike, and a change from one to the other changes the type and not the uses. The field can be read and assigned to like the field of a variable, with `=` and with the operators for an `Int`, such as `p.age += 1`:
+A field of a pointer to a struct is written with a dot, like the field of a struct object, and means the field of the struct object that the pointer points to: `p.age` is the same as `p^.age`. This is the recommended way to write it, because it reads the same for a pointer as for a struct object, so a procedure that takes a pointer to a struct and one that takes the struct object read alike, and a change from one to the other changes the type and not the uses. The field can be read and assigned to like the field of a variable, with `=` and, for a number, with the compound assignment operators, such as `p.age += 1`:
 
 ```mialu
 birthday :: proc(p: ^Person) ->
@@ -2889,7 +2891,7 @@ A pointer that is `nil` is followed by a field as it is by `^`, which traps, see
 
 > **Lessons learnt from C** In C, following a null pointer is undefined behavior: it may crash, or read whatever is at address zero, and a compiler may assume it never happens and remove the checks around it. Pointers can also be added to and subtracted from, so a pointer can be moved outside of the thing that it pointed to without any mistake being visible. In Mialu, following `nil` traps, and there is no pointer arithmetic: a pointer points to one value, and going through many of them is done with an array or a slice, which are checked.
 
-`nil` is the null pointer, a pointer that points to nothing, like `NULL` in C. It is a [literal word](#literal-words), and a value of every pointer type: it is a `^Int` where a `^Int` is wanted, a `^Person` where that is, and so on, so it can be the value of a variable that has a pointer type, an argument, a returned value, a field of a struct literal and an element of an array literal. A pointer that is defined with a type and without a value, as in `p : ^Int`, is `nil` as well, and so is a field of a struct whose literal has empty braces, `Node {}`. A field that is a pointer is written out in any other literal, as `next = nil`.
+`nil` is the null pointer, a pointer that points to nothing, like `NULL` in C. It is a [literal word](#reserved-words), and a value of every pointer type: it is a `^Int` where a `^Int` is wanted, a `^Person` where that is, and so on, so it can be the value of a variable that has a pointer type, an argument, a returned value, a field of a struct literal and an element of an array literal. A pointer that is defined with a type and without a value, as in `p : ^Int`, is `nil` as well, and so is a field of a struct whose literal has empty braces, `Node {}`. A field that is a pointer is written out in any other literal, as `next = nil`.
 
 ```mialu
 read_or_default :: proc(p: ^Int, default: Int) Int ->
@@ -2965,7 +2967,7 @@ procedure_name :: proc() ->
     // procedure body
 ```
 
-A procedure body consists of a series of statements, which are variable definitions, assignments, [if statements](#if-statements), `return` statements and [calls](#calling-procedures) for now. The procedure body is indented to indicate its scope.
+A procedure body is a series of statements, such as variable definitions, assignments, the [control flow structures](#control-flow-structures), `return` statements and [calls](#calling-procedures). The procedure body is indented to indicate its scope.
 
 ### Calling procedures
 
@@ -3131,7 +3133,8 @@ A procedure can have attributes between `proc` and the `(`: a `#` and, between p
 add :: proc #(contextless) (first: Int, second: Int) Int ->
     return first + second
 
-pointer: ^proc #(contextless) (Int, Int) Int = nil
+Operation :: struct ->
+    combine: ^proc #(contextless) (Int, Int) Int
 ```
 
 Such a procedure is what C expects, so C can call it back, and a `^proc #(contextless)` can point to a foreign procedure, which has no context either:
@@ -3193,7 +3196,7 @@ A pointer to a procedure does not point to a value, so it is not followed with `
 
 A few things cannot be done with a pointer to a procedure, which a later version of the language may allow:
 
-- A pointer to a foreign procedure cannot be called, as it has no [context](#the-context) and a call through a pointer passes one, so `show := puts` and then `show("text")` is an error, and a foreign procedure is only called by its name.
+- A foreign procedure of the C library or of a system library can be called through a pointer, which has the type of a pointer to a [contextless procedure](#contextless-procedures), as in `show := puts` and then `show("text")`. It cannot be given to a variable whose type is a pointer to a procedure that has a context.
 - A procedure cannot return one, and it cannot be the return type of a procedure type, because a return type is a name with carets before it. A procedure can take one, and store it where a pointer can be stored.
 - The parameters of a type of a pointer to a procedure are not pointers to procedures themselves, so `^proc(^proc(Int) Int) Int` cannot be written.
 - A global variable cannot hold one, because its initial value is a constant expression, and no constant expression is a pointer to a procedure.
@@ -3207,7 +3210,8 @@ A built-in procedure is a procedure that the language has, and that is called li
 | Procedure | Takes | Gives |
 |-----------|-------|-------|
 | [`append`](#append) | the address of a dynamic array, and one or more values | nothing: the values are at the end of the dynamic array |
-| [`length_of`](#length_of) | an array, a dynamic array, an array slice or a `Str` | the number of its elements or characters, an `Int` |
+| [`delete_key`](#delete_key) | the address of a map, and a key | nothing: the map no longer has the key |
+| [`length_of`](#length_of) | an array, a dynamic array, an array slice, a map or a `Str` | the number of its elements, keys or characters, an `Int` |
 | [`last_element_of`](#last_element_of) | an array, a dynamic array or an array slice | its last element |
 | [`last_index_of`](#last_index_of) | an array, a dynamic array or an array slice | the index of its last element, an `Int` |
 | [`int_to_i32`](#int_to_i32) | an `Int` or an `I64` | an `I32` of it, and stops the program when it is not from -2147483648 to 2147483647 |
@@ -3227,7 +3231,7 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`bytes_to_str`](#bytes_to_str) | an array or an array slice of `Byte` | the `Str` of the same bytes, which are not checked |
 | [`type_member_get_attr`](#type_member_get_attr) | a member ID and an attribute | the values of the attribute of the field, when the program is compiled |
 | [`make`](#make) | the type of an array slice or of a dynamic array, an `Int`, and optionally a `^Allocator` | an array slice or a dynamic array of that many elements that are zero, in memory that outlives the procedure |
-| [`destroy`](#destroy) | an array slice that `make` made, or a dynamic array | nothing: the memory of its elements is given back |
+| [`destroy`](#destroy) | an array slice that `make` made, a dynamic array or a map | nothing: its memory is given back |
 
 ### delete_key
 
@@ -3253,7 +3257,7 @@ The address is needed because the dynamic array is changed, which is `@` as for 
 
 ### length_of
 
-`length_of` gives the number of elements of an array, a dynamic array or an array slice, or the number of characters of a string, as an `Int`. It takes one argument, and it is called like any procedure:
+`length_of` gives the number of elements of an array, a dynamic array or an array slice, the number of keys of a [map](#maps), or the number of characters of a string, as an `Int`. It takes one argument, and it is called like any procedure:
 
 ```mialu
 length_of_array :: proc() Int ->
@@ -3274,7 +3278,7 @@ fill_with_length :: proc() Int ->
 
 `length_of_array` returns 5. The length of an array is part of the program, so for an array `length_of` is a number that is known when the program is compiled, also for an array whose length is `const`. The length of a slice is not known until the program runs, so for a slice it reads the length that the slice holds, which for `a[low:high]` is `high - low`. The length of a [dynamic array](#dynamic-arrays) is not known until the program runs either, and it is the number of elements that `append` has added to it, which is 0 for a dynamic array that is just made, and not the room that it has. The length of an array of nothing, `[const]Int { }`, is 0. The length of a string is the number of its code points, so `length_of("äiti")` is 4, and it is worked out when the program runs by counting the bytes that are not the continuation of another, which takes as long as the string is long, see [Strings](#strings). Anything else as the argument, such as an `Int`, is an error.
 
-The [members of an enum](#static-reflection) are an array, so `length_of` gives their number as well. The length of a [map](#maps) is the number of its keys.
+The [members of an enum](#reflection) are an array, so `length_of` gives their number as well. The length of a [map](#maps) is the number of its keys.
 
 ### last_element_of
 
@@ -3310,7 +3314,7 @@ A `Str` is not a sequence of this kind, so `last_index_of` of one is an error, a
 
 ### int_to_i32
 
-`int_to_i32` makes an `I32` of an `Int` or an `I64`, which is not a cast because they may not fit in 32 bits, see [32-bit integers](#32-bit-integers) and [64-bit integers](#64-bit-integers). It takes one `Int` or one `I64`, and gives an `I32` that has the same number, and when the number is not from -2147483648 to 2147483647 there is no `I32` that has it, so the program is stopped, as it is for an index that is outside of an array:
+`int_to_i32` makes an `I32` of an `Int` or an `I64`, which is not a cast because they may not fit in 32 bits, see [32-bit integers](#integers) and [64-bit integers](#integers). It takes one `Int` or one `I64`, and gives an `I32` that has the same number, and when the number is not from -2147483648 to 2147483647 there is no `I32` that has it, so the program is stopped, as it is for an index that is outside of an array:
 
 ```mialu
 to_i32 :: proc(n: Int) I32 ->
@@ -3336,7 +3340,7 @@ VERSION :: int_to_str(MAJOR) ++ '.' ++ int_to_str(MINOR)
 
 ### str_to_c_str
 
-A `Str` value is never converted to a `C_Str` implicitly. A string literal, and a constant that is an untyped string, is not a `Str` yet: it is a `C_Str` where one is wanted, which is the same as `str_to_c_str` of it, see [Untyped constants](#untyped-constants). `str_to_c_str` makes a `C_Str` of a `Str` explicitly, and the `C_Str` it gives can be kept in a variable, passed on or returned. Example:
+A `Str` value is never converted to a `C_Str` implicitly. A string literal, and a constant that is an untyped string, is not a `Str` yet: it is a `C_Str` where one is wanted, which is the same as `str_to_c_str` of it, see [Untyped constants](#constants). `str_to_c_str` makes a `C_Str` of a `Str` explicitly, and the `C_Str` it gives can be kept in a variable, passed on or returned. Example:
 
 ```mialu
 package greetings
@@ -3445,7 +3449,7 @@ is_number :: proc(text: Str) Bool ->
 
 When the string is not a number, the first value is 0 and the second is `false`, so a program that does not look at the second value cannot tell `"0"` from `"zero"`. The first value can be left out with the name `_`, as above. A call that is given one name, as in `n := try_str_to_int(text)`, is an error, since it gives two values, and so is a call that is given another number of names.
 
-The string is converted when the program runs, also when it is a literal, so the result is not a constant, and cannot be the length of an array or the pattern of a [match statement](#match-statements). A `C_Str` is not converted, because it has no length that the language knows, see [C strings](#c-strings).
+The string is converted when the program runs, also when it is a literal, so the result is not a constant, and cannot be the length of an array or the pattern of a [match statement](#match-statements). A `C_Str` is not converted, because it has no length that the language knows, see [C strings](#types-of-c).
 
 ### type_member_get_attr
 
@@ -3557,9 +3561,9 @@ The slice is a value, so `destroy` does not change it: it keeps the address of t
 
 ## Scope resolution
 
-Every name that is used refers to something that is declared, and the compiler finds out what before the program is built for a target. This is called scope resolution. There are two scopes:
+Every name that is used refers to something that is declared, and the compiler finds out what before the program is built for a target. This is called scope resolution. The scopes are:
 
-- The module scope has the name of every constant that is defined in the file, such as the procedures and the strings, and of every global variable.
+- The module scope has the name of every constant that is defined in the [package](#packages), such as the procedures and the strings, and of every global variable.
 - The parameters and the variables of a procedure live in a local scope nested inside it. A variable is in scope below its definition only.
 - Every block of an if statement, a for statement, a loop or a scope statement is a scope nested inside the one that it is written in. A variable that is defined in a block is in scope below its definition until the block ends, so the blocks inside it can use it, and the statements after the block cannot. The iterator of a for statement is in scope in the block of the statement, but not in its range.
 
@@ -3583,7 +3587,7 @@ There is no shadowing of names so a name cannot be declared twice in the same sc
 - a parameter has the name of a constant, including the constant that is the procedure itself, or of a global variable,
 - a variable has the name of a constant, of a global variable, of a parameter, or of a variable that is in scope where it is defined, so a block cannot define a variable that the blocks around it have, but two blocks that are not inside each other can each define a variable of the same name,
 - a name in an expression is neither a variable that is in scope there, nor a parameter of the procedure, nor a constant, nor a global variable,
-- the name in a call is not a constant that is a procedure, which is also the case when it is a variable, a global variable or a parameter,
+- the name in a call is neither a constant that is a procedure nor a variable, a parameter or a global variable that holds a [pointer to a procedure](#pointers-to-procedures),
 - an attribute of a global variable is not `static`, or is given twice, or the global variable does not have the attribute `static`,
 - a `break` is not inside a loop or a scope, or a `continue` is not inside the block of a loop,
 - the label of a `break` or a `continue` is not the label of a statement that it is inside of, the label of a `continue` is not the one of a loop, or a statement has the label of a statement around it,
@@ -3610,7 +3614,7 @@ counter #(static) := 0
 
 A list can have more than one attribute, which are written one after the other, such as `#(first)(second)`, and the `#` is written once. The list is not an expression and it has no value. Spaces may be written between its tokens, but the convention is to write no space inside it and one space before the `#`, as above. A list has at least one attribute, so `#()` is an error, and so is a name that is not between parentheses, such as `#static`.
 
-These attributes are built into the language. Mialu has these so far: `contextless` and `link_name`, which are attributes of a procedure and are written after `proc`, see [Contextless procedures](#contextless-procedures) and [Link names](#link-names), `static`, which is an attribute of a variable, see [Global variables](#global-variables), and `partial`, which is an attribute of a match statement and is written after `match`, as in `match #(partial) color ->`, see [Match statements](#match-statements). Any other attribute is an error, and so is an attribute that is given twice in the same list, or one that is not an attribute of what it is given to, such as `static` on a match statement. Attributes are accepted on the definition of a global variable and on a match statement only. A constant and a variable of a procedure take none yet, so they are errors there.
+These attributes are built into the language. Mialu has these so far: `contextless` and `link_name`, which are attributes of a procedure and are written after `proc`, see [Contextless procedures](#contextless-procedures) and [Link names](#link-names), `static`, which is an attribute of a variable, see [Global variables](#global-variables), and `partial`, which is an attribute of a match statement and is written after `match`, as in `match #(partial) color ->`, see [Match statements](#match-statements). Any other attribute is an error, and so is an attribute that is given twice in the same list, or one that is not an attribute of what it is given to, such as `static` on a match statement. Besides these places, and the [attributes of struct fields](#attributes-of-struct-fields), a constant and a variable of a procedure take no attributes yet, so they are errors there.
 
 ### Attributes of struct fields
 
@@ -3689,7 +3693,7 @@ swap :: proc(a: ^$T, b: ^T) ->
 
 `sum` takes an array slice of anything, so `sum(prices)` of a `[]F64` gives `T` the type `F64`, and an array is given where an array slice is wanted as a slice of all of its elements, as for any other parameter, so `sum(numbers)` of a `[4]Int` gives it `Int`. `swap(@x, @y)` gives `T` the type of the variables whose addresses are given. A procedure can have several type parameters, each declared once: a name that is declared twice is an error, and so is a `$` anywhere else than in the parameters of a procedure, such as in the return type or in the type of a variable.
 
-Each type parameter is one type in a call. When two arguments give it different types, as `add(count, half)` with an `Int` and an `F64`, the call is an error. An untyped constant, such as `20`, can become many types, so it only gives its type parameter the type that it has where nothing else says, see [Untyped constants](#untyped-constants), and only when no other argument gives it one: `add(1.5, 2)` gives `T` the type `F64` from the float literal, and the `2` is then an argument of the type `F64`, which an untyped integer is not, so it is an error, as it is for any parameter of the type `F64`. The type of an argument that is the result of a call of a polymorphic procedure is the return type of the specialization that the call calls, so `add(add(1, 2), 3)` works out the inner call first.
+Each type parameter is one type in a call. When two arguments give it different types, as `add(count, half)` with an `Int` and an `F64`, the call is an error. An untyped constant, such as `20`, can become many types, so it only gives its type parameter the type that it has where nothing else says, see [Untyped constants](#constants), and only when no other argument gives it one: `add(1.5, 2)` gives `T` the type `F64` from the float literal, and the `2` is then an argument of the type `F64`, which an untyped integer is not, so it is an error, as it is for any parameter of the type `F64`. The type of an argument that is the result of a call of a polymorphic procedure is the return type of the specialization that the call calls, so `add(add(1, 2), 3)` works out the inner call first.
 
 A type parameter whose type no argument says, such as one that is only the return type, cannot be deduced, and a call that does not give it is an error. Such a call gives every parameter, the type parameters as well, which are given types, as the arguments of the parameters of the type `type_id`:
 
@@ -3757,7 +3761,7 @@ print_hello :: proc() ->
     alert("Hello, world!")
 ```
 
-`import foreign js "functions"` is written in the first column, like a definition, below the [package definition](#packages). `foreign` and `import` are [keywords](#keywords). `js` is the foreign target, JavaScript, and the other is `libc`, the C library of the platform, which is imported with `import foreign libc` and needs no name, because there is one C library. `js` and `libc` are not keywords. The text in quotes is the name of the object that the procedures of `js` are properties of. It is a name and not a path, and Mialu does not check that it exists, because that is only known when the program runs. Each file that has a block imports its target itself, once, above its first block of that target: a second `import foreign` of one target in a file is an error, and so is a block without the import of its target in the same file. Several files of a program can import the same target. A library of the system, which is the third kind, has a name that the program gives it, see [Foreign procedures in the libraries of the system](#foreign-procedures-in-the-libraries-of-the-system).
+`import foreign js "functions"` is written in the first column, like a definition, below the [package definition](#packages). `foreign` and `import` are [keywords](#reserved-words). `js` is the foreign target, JavaScript, and the other is `libc`, the C library of the platform, which is imported with `import foreign libc` and needs no name, because there is one C library. `js` and `libc` are not keywords. The text in quotes is the name of the object that the procedures of `js` are properties of. It is a name and not a path, and Mialu does not check that it exists, because that is only known when the program runs. Each file that has a block imports its target itself, once, above its first block of that target: a second `import foreign` of one target in a file is an error, and so is a block without the import of its target in the same file. Several files of a program can import the same target. A library of the system, which is the third kind, has a name that the program gives it, see [Foreign procedures in the libraries of the system](#foreign-procedures-in-the-libraries-of-the-system).
 
 A foreign block is `foreign js ->` or `foreign libc ->` in the first column, and below it, indented one level, the procedures, one on each line. A program can have any number of blocks. A foreign procedure is written like a procedure, but where its body would be it has `...`, which stands for the code that is somewhere else:
 

@@ -61,7 +61,7 @@ These are found first, when the source is split into tokens. See the [specificat
 | E0120 | a string must be valid UTF-8 | |
 | E0121 | string has no closing quote | The string does not end on its line. |
 | E0122 | more than 262144 tokens | The compiler reads at most 262144 tokens of a file. |
-| E0123 | unexpected character 'c' | A character that cannot start a token. |
+| E0123 | unexpected character 'c' (0xNN) | A character that cannot start a token. |
 | E0124 | this is not an escape sequence of a string | A backslash in a string that does not make an escape sequence, such as `"a\qb"`, or one with a number that is not a Unicode character. A backslash is written `\\`. |
 | E0125 | a type parameter cannot be a reserved word | A `$` directly followed by a reserved word, as in `$if`. |
 

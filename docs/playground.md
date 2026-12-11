@@ -56,7 +56,7 @@ The container has the compiler of the time that the image was built, so build th
 
 ## Compiler internals
 
-The navigation bar on top of the page goes to the compiler internals page, `/tools/internals` of the server, which documents the implementation of the compiler: the tokens, the syntax tree nodes, the reserved words and the operators, each with a search. mialudoc builds it from `src/tokenizer.h`, `src/ast.h` and the [language specification](mialu-programming-language.md) when the page asks for it, at `/api/internals`, so it follows the code.
+The navigation bar on top of the page goes to the compiler internals page, `/tools/internals` of the server, which documents the implementation of the compiler: the tokens, the syntax tree nodes, the reserved words and the operators, each with a search. mialudoc builds it from `src/frontend/tokenizer.h`, `src/frontend/ast.h` and the [language specification](mialu-programming-language.md) when the page asks for it, at `/api/internals`, so it follows the code.
 
 ## Architecture
 

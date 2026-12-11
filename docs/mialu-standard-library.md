@@ -1,6 +1,6 @@
 # Mialu Standard Library
 
-The standard library of Mialu is source code: a few files of Mialu that the compiler reads when a program imports them, and that are part of the program that is built. It is small on purpose, and it is as thin as the system under it: nothing in it allocates, every procedure takes the memory that it needs from its caller, and nothing is shared between threads unless the caller shares it. What Mialu itself does not have yet, such as sockets, is written in the program that needs it, and the missing features are noted there, see the comments at the start of [mialudoc.mu](../src/mialudoc/mialudoc.mu) for a program that has many of them.
+The standard library of Mialu is source code: a few files of Mialu that the compiler reads when a program imports them, and that are part of the program that is built. It is small on purpose, and it is as thin as the system under it: most procedures take the memory that they need from their caller, and the ones that allocate, such as those of `Str_Builder` and [maps](mialu-programming-language.md#maps), say so, and nothing is shared between threads unless the caller shares it. What the library does not have yet is written in the program that needs it, and the missing features are noted there, see the comments at the start of [mialudoc.mu](../src/mialudoc/mialudoc.mu) for a program that has many of them.
 
 ## Programming conventions
 
@@ -28,18 +28,19 @@ A file of the library that imports another one uses its definitions with their p
 
 A procedure of the library that takes memory takes an array slice, so a whole [array](mialu-programming-language.md#passing-arrays-to-procedures) is given to it by its name, as `buffer` and `wide_path` above, and a part of one as a slice, such as `buffer[0:count]`.
 
-The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `slices`, `strings` and `version` only use the language itself, and so they work on every target. So does `math`, except for its functions of floating-point numbers, which are the ones of the C library: the WebAssembly targets leave them out of the module, and a program for them that uses one is an error.
+The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `encoding`, `map`, `slices`, `strings`, `unicode` and `version` only use the language itself, and so they work on every target. So does `math`, except for its functions of floating-point numbers, which are the ones of the C library: the WebAssembly targets leave them out of the module, and a program for them that uses one is an error.
 
 The files are in the directory [src/mialu-std](../src/mialu-std) of the project, which a compiler that is built from the project reads, and in the directory `lib` next to `mialuc.exe` in a [release](releasing.md), which is looked in first. A file that is in neither is an error that says where it looked. See [Standard library](mialu-programming-language.md#standard-library) in the specification.
 
 | File | Imported as | Targets | What it is for |
 |---|---|---|---|
-| [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | An arena, which gives out pieces of memory that the program gives it, and gives them back all at once. |
+| [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | Allocators: an arena, which gives out pieces of memory that the program gives it and gives them back all at once, and a general purpose allocator. |
 | [map.mu](../src/mialu-std/map.mu) | none, a program that uses `map` has it | all | The hash table of the built-in [maps](mialu-programming-language.md#maps). |
+| [json.mu](../src/mialu-std/json.mu) | `import "mu:json"` | all | Experimental and unfinished: writing a struct as JSON. Its procedures can still change. |
 | [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of floating-point numbers `x64-win32` | The smaller and the larger of two numbers, a number held between two others, and functions of floating-point numbers. |
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
 | [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |
-| [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making a `Str` of bytes, such as of the bytes of a file name that are ASCII text. |
+| [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making texts: building one a part at a time, searching, splitting and lowercasing. |
 | [unicode.mu](../src/mialu-std/unicode.mu) | `import "mu:unicode"` | all | The lowercase letters of the characters of Unicode. |
 | [version.mu](../src/mialu-std/version.mu) | `import "mu:version"` | all | Whether a text is a version of the form `MAJOR.MINOR.PATCH`. |
 | [filesystem.mu](../src/mialu-std/filesystem.mu) | `import "mu:filesystem"` | `x64-win32` | Files: opening, reading, writing and closing them, the standard input, and finding an entry of a directory by its name. |
@@ -311,6 +312,6 @@ The library has what the programs of the project needed, and no more. The progra
 
 - The starting of a process, which `mialudoc` declares itself from the system.
 - Sockets other than a TCP server over IPv4: connecting to a server, UDP, IPv6 and waiting on many sockets at once.
-- Listing the files of a directory and the size of a file.
-- Text: joining strings when the program runs and the text of a number.
+- Listing the files of a directory.
+- Text: the text of a number with a fraction, and formatting several values into a text. Joining strings and the text of an `Int` while the program runs are done with a `Str_Builder`.
 - Programs that run on something other than Windows.
