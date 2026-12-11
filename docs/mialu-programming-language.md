@@ -58,6 +58,7 @@
     - [Dynamic array fields](#dynamic-array-fields)
 - [Maps](#maps)
   - [Reading the value of a key](#reading-the-value-of-a-key)
+  - [Checking whether a key exists](#checking-whether-a-key-exists)
   - [Setting the value of a key](#setting-the-value-of-a-key)
   - [How a map works](#how-a-map-works)
 - [Custom data types](#custom-data-types)
@@ -2388,6 +2389,20 @@ x_of :: proc(points: map[Str]Point) Int ->
     point := points["origin"]
     return point.x
 ```
+
+### Checking whether a key exists
+
+A second name after the value of a key is a [`Bool`](#booleans) that says whether the map has the key:
+
+```mialu
+age_of :: proc(ages: map[Str]Int) Int ->
+    age, exists := ages["Alice"]
+    if exists ->
+        return age
+    return -1
+```
+
+When the key does not exist, the value is the default value of its type, as without the second name, so the second name is how a key whose value is `0` is told from a key that is not there. A value that is not wanted is named `_`, as in `_, exists := ages["Alice"]`, see [Multiple return values](#multiple-return-values). The two names are new variables, as for the values of a call.
 
 ### Setting the value of a key
 

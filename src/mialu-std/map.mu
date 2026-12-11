@@ -189,6 +189,17 @@ map_get :: proc #(contextless) (handle: Map($K, $V), key: K) V ->
     missing : V
     return missing
 
+/// Returns the value of `key` and whether the map has the key, which is what `value, exists :=
+/// m[key]` gives. The value of a key that the map does not have is the default one.
+map_lookup :: proc #(contextless) (handle: Map($K, $V), key: K) (V, Bool) ->
+    if length_of(handle.table) > 0 ->
+        table := @handle.table[0]
+        index := map_find(table, key, map_hash(key))
+        if index >= 0 ->
+            return table.entries[index].value, true
+    missing : V
+    return missing, false
+
 /// Returns the number of entries, which is what `length_of` of a map is.
 map_length :: proc #(contextless) (handle: Map($K, $V)) Int ->
     if length_of(handle.table) == 0 ->

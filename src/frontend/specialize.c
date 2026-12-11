@@ -245,7 +245,8 @@ typedef struct {
 static bool             specialize_map_built_in        (Specializer *specializer,
                                                         Ast_Node_Index call);
 static bool             specialize_map_read            (Specializer *specializer,
-                                                        Ast_Node_Index subscript);
+                                                        Ast_Node_Index subscript,
+                                                        Str procedure);
 static bool             specialize_map_write           (Specializer *specializer,
                                                         Ast_Node_Index assignment);
 static void             specialize_map_write_link      (Specializer *specializer,
@@ -680,7 +681,17 @@ static bool specialize_round_scan(Specializer *specializer) {
             }
             case AST_NODE_TYPE_SUBSCRIPT:
                 if (specializer->rewrites[node].length == 0 &&
-                    not specialize_map_read(specializer, node)) {
+                    not specialize_map_read(specializer, node, STR("mu.map_get"))) {
+                    return false;
+                }
+                break;
+            case AST_NODE_TYPE_VARIABLE_DEFINITION:
+                // `value, exists := m[key]` asks for the value and whether the key is there. The
+                // value comes after the definition of the first name.
+                if (current->result_count > 1 && current->first_child != AST_NODE_INDEX_NONE &&
+                    nodes[current->first_child].node_type == AST_NODE_TYPE_SUBSCRIPT &&
+                    not specialize_map_read(specializer, current->first_child,
+                                            STR("mu.map_lookup"))) {
                     return false;
                 }
                 break;
@@ -880,16 +891,17 @@ static bool specialize_map_built_in(Specializer *specializer, Ast_Node_Index cal
 }
 
 /**
- * Gives `subscript`, whose value is read, the procedure of `mu:map` that reads the value of a key
+ * Gives `subscript`, whose value is read, `procedure` of `mu:map`, which reads the value of a key,
  * when its base is a map: the node of the subscript becomes the call, whose arguments are the base
  * and the key. Returns false after it recorded an error.
  */
-static bool specialize_map_read(Specializer *specializer, Ast_Node_Index subscript) {
+static bool specialize_map_read(Specializer *specializer, Ast_Node_Index subscript,
+                                Str procedure) {
     Ast_Node const *node = &specializer->nodes[subscript];
     if (not specialize_is_map(specializer, node->first_child)) {
         return true;
     }
-    Str stored = specialize_store(specializer, STR("mu.map_get"), node->payload.subscript.bracket);
+    Str stored = specialize_store(specializer, procedure, node->payload.subscript.bracket);
     if (stored.bytes == NULL) {
         return false;
     }
@@ -4199,6 +4211,12 @@ static bool specialize_definition_type(Specializer const *specializer, Ast_Node_
             }
             Ast_Node_Index call = nodes[ast_variable_leader(nodes, target)].first_child;
             Semantic_Binding binding = specializer->bindings[call];
+            // The second value of a key of a map says whether the map has the key.
+            if (nodes[call].node_type == AST_NODE_TYPE_SUBSCRIPT && node->result_index == 1 &&
+                specialize_is_map(specializer, nodes[call].first_child)) {
+                specialize_text_append(text, STR("Bool"));
+                return not text->is_overflowed;
+            }
             if (nodes[call].node_type == AST_NODE_TYPE_CALL &&
                 binding.kind == SEMANTIC_BINDING_KIND_NONE) {
                 return specialize_built_in_result_text(nodes[call].payload.call.name,
@@ -4236,6 +4254,9 @@ static bool specialize_definition_type(Specializer const *specializer, Ast_Node_
         // The first of several names of the values of a call has the first type.
         if (node->node_type == AST_NODE_TYPE_VARIABLE_DEFINITION && node->result_count > 1) {
             Semantic_Binding binding = specializer->bindings[value];
+            if (nodes[value].node_type == AST_NODE_TYPE_SUBSCRIPT) {
+                return specialize_expression_type(specializer, value, depth + 1, text);
+            }
             if (nodes[value].node_type == AST_NODE_TYPE_CALL &&
                 binding.kind == SEMANTIC_BINDING_KIND_NONE) {
                 return specialize_built_in_result_text(nodes[value].payload.call.name, 0, text);

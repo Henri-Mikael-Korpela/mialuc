@@ -92,6 +92,22 @@ many_keys :: proc() Int ->
         total += numbers[i * 7] - 1
     return total * 10000 + length_of(numbers)
 
+// The second of two values says whether the map has the key, which tells a key with the value 0 from
+// a key that is not there.
+age_or :: proc(ages: map[Str]Int, name: Str, missing: Int) Int ->
+    age, exists := ages[name]
+    if exists ->
+        return age
+    return missing
+
+// Alice is 25, Baby is 0 and exists, Bob does not exist, and neither does a key of an empty map:
+// 25 * 1000 + 0 * 100 + 7 * 10 + 3
+check_keys :: proc() Int ->
+    ages := map[Str]Int{ "Alice" = 25, "Baby" = 0 }
+    defer destroy(ages)
+    none : map[Str]Int
+    return age_or(ages, "Alice", 7) * 1000 + age_or(ages, "Baby", 7) * 100 + age_or(ages, "Bob", 7) * 10 + age_or(none, "x", 3)
+
 // A map that is not given a value is empty.
 empty_field :: proc() Int ->
     register : Register
