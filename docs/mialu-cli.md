@@ -117,7 +117,7 @@ Usage:
 mialuc dump-outline <source file>
 ```
 
-Dump-outline reads the source file, checks it up to the names, as dump-ast does, and prints a line for each definition of the module in the order of the source, with a line for each field of a struct and each member of an enum right after it. A line has six fields separated by tabs: the depth, which is 0 for a definition and 1 for a field or a member, the kind, the line and the column of the name, both counted from 1 with columns that count bytes, the length of the name in bytes, and the name. The kind is `procedure`, `struct`, `enum`, `attribute`, `constant` or `variable` for a definition, and `field` or `member` below a struct or an enum. For a few lines of `test-code/x64/structs.mu`:
+Dump-outline reads the source file, checks its syntax only, and prints a line for each definition of the module in the order of the source, with a line for each field of a struct and each member of an enum right after it. A line has six fields separated by tabs: the depth, which is 0 for a definition and 1 for a field or a member, the kind, the line and the column of the name, both counted from 1 with columns that count bytes, the length of the name in bytes, and the name. The kind is `procedure`, `struct`, `enum`, `attribute`, `constant` or `variable` for a definition, and `field` or `member` below a struct or an enum. For a few lines of `test-code/x64/structs.mu`:
 
 ```
 0	struct	23	1	6	Person
@@ -125,7 +125,7 @@ Dump-outline reads the source file, checks it up to the names, as dump-ast does,
 1	field	25	5	7	initial
 ```
 
-The command does not build the program, so it also shows programs that the target cannot build. It is what the [language server](../editors/vscode-lsp/README.md) shows as the outline of a file in an editor.
+The command neither loads the imported packages nor checks the names, so it also shows a file that has a name that is not found, or a file of the standard library, and programs that the target cannot build. It is what the [language server](../editors/vscode-lsp/README.md) shows as the outline of a file in an editor.
 
 ## Print the sizes of the structs
 

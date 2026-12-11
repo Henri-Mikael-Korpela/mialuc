@@ -162,6 +162,12 @@ void packages_free(Packages *packages) {
     packages->executable_library = NULL;
 }
 
+void packages_outline_tokens_qualify(Array_Slice *code_tokens) {
+    assert(code_tokens != NULL);
+
+    package_tokens_qualify(code_tokens->elements, &code_tokens->length, NULL);
+}
+
 Package_Result packages_load(Packages *packages, Package_Load const *load) {
     assert(packages != NULL);
     assert(load != NULL);
@@ -1264,7 +1270,8 @@ static Str package_tokens_package_name(Token const *tokens, size_t count) {
 /**
  * Makes one token of a package name, a dot and a name that are written one after the other, which
  * are three tokens, where the package name is one of `names` and no dot is before it, which would
- * make it a field. The text of the token is the three, which are together in the source.
+ * make it a field. The text of the token is the three, which are together in the source. A `names`
+ * of NULL takes every name for one of a package, see `packages_outline_tokens_qualify`.
  */
 static void package_tokens_qualify(Token *tokens, size_t *count, Package_Names const *names) {
     // The tokens that stay are moved down as they are passed, so that each is moved once.
@@ -1280,8 +1287,8 @@ static void package_tokens_qualify(Token *tokens, size_t *count, Package_Names c
         }
         Str package = tokens[i].payload.identifier.text;
         Str name = tokens[i + 2].payload.identifier.text;
-        bool is_package = false;
-        for (size_t j = 0; j < names->count; j += 1) {
+        bool is_package = names == NULL;
+        for (size_t j = 0; names != NULL && j < names->count; j += 1) {
             is_package = is_package || str_equals(names->names[j], package);
         }
         // No space is in between, so the three are one text in the source.

@@ -252,8 +252,7 @@ static int32_t      main_run_command_build                 (Command command, Buf
 static int32_t      main_run_command_build_x64             (Command command, Buffers const *buffers,
                                                             Str source, Parse_Result parse_result,
                                                             Semantic_Result semantic_result);
-static void         main_run_command_print_outline         (Str source, Parse_Result parse_result,
-                                                            size_t first_node);
+static void         main_run_command_print_outline         (Str source, Parse_Result parse_result);
 static void         main_run_command_print_struct_sizes    (Str source, Parse_Result parse_result,
                                                             Name_Table definitions,
                                                             size_t first_node);
@@ -776,6 +775,20 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
     // The comments are tokens for the sake of tools, but the parser does not look at them.
     Array_Slice code_tokens = tokens_without_comments(result.tokens, buffers->code_tokens);
 
+    // The outline is of the definitions that are written in this file, so its syntax is all that is
+    // needed. An editor has an outline then also of a file that has a name that is not found, or
+    // whose imports cannot be loaded on their own, as a file of the standard library.
+    if (command.mode == COMMAND_MODE_DUMP_OUTLINE) {
+        packages_outline_tokens_qualify(&code_tokens);
+        Parse_Result outline = parse_at(code_tokens, buffers->nodes, 0);
+        if (outline.status != PARSE_STATUS_OK) {
+            report_parse_error(&command.reporter, path, source, code_tokens, outline);
+            return 1;
+        }
+        main_run_command_print_outline(source, outline);
+        return 0;
+    }
+
     // The files that the program imports come first, in the same nodes, and the package of the
     // program after them.
     Package_Load load = {
@@ -869,8 +882,9 @@ static int32_t main_run_command_front(Command command, Buffers const *buffers,
     case COMMAND_MODE_DUMP_AST:
         return 0;
     case COMMAND_MODE_DUMP_OUTLINE:
-        main_run_command_print_outline(source, parse_result, packages->imported_end);
-        return 0;
+        // Printed above, before the packages are loaded.
+        assert(false);
+        return 1;
     case COMMAND_MODE_DUMP_STRUCT_SIZES:
         main_run_command_print_struct_sizes(source, parse_result, semantic_result.definitions,
                                             packages->imported_end);
@@ -915,20 +929,14 @@ static void main_outline_row_print(Str source, int depth, char const *kind, Str 
  * editor shows as the outline of a file. The kind is `procedure`, `struct`, `enum`, `attribute`,
  * `constant` or `variable` for a definition, and `field` or `member` for what is in a struct or an enum.
  */
-static void main_run_command_print_outline(Str source, Parse_Result parse_result,
-                                          size_t first_node) {
+static void main_run_command_print_outline(Str source, Parse_Result parse_result) {
     assert(parse_result.status == PARSE_STATUS_OK);
 
     Ast_Node const *nodes = parse_result.nodes.elements;
     Ast_Node_Index definition = nodes[parse_result.root].first_child;
     for (size_t i = 0; i < parse_result.nodes.length && definition != AST_NODE_INDEX_NONE; i += 1) {
         Ast_Node const *node = &nodes[definition];
-        Ast_Node_Index current = definition;
         definition = node->next_sibling;
-        // The definitions of the other files are not in this source.
-        if (current < first_node || node->file != 0) {
-            continue;
-        }
 
         if (node->node_type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
             main_outline_row_print(source, 0, "variable", ast_definition_name(node));

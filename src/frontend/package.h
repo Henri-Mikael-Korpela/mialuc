@@ -284,6 +284,15 @@ Packages packages_make(char const *library_directory);
 void packages_free(Packages *packages);
 
 /**
+ * Prepares the tokens of a file to be parsed on their own, with no package loaded, which is enough
+ * to say what it defines. The parser takes `package.name` as one name, and which names are of
+ * packages is only known when they are loaded, so every `a.b` is made one name. A field that is
+ * read is then taken for such a name, so the tree is only good for the names of the definitions
+ * and of what is in them.
+ */
+void packages_outline_tokens_qualify(Array_Slice *code_tokens);
+
+/**
  * Reads and tokenizes the other files of the package of the file that is compiled, and reads,
  * tokenizes and parses the files of every package that they import, and the ones that those import,
  * into the nodes from the first one. The names with a package name in front of them become one

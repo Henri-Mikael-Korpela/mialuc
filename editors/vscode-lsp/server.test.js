@@ -1034,3 +1034,38 @@ test("the type of a map is shown as it is written", async () => {
     });
 });
 
+test("a file that does not compile on its own has an outline", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        // A file of the standard library, and one with an import and a name that are not found.
+        const library = path.join(__dirname, "..", "..", "src", "mialu-std", "encoding.mu");
+        const broken = [
+            "package outline",
+            "",
+            "import \"gone\"",
+            "",
+            "first :: proc(thing: gone.Thing) Int ->",
+            "    return gone.size(thing) + missing",
+            "",
+        ].join("\n");
+        const names = async (uri, text) => {
+            notify("textDocument/didOpen", {
+                textDocument: { uri, languageId: "mialu", version: 1, text },
+            });
+            const outline = await request("textDocument/documentSymbol", { textDocument: { uri } });
+            return outline.result.map((symbol) => symbol.name);
+        };
+
+        assert.ok((await names(url.pathToFileURL(library).href, fs.readFileSync(library, "utf8")))
+            .includes("utf8_decode"));
+        assert.deepStrictEqual(await names("file:///broken.mu", broken), ["first"]);
+    });
+});
+
