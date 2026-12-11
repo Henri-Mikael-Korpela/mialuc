@@ -66,6 +66,11 @@ typedef enum {
      */
     SPECIALIZE_STATUS_LIMIT,
     /**
+     * `delete_key` is not given a pointer to a map and a key.
+     * The subject is the name of the call.
+     */
+    SPECIALIZE_STATUS_DELETE_KEY_INVALID,
+    /**
      * The value of a key of a map is changed with `+=` or another compound assignment.
      * The subject is the `[` of the subscript.
      */

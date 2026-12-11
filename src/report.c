@@ -675,6 +675,10 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                  "assignment",
         .help = "read the value and set the new one, as in 'm[key] = m[key] + 1'",
     },
+    [ERROR_CODE_DELETE_KEY_INVALID] = {
+        .title = "'delete_key' takes the address of a map and a key",
+        .help = "write 'delete_key(@m, key)', where 'm' is a map",
+    },
     [ERROR_CODE_MAP_KEY_TYPE_INVALID] = {
         .title = "'{detail}' cannot be the type of the keys of a map",
         .note = "the type of the keys of a map is 'Str', an integer, 'Byte', 'Rune', 'Bool' or an "
@@ -1894,6 +1898,9 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
     case SPECIALIZE_STATUS_PROCEDURE_NOT_CALLED:
         code = ERROR_CODE_PROCEDURE_NOT_CALLED;
         break;
+    case SPECIALIZE_STATUS_DELETE_KEY_INVALID:
+        code = ERROR_CODE_DELETE_KEY_INVALID;
+        break;
     case SPECIALIZE_STATUS_MAP_COMPOUND_ASSIGNMENT:
         code = ERROR_CODE_MAP_COMPOUND_ASSIGNMENT;
         break;
@@ -2191,7 +2198,8 @@ static void report_emit_at_subject(Reporter const *reporter, Error_Code code, ch
     // What is done with a map is a call of the library, which has the `=` of an entry of a literal
     // or the `[` of a subscript for its name in the source, and no one wrote that call.
     if (code == ERROR_CODE_CALL_ARGUMENT_TYPE_MISMATCH &&
-        (str_equals(subject, STR("=")) || str_equals(subject, STR("[")))) {
+        (str_equals(subject, STR("=")) || str_equals(subject, STR("[")) ||
+         str_equals(subject, STR("delete_key")))) {
         code = ERROR_CODE_MAP_ENTRY_TYPE_MISMATCH;
     }
     if ((code == ERROR_CODE_X64_ADDRESS_INVALID || code == ERROR_CODE_WASM_ADDRESS_INVALID ||

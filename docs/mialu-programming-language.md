@@ -60,6 +60,7 @@
   - [Reading the value of a key](#reading-the-value-of-a-key)
   - [Checking whether a key exists](#checking-whether-a-key-exists)
   - [Setting the value of a key](#setting-the-value-of-a-key)
+  - [Removing an entry](#removing-an-entry)
   - [How a map works](#how-a-map-works)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
@@ -83,6 +84,7 @@
   - [Contextless procedures](#contextless-procedures)
   - [Pointers to procedures](#pointers-to-procedures)
 - [Built-in procedures](#built-in-procedures)
+  - [delete_key](#delete_key)
   - [append](#append)
   - [length_of](#length_of)
   - [last_element_of](#last_element_of)
@@ -2423,9 +2425,23 @@ A map that was not given a value gets its entries with the first key that is set
 
 The value of a key is not changed with `+=` or another compound assignment. Write `ages["Alice"] = ages["Alice"] + 1`.
 
+### Removing an entry
+
+The built-in procedure [`delete_key`](#delete_key) removes a key and its value from a map, which it is given the address of:
+
+```mialu
+without_bob :: proc() Int ->
+    ages := map[Str]Int{ "Alice" = 25, "Bob" = 30 }
+    defer destroy(ages)
+    delete_key(@ages, "Bob")
+    return length_of(ages)
+```
+
+`without_bob` returns 1.
+
 ### How a map works
 
-A map is a hash table, which is written in Mialu in [mu:map](../src/mialu-std/map.mu) and is added to a program that uses `map`, with no import. It uses open addressing with Robin Hood hashing: the entries are in one block of memory, an entry whose place is taken goes to one after it, and an entry that is further from its place than another takes the other's place, so that every search is short. The table doubles before it is more than three quarters full. The hash is a modified 64-bit FNV-1a hash of the bytes of the key: its highest bit is cleared, and a hash of zero is 1, since zero marks an empty place.
+A map is a hash table, which is written in Mialu in [mu:map](../src/mialu-std/map.mu) and is added to a program that uses `map`, with no import. It uses open addressing with Robin Hood hashing: the entries are in one block of memory, an entry whose place is taken goes to one after it, and an entry that is further from its place than another takes the other's place, so that every search is short. The table doubles before it is more than three quarters full. Removing a key moves the entries after it one place back, so no trace of it is left to make later searches longer. The table does not become smaller. The hash is a modified 64-bit FNV-1a hash of the bytes of the key: its highest bit is cleared, and a hash of zero is 1, since zero marks an empty place.
 
 The order of the keys of a map is not something that a program can rely on.
 
@@ -3212,6 +3228,16 @@ A built-in procedure is a procedure that the language has, and that is called li
 | [`type_member_get_attr`](#type_member_get_attr) | a member ID and an attribute | the values of the attribute of the field, when the program is compiled |
 | [`make`](#make) | the type of an array slice or of a dynamic array, an `Int`, and optionally a `^Allocator` | an array slice or a dynamic array of that many elements that are zero, in memory that outlives the procedure |
 | [`destroy`](#destroy) | an array slice that `make` made, or a dynamic array | nothing: the memory of its elements is given back |
+
+### delete_key
+
+`delete_key(@m, key)` removes `key` and its value from the [map](#maps) `m`. A key that the map does not have leaves it as it is. It gives nothing, so it is a statement:
+
+```mialu
+delete_key(@ages, "Bob")
+```
+
+The key is of the type of the keys of the map. The first argument is the address of the map, `@ages`, or a pointer to a map, such as a parameter of the type `^map[Str]Int`. Since a map refers to its entries, `@ages` can also be written for a map that is a parameter, which otherwise has no address, and the key is then removed from the caller's map too.
 
 ### append
 

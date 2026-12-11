@@ -1656,6 +1656,7 @@ bool semantic_is_built_in_procedure(Str name) {
     // `map` and `=` are the calls that a map literal is made of, see `parse_map_literal`.
     return str_equals(name, STR("map")) || str_equals(name, STR("=")) ||
            str_equals(name, STR("append")) || str_equals(name, STR("destroy")) ||
+           str_equals(name, STR("delete_key")) ||
            str_equals(name, STR("try_int_to_byte")) || str_equals(name, STR("length_of")) ||
            str_equals(name, STR("make")) || str_equals(name, STR("last_element_of")) ||
            str_equals(name, STR("last_index_of")) ||

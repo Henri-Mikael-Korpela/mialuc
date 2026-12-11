@@ -1,0 +1,10 @@
+error[E0469]: 'delete_key' takes the address of a map and a key
+ --> test-code/errors/front/E0469-delete-key-invalid.mu:5:5
+  |
+3 | main :: proc() Int ->
+4 |     ages := map[Str]Int{ "Bob" = 30 }
+5 |     delete_key(ages, "Bob")
+  |     ^^^^^^^^^^
+6 |     return 0
+  |
+  = help: write 'delete_key(@m, key)', where 'm' is a map

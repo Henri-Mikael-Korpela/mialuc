@@ -2350,6 +2350,9 @@ static char const *main_built_in_signature(Str name) {
     if (str_equals(name, STR("destroy"))) {
         return "proc(elements: []T | [dynamic]T | map[K]V)";
     }
+    if (str_equals(name, STR("delete_key"))) {
+        return "proc(entries: ^map[K]V, key: K)";
+    }
     return NULL;
 }
 

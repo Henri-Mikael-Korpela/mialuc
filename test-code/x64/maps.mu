@@ -114,6 +114,49 @@ check_keys :: proc() Int ->
     none : map[Str]Int
     return age_or(ages, "Alice", 7) * 1000 + age_or(ages, "Baby", 7) * 100 + age_or(ages, "Bob", 7) * 10 + age_or(none, "x", 3)
 
+// `delete_key` removes a key and its value, also from a map that is a parameter.
+forget :: proc(ages: map[Str]Int, name: Str) ->
+    delete_key(@ages, name)
+
+// 3 keys, then without Bob and John 1, and Alice is left: 3 * 1000 + 1 * 100 + 0 * 10 + 26
+remove_keys :: proc() Int ->
+    ages := ages_of_friends()
+    defer destroy(ages)
+    before := length_of(ages)
+    delete_key(@ages, "Bob")
+    delete_key(@ages, "nobody")
+    forget(ages, "John")
+    _, has_bob := ages["Bob"]
+    return before * 1000 + length_of(ages) * 100 + cast(Int)has_bob * 10 + ages["Alice"]
+
+// Keys are set and removed many times, and the map has the ones that a list of them says: 0 wrong
+set_and_remove :: proc() Int ->
+    numbers := map[Int]Int{}
+    defer destroy(numbers)
+    expected := make([]Int, 300)
+    defer destroy(expected)
+    state := 1
+    for step in 0..<20000 ->
+        state = (state * 75 + 74) %% 65537
+        key := state %% 300
+        if state / 300 %% 3 == 0 ->
+            delete_key(@numbers, key)
+            expected[key] = 0
+        else ->
+            numbers[key] = step + 1
+            expected[key] = step + 1
+    wrong := 0
+    count := 0
+    for key in 0..<300 ->
+        value, exists := numbers[key]
+        if value not= expected[key] or exists not= (expected[key] not= 0) ->
+            wrong += 1
+        if exists ->
+            count += 1
+    if count not= length_of(numbers) ->
+        wrong += 1
+    return wrong
+
 // A map that is not given a value is empty.
 empty_field :: proc() Int ->
     register : Register
@@ -135,6 +178,8 @@ main :: proc() Int ->
     check("set ages: %lld\n", set_ages(), 530640, @wrong)
     check("many keys: %lld\n", many_keys(), 4995001000, @wrong)
     check("check keys: %lld\n", check_keys(), 25073, @wrong)
+    check("remove keys: %lld\n", remove_keys(), 3126, @wrong)
+    check("set and remove: %lld\n", set_and_remove(), 0, @wrong)
     if wrong == 0 ->
         puts("maps: every result is right")
     return wrong

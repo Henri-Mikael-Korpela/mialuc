@@ -760,6 +760,9 @@ map_entries = map_entry , { gap , "," , gap , map_entry } , [ gap , "," ] ;
 
 map_entry = expression , ws , "=" , ws , expression ;
 
+(* A key of a map is removed by a call of the built-in procedure `delete_key`, which is written as any
+   call: `delete_key(@ages, "Bob")`. *)
+
 (* A key of a map is set as an element of an array is assigned, `ages["Mike"] = 28`, but not with a
    compound assignment, which the compiler checks. *)
 

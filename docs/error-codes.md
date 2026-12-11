@@ -177,6 +177,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0466 | the dynamic array 'name' is not given a value | A variable that is a dynamic array is constructed by its definition. Write `name := make([dynamic]Int, 0)`. |
 | E0467 | 'type' cannot be the type of the keys of a map | The keys of a `map[K]V` are `Str`, an integer, `Byte`, `Rune`, `Bool` or an enum. |
 | E0468 | the value of a key of a map is not changed with '+=' or another compound assignment | Write `m[key] = m[key] + 1`. |
+| E0469 | 'delete_key' takes the address of a map and a key | Write `delete_key(@m, key)`. |
 
 ## E0501 - E0599: what both targets reject
 

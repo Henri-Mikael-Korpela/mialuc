@@ -200,6 +200,37 @@ map_lookup :: proc #(contextless) (handle: Map($K, $V), key: K) (V, Bool) ->
     missing : V
     return missing, false
 
+/// Takes `key` and its value out of the map, which is what `delete_key(@m, key)` does. A key that the
+/// map does not have leaves it as it is.
+///
+/// The place that is emptied is filled by moving the entries after it one place back, up to an empty
+/// place or an entry that is at its home. So no mark of a removed entry is left behind, which would
+/// make searches longer.
+map_delete_key :: proc #(contextless) (handle: Map($K, $V), key: K) ->
+    if length_of(handle.table) == 0 ->
+        return
+    table := @handle.table[0]
+    index := map_find(table, key, map_hash(key))
+    if index < 0 ->
+        return
+    capacity := length_of(table.entries)
+    mask := capacity - 1
+    for step in 0..<capacity ->
+        next := (index + 1) & mask
+        entry := table.entries[next]
+        if entry.hash == 0 or map_probe_distance(entry.hash, next, mask) == 0 ->
+            break
+        table.entries[index] = entry
+        index = next
+    emptied : Map_Entry(K, V)
+    table.entries[index] = emptied
+    table.length -= 1
+
+/// `map_delete_key` for `delete_key` of a pointer to a map, such as a parameter of the type
+/// `^map[K]V`.
+map_delete_key_at :: proc #(contextless) (handle: ^Map($K, $V), key: K) ->
+    map_delete_key(handle^, key)
+
 /// Returns the number of entries, which is what `length_of` of a map is.
 map_length :: proc #(contextless) (handle: Map($K, $V)) Int ->
     if length_of(handle.table) == 0 ->

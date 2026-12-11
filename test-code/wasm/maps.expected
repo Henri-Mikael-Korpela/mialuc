@@ -6,4 +6,6 @@ Read other values, 15n: 15n
 Set ages, 530640n: 530640n
 Many keys, 4995001000n: 4995001000n
 Check keys, 25073n: 25073n
+Remove keys, 3126n: 3126n
+Set and remove, 0n: 0n
 exit code: 0

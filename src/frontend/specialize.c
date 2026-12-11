@@ -244,6 +244,10 @@ typedef struct {
 
 static bool             specialize_map_built_in        (Specializer *specializer,
                                                         Ast_Node_Index call);
+static bool             specialize_map_delete          (Specializer *specializer,
+                                                        Ast_Node_Index call);
+static void             specialize_map_delete_link     (Specializer *specializer,
+                                                        Ast_Node_Index call);
 static bool             specialize_map_read            (Specializer *specializer,
                                                         Ast_Node_Index subscript,
                                                         Str procedure);
@@ -870,6 +874,8 @@ static bool specialize_map_built_in(Specializer *specializer, Ast_Node_Index cal
         procedure = STR("mu.map_make");
     } else if (str_equals(name, STR("="))) {
         procedure = STR("mu.map_set");
+    } else if (str_equals(name, STR("delete_key"))) {
+        return specialize_map_delete(specializer, call);
     } else if (first != AST_NODE_INDEX_NONE && specialize_is_map(specializer, first)) {
         if (str_equals(name, STR("length_of"))) {
             procedure = STR("mu.map_length");
@@ -888,6 +894,73 @@ static bool specialize_map_built_in(Specializer *specializer, Ast_Node_Index cal
     specializer->rewrites[call] = stored;
     specializer->change_count += 1;
     return true;
+}
+
+/**
+ * Gives `call` of `delete_key` the procedure of `mu:map` that removes a key. In `delete_key(@m, k)`
+ * the `@` is left out and the map itself is given, which refers to its entries, so it also works for
+ * a map that has no address, such as a parameter, see `specialize_map_delete_link`. A pointer to a
+ * map, such as `delete_key(pointer, k)`, is given as it is. Returns false after it recorded an
+ * error.
+ */
+static bool specialize_map_delete(Specializer *specializer, Ast_Node_Index call) {
+    Ast_Node const *nodes = specializer->nodes;
+    Str name = nodes[call].payload.call.name;
+    Ast_Node_Index first = nodes[call].first_child;
+    if (first == AST_NODE_INDEX_NONE || nodes[first].next_sibling == AST_NODE_INDEX_NONE ||
+        nodes[nodes[first].next_sibling].next_sibling != AST_NODE_INDEX_NONE) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_DELETE_KEY_INVALID, name);
+    }
+
+    Str procedure = STR_EMPTY;
+    bool is_address = nodes[first].node_type == AST_NODE_TYPE_ADDRESS_OF;
+    Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+    if (not specialize_expression_type(specializer, is_address ? nodes[first].first_child : first,
+                                       0, &text)) {
+        // Not known yet, and the error when it stays so.
+        specialize_pend(specializer, SPECIALIZE_STATUS_DELETE_KEY_INVALID, name);
+        return true;
+    }
+    Str type = specialize_text_str(&text);
+    if (not is_address && type.length > 0 && type.bytes[0] == '^') {
+        type = str_make(type.bytes + 1, type.length - 1);
+        procedure = STR("mu.map_delete_key_at");
+    } else if (is_address) {
+        procedure = STR("mu.map_delete_key");
+    }
+    Specialize_Type_Tokens const tokens = specialize_type_tokenize(type);
+    if (procedure.bytes == NULL || not tokens.is_valid || tokens.count == 0 ||
+        tokens.tokens[0].kind != 'w' || not str_equals(tokens.tokens[0].text, STR("mu.Map"))) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_DELETE_KEY_INVALID, name);
+    }
+
+    Str stored = specialize_store(specializer, procedure, name);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    specializer->rewrites[call] = stored;
+    specializer->change_count += 1;
+    if (is_address) {
+        specializer->marks[first] = specializer->round_generation;
+    }
+    return true;
+}
+
+/**
+ * Makes the links of the copy of `call`, a `delete_key(@m, k)` whose `@` is left out: its arguments
+ * are the map and the key.
+ */
+static void specialize_map_delete_link(Specializer *specializer, Ast_Node_Index call) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index address = nodes[call].first_child;
+    Ast_Node *target = specializer->target;
+    Ast_Node_Index copy = specializer->positions[call];
+    Ast_Node_Index map = specializer->positions[nodes[address].first_child];
+    Ast_Node_Index key = specializer->positions[nodes[address].next_sibling];
+
+    target[copy].first_child = map;
+    target[copy].last_child = key;
+    target[map].next_sibling = key;
 }
 
 /**
@@ -3072,6 +3145,15 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             specializer->target[specializer->positions[node]].node_type ==
                 AST_NODE_TYPE_CALL_STATEMENT) {
             specialize_map_write_link(specializer, node);
+        }
+        // The address that `delete_key` is given is left out of its copy.
+        if (nodes[node].node_type == AST_NODE_TYPE_CALL &&
+            specializer->marks[node] != generation &&
+            specializer->marks[node] != (generation | SPECIALIZE_MARK_REPLACED) &&
+            str_equals(nodes[node].payload.call.name, STR("delete_key")) &&
+            str_equals(specializer->target[specializer->positions[node]].payload.call.name,
+                       STR("mu.map_delete_key"))) {
+            specialize_map_delete_link(specializer, node);
         }
     }
 
