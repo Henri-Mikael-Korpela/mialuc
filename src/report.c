@@ -670,6 +670,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                  "not reached through the map",
         .help = "give the value to a variable first, as in 'value := m[key]'",
     },
+    [ERROR_CODE_MAP_COMPOUND_ASSIGNMENT] = {
+        .title = "the value of a key of a map is not changed with '+=' or another compound "
+                 "assignment",
+        .help = "read the value and set the new one, as in 'm[key] = m[key] + 1'",
+    },
     [ERROR_CODE_MAP_KEY_TYPE_INVALID] = {
         .title = "'{detail}' cannot be the type of the keys of a map",
         .note = "the type of the keys of a map is 'Str', an integer, 'Byte', 'Rune', 'Bool' or an "
@@ -1888,6 +1893,9 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_PROCEDURE_NOT_CALLED:
         code = ERROR_CODE_PROCEDURE_NOT_CALLED;
+        break;
+    case SPECIALIZE_STATUS_MAP_COMPOUND_ASSIGNMENT:
+        code = ERROR_CODE_MAP_COMPOUND_ASSIGNMENT;
         break;
     case SPECIALIZE_STATUS_MAP_KEY_TYPE_INVALID:
         code = ERROR_CODE_MAP_KEY_TYPE_INVALID;

@@ -71,6 +71,33 @@ read_other_values :: proc() Int ->
     missing := points[.RED]
     return point.x + length_of(names[7]) + outer["inner"][1] + missing.x
 
+// A map refers to its entries, so a key that is set through a parameter is in the caller's map.
+add_friend :: proc(ages: map[Str]Int) ->
+    ages["Zoe"] = 40
+
+// Setting a key that the map does not have adds it, and setting one that it has updates its value:
+// 28 * 1000 + 26 * 100 + 40 * 1 + 5 keys * 10000
+set_ages :: proc() Int ->
+    ages := ages_of_friends()
+    defer destroy(ages)
+    ages["Mike"] = 28
+    ages["Alice"] = 26
+    add_friend(ages)
+    return ages["Mike"] * 1000 + ages["Alice"] * 100 + ages["Zoe"] + length_of(ages) * 100000
+
+// The table grows as keys are set, and keeps every one: the sum of 0 to 999
+many_keys :: proc() Int ->
+    numbers : map[Int]Int
+    defer destroy(numbers)
+    for i in 0..<1000 ->
+        numbers[i * 7] = i
+    for i in 0..<1000 ->
+        numbers[i * 7] = numbers[i * 7] + 1
+    total := 0
+    for i in 0..<1000 ->
+        total += numbers[i * 7] - 1
+    return total * 10000 + length_of(numbers)
+
 // A map that is not given a value is empty.
 empty_field :: proc() Int ->
     register : Register
@@ -89,6 +116,8 @@ main :: proc() Int ->
     check("empty field: %lld\n", empty_field(), 0, @wrong)
     check("read ages: %lld\n", read_ages(), 2500, @wrong)
     check("read other values: %lld\n", read_other_values(), 15, @wrong)
+    check("set ages: %lld\n", set_ages(), 530640, @wrong)
+    check("many keys: %lld\n", many_keys(), 4995001000, @wrong)
     if wrong == 0 ->
         puts("maps: every result is right")
     return wrong

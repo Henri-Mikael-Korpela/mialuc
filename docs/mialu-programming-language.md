@@ -58,6 +58,7 @@
     - [Dynamic array fields](#dynamic-array-fields)
 - [Maps](#maps)
   - [Reading the value of a key](#reading-the-value-of-a-key)
+  - [Setting the value of a key](#setting-the-value-of-a-key)
   - [How a map works](#how-a-map-works)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
@@ -2354,6 +2355,8 @@ count_friends :: proc() Int ->
 
 `count_friends` returns 3. The entries are separated by commas, can be on lines of their own, and a comma can come after the last one. The keys and the values are any expressions of the types, and they are worked out in the order that they are written. A key that is written twice has the later value. `map[Str]Int{}` is an empty map. A map literal is the value of a new variable, as above, and is written nowhere else.
 
+A global variable cannot be a map, since its value is known when the program is compiled.
+
 The type of the keys is `Str`, an integer type, `Byte`, `Rune`, `Bool`, an [enum](#enumerations), or a [type of C](#types-of-c) that is one of those. The type of the values is any type of a field of a struct, other than an array, a dynamic array or a pointer to a procedure, so it can be a struct, a pointer, an array slice or another map.
 
 `length_of(ages)` is the number of keys that a map has. [`destroy(ages)`](#destroy) gives back the memory of a map, which is on the heap, so a map lives until it is destroyed, and not only as long as the procedure that makes it.
@@ -2385,6 +2388,25 @@ x_of :: proc(points: map[Str]Point) Int ->
     point := points["origin"]
     return point.x
 ```
+
+### Setting the value of a key
+
+Assigning to a key between brackets adds the key with the value when the map does not have it, and updates its value when it does:
+
+```mialu
+update_ages :: proc() Int ->
+    ages := map[Str]Int{ "Alice" = 25 }
+    defer destroy(ages)
+    ages["Mike"] = 28 // Add a new entry
+    ages["Alice"] = 26 // Update an existing entry
+    return length_of(ages) * 100 + ages["Alice"]
+```
+
+`update_ages` returns 226. Since a map refers to its entries, a key that a procedure sets in a map that it is given, such as a parameter, is in the caller's map too.
+
+A map that was not given a value gets its entries with the first key that is set in it, when it is a variable, what a pointer points to, or a field or an element of one of these. Through a map that has no address, such as a parameter or the value of a key of another map, a key cannot be set in a map that was never given a value or a key, and the program stops, as for an index that is out of bounds. So `outer[a][b] = value` sets `b` in the map that is the value of `a`, and stops the program when `outer` does not have `a`.
+
+The value of a key is not changed with `+=` or another compound assignment. Write `ages["Alice"] = ages["Alice"] + 1`.
 
 ### How a map works
 

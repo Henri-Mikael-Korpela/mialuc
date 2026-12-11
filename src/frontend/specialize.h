@@ -66,6 +66,11 @@ typedef enum {
      */
     SPECIALIZE_STATUS_LIMIT,
     /**
+     * The value of a key of a map is changed with `+=` or another compound assignment.
+     * The subject is the `[` of the subscript.
+     */
+    SPECIALIZE_STATUS_MAP_COMPOUND_ASSIGNMENT,
+    /**
      * The type of the keys of a map is not one that a map can have.
      * The subject is the type of the map, or the type of the keys of a literal, and `detail` the
      * type of the keys.

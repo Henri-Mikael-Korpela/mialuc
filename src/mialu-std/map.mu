@@ -151,10 +151,17 @@ map_make :: proc #(contextless) ($K: type_id, $V: type_id, count: Int) Map(K, V)
         table[0].entries = make([]Map_Entry(K, V), capacity)
     return Map(K, V) { table = table }
 
-/// Gives `key` the value `value`, whether the map has the key already or not.
+/// Gives `key` the value `value` in the map at `handle`, which is what `m[key] = value` does when `m`
+/// has an address. A map that was never given a value or an entry gets its table first.
 map_set :: proc #(contextless) (handle: ^Map($K, $V), key: K, value: V) ->
     if length_of(handle.table) == 0 ->
         handle.table = make([]Map_Table(K, V), 1)
+    map_put(handle^, key, value)
+
+/// Gives `key` the value `value`, whether the map has the key already or not. It is what `m[key] =
+/// value` does when `m` has no address, such as a parameter: the program stops for a map that has no
+/// table, since there is nowhere to keep one.
+map_put :: proc #(contextless) (handle: Map($K, $V), key: K, value: V) ->
     table := @handle.table[0]
     hash := map_hash(key)
     if length_of(table.entries) > 0 ->

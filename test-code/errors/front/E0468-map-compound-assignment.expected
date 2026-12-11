@@ -1,0 +1,10 @@
+error[E0468]: the value of a key of a map is not changed with '+=' or another compound assignment
+ --> test-code/errors/front/E0468-map-compound-assignment.mu:5:9
+  |
+3 | main :: proc() Int ->
+4 |     ages := map[Str]Int{ "Alice" = 25 }
+5 |     ages["Alice"] += 1
+  |         ^
+6 |     return 0
+  |
+  = help: read the value and set the new one, as in 'm[key] = m[key] + 1'

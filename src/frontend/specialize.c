@@ -246,6 +246,12 @@ static bool             specialize_map_built_in        (Specializer *specializer
                                                         Ast_Node_Index call);
 static bool             specialize_map_read            (Specializer *specializer,
                                                         Ast_Node_Index subscript);
+static bool             specialize_map_write           (Specializer *specializer,
+                                                        Ast_Node_Index assignment);
+static void             specialize_map_write_link      (Specializer *specializer,
+                                                        Ast_Node_Index assignment);
+static bool             specialize_has_address         (Specializer const *specializer,
+                                                        Ast_Node_Index expression);
 static bool             specialize_is_map              (Specializer const *specializer,
                                                         Ast_Node_Index expression);
 static bool             specialize_is_map_key          (Specializer const *specializer, Str key);
@@ -666,6 +672,9 @@ static bool specialize_round_scan(Specializer *specializer) {
                 if (nodes[target].node_type == AST_NODE_TYPE_SUBSCRIPT) {
                     specializer->rewrites[target] =
                         (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
+                    if (not specialize_map_write(specializer, node)) {
+                        return false;
+                    }
                 }
                 break;
             }
@@ -887,6 +896,117 @@ static bool specialize_map_read(Specializer *specializer, Ast_Node_Index subscri
     specializer->rewrites[subscript] = stored;
     specializer->change_count += 1;
     return true;
+}
+
+/**
+ * Gives `assignment`, whose target is a subscript, the procedure of `mu:map` that sets the value of
+ * a key when the base of the subscript is a map: the assignment becomes a call statement and the
+ * subscript the call, see `specialize_map_write_link`. The map is given by its address when it has
+ * one, so that a map that has no table yet gets one. A compound assignment is an error. Returns
+ * false after it recorded an error.
+ */
+static bool specialize_map_write(Specializer *specializer, Ast_Node_Index assignment) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index target = nodes[assignment].first_child;
+    Ast_Node_Index base = nodes[target].first_child;
+    if (not specialize_is_map(specializer, base)) {
+        return true;
+    }
+    Str bracket = nodes[target].payload.subscript.bracket;
+    if (nodes[assignment].node_type != AST_NODE_TYPE_ASSIGNMENT) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_MAP_COMPOUND_ASSIGNMENT, bracket);
+    }
+    Str procedure = specialize_has_address(specializer, base) ? STR("mu.map_set")
+                                                              : STR("mu.map_put");
+    Str stored = specialize_store(specializer, procedure, bracket);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    specializer->rewrites[target] = stored;
+    specializer->change_count += 1;
+    return true;
+}
+
+/**
+ * Returns whether the value of `expression` is somewhere that `@` can take the address of: a
+ * variable, what a pointer points to, and the fields and elements of those.
+ */
+static bool specialize_has_address(Specializer const *specializer, Ast_Node_Index expression) {
+    Ast_Node const *nodes = specializer->nodes;
+    // Every step goes to the base of an expression, so there are fewer steps than nodes.
+    for (size_t step = 0; step < specializer->node_count; step += 1) {
+        Ast_Node const *node = &nodes[expression];
+        if (node->node_type == AST_NODE_TYPE_DEREFERENCE) {
+            return true;
+        }
+        if (node->node_type == AST_NODE_TYPE_IDENTIFIER) {
+            Semantic_Binding binding = specializer->bindings[expression];
+            if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+                return false;
+            }
+            Ast_Node_Type type = nodes[binding.target].node_type;
+            return type == AST_NODE_TYPE_VARIABLE_DEFINITION ||
+                   type == AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION;
+        }
+        if (node->node_type != AST_NODE_TYPE_FIELD_ACCESS &&
+            node->node_type != AST_NODE_TYPE_SUBSCRIPT) {
+            return false;
+        }
+        // The field behind a pointer, and the element of a slice, have an address whatever the
+        // pointer or the slice is.
+        Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+        if (specialize_expression_type(specializer, node->first_child, 0, &text)) {
+            Str type = specialize_text_str(&text);
+            bool is_through = (type.length > 0 && type.bytes[0] == '^') ||
+                              (type.length > 1 && type.bytes[0] == '[' && type.bytes[1] == ']');
+            if (is_through) {
+                return true;
+            }
+            // The value of a key of a map is a copy.
+            if (node->node_type == AST_NODE_TYPE_SUBSCRIPT &&
+                specialize_is_map(specializer, node->first_child)) {
+                return false;
+            }
+        }
+        expression = node->first_child;
+    }
+    return false;
+}
+
+/**
+ * Makes the links of the copy of an assignment of the value of a key of a map, `m[k] = v`, which is
+ * the statement of the call of a procedure of `mu:map` with the map, the key and the value as its
+ * arguments: `assignment` of the tree of the round is copied as the statement, its subscript as the
+ * call, and with the procedure that takes the address of the map the node after the call is the
+ * address. The nodes of the map and the key were made before the one of the subscript, as the
+ * parser makes them, and it is the links that say the order of the arguments.
+ */
+static void specialize_map_write_link(Specializer *specializer, Ast_Node_Index assignment) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index subscript = nodes[assignment].first_child;
+    Ast_Node *target = specializer->target;
+    Ast_Node_Index statement = specializer->positions[assignment];
+    Ast_Node_Index call = specializer->positions[subscript];
+    Ast_Node_Index map = specializer->positions[nodes[subscript].first_child];
+    Ast_Node_Index key = specializer->positions[nodes[subscript].last_child];
+    Ast_Node_Index value = specializer->positions[nodes[assignment].last_child];
+    bool is_address = str_equals(target[call].payload.call.name, STR("mu.map_set"));
+
+    Ast_Node_Index first = map;
+    if (is_address) {
+        first = call + 1;
+        target[first].first_child = map;
+        target[first].last_child = map;
+        target[map].next_sibling = AST_NODE_INDEX_NONE;
+    }
+    target[statement].first_child = call;
+    target[statement].last_child = call;
+    target[call].next_sibling = AST_NODE_INDEX_NONE;
+    target[call].first_child = first;
+    target[call].last_child = value;
+    target[first].next_sibling = key;
+    target[key].next_sibling = value;
+    target[value].next_sibling = AST_NODE_INDEX_NONE;
 }
 
 /**
@@ -2797,12 +2917,39 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             }
             break;
         case AST_NODE_TYPE_SUBSCRIPT:
-            // The value of a key of a map is read by a call, see `specialize_map_read`.
-            if (rewrite.bytes != NULL) {
-                copied->node_type = AST_NODE_TYPE_CALL;
-                copied->payload.call.name = rewrite;
+            // The value of a key of a map is read and set by a call, see `specialize_map_read` and
+            // `specialize_map_write`.
+            if (rewrite.bytes == NULL) {
+                break;
+            }
+            copied->node_type = AST_NODE_TYPE_CALL;
+            copied->payload.call.name = rewrite;
+            // The call that sets a value through the address of the map gets the node of the
+            // address right after it.
+            if (str_equals(rewrite, STR("mu.map_set"))) {
+                if (specializer->target_count == specializer->target_max) {
+                    specializer->number = (int64_t)specializer->target_max;
+                    return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, rewrite);
+                }
+                Ast_Node_Index address = (Ast_Node_Index)specializer->target_count;
+                specializer->target[address] = *copied;
+                specializer->target[address].node_type = AST_NODE_TYPE_ADDRESS_OF;
+                specializer->target[address].next_sibling = AST_NODE_INDEX_NONE;
+                specializer->target_origins[address] = AST_NODE_INDEX_NONE;
+                specializer->target_count += 1;
+                specializer->ends[node] = (Ast_Node_Index)specializer->target_count;
             }
             break;
+        case AST_NODE_TYPE_ASSIGNMENT: {
+            // An assignment whose subscript becomes a call that sets a value is a call statement.
+            // The subscript comes after it, so its text of the round is still there.
+            Str set = specializer->rewrites[source->first_child];
+            if (substitution == NULL && set.bytes != NULL &&
+                nodes[source->first_child].node_type == AST_NODE_TYPE_SUBSCRIPT) {
+                copied->node_type = AST_NODE_TYPE_CALL_STATEMENT;
+            }
+            break;
+        }
         case AST_NODE_TYPE_CAST:
         case AST_NODE_TYPE_TRANSMUTE:
             if (substitution != NULL) {
@@ -2901,6 +3048,18 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             assert(block_end > node);
             assert(block_end <= end);
             specializer->target[target].payload.block.end = specializer->ends[block_end - 1];
+        }
+    }
+
+    // The assignments that became calls have other links than the nodes that they are copies of,
+    // which are all made by now.
+    for (Ast_Node_Index node = start; node < end; node += 1) {
+        if (nodes[node].node_type == AST_NODE_TYPE_ASSIGNMENT &&
+            specializer->marks[node] != generation &&
+            specializer->marks[node] != (generation | SPECIALIZE_MARK_REPLACED) &&
+            specializer->target[specializer->positions[node]].node_type ==
+                AST_NODE_TYPE_CALL_STATEMENT) {
+            specialize_map_write_link(specializer, node);
         }
     }
 
