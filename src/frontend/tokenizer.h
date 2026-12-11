@@ -145,6 +145,10 @@ typedef enum {
      * Starts a match statement, see `AST_NODE_TYPE_MATCH_STATEMENT`, and follows `union` in a union
      * match.
      */
+    /**
+     * Starts the type of a map, `map[Str]Int`, and a map literal, see `parse_map_literal`.
+     */
+    TOKEN_KIND_KEYWORD_MAP,
     TOKEN_KIND_KEYWORD_MATCH,
     TOKEN_KIND_KEYWORD_NIL,
     TOKEN_KIND_KEYWORD_NOT,

@@ -2309,7 +2309,7 @@ static char const *main_built_in_signature(Str name) {
         return "proc(elements: [N]T | [dynamic]T | []T) Int";
     }
     if (str_equals(name, STR("length_of"))) {
-        return "proc(elements: [N]T | [dynamic]T | []T | Str) Int";
+        return "proc(elements: [N]T | [dynamic]T | []T | Str | map[K]V) Int";
     }
     if (str_equals(name, STR("try_int_to_byte"))) {
         return "proc(number: Int) (Byte, Bool)";
@@ -2348,7 +2348,7 @@ static char const *main_built_in_signature(Str name) {
         return "proc(type: []T | [dynamic]T, count: Int, allocator: ^Allocator) []T | [dynamic]T";
     }
     if (str_equals(name, STR("destroy"))) {
-        return "proc(elements: []T | [dynamic]T)";
+        return "proc(elements: []T | [dynamic]T | map[K]V)";
     }
     return NULL;
 }
@@ -3059,6 +3059,9 @@ static void main_run_command_print_tokens(Array_Slice tokens) {
             break;
         case TOKEN_KIND_KEYWORD_MATCH:
             printf("KEYWORD_MATCH\n");
+            break;
+        case TOKEN_KIND_KEYWORD_MAP:
+            printf("KEYWORD_MAP\n");
             break;
         case TOKEN_KIND_KEYWORD_NIL:
             printf("KEYWORD_NIL\n");

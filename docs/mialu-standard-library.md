@@ -35,6 +35,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 | File | Imported as | Targets | What it is for |
 |---|---|---|---|
 | [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | An arena, which gives out pieces of memory that the program gives it, and gives them back all at once. |
+| [map.mu](../src/mialu-std/map.mu) | none, a program that uses `map` has it | all | The hash table of the built-in [maps](mialu-programming-language.md#maps). |
 | [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of floating-point numbers `x64-win32` | The smaller and the larger of two numbers, a number held between two others, and functions of floating-point numbers. |
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
 | [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |

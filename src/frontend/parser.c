@@ -97,6 +97,9 @@ typedef struct {
     // How many lists of type arguments are open, as in `Stack(Pair(Int))`, which are inside each
     // other because an argument is a type. It is bounded like `literal_depth`.
     size_t type_argument_depth;
+    // The first of the statements that give the last map literal its entries, linked by their next
+    // siblings, which `parse_procedure_body` puts after its definition, or `AST_NODE_INDEX_NONE`.
+    Ast_Node_Index map_entry_first;
     // How many parentheses that group an expression are open, see `PARSE_PARENTHESIS_DEPTH_MAX`.
     size_t parenthesis_depth;
     // Whether `type_info_of` was parsed, which makes the module get the types of the information,
@@ -189,6 +192,11 @@ static Ast_Node_Index parse_statement           (Parser *parser);
 static Ast_Node_Index parse_string_literal      (Parser *parser);
 static void           parse_skip_indentation    (Parser *parser);
 static Ast_Node_Index parse_struct_literal      (Parser *parser);
+static bool           parse_map_parts           (Parser *parser, Ast_Node_Index parent,
+                                                 char const **end);
+static Ast_Node_Index parse_map_type            (Parser *parser);
+static bool           parse_map_literal         (Parser *parser, Ast_Node_Index definition,
+                                                 Str name);
 static bool           parse_allocator_literal_complete(Parser *parser, Ast_Node_Index literal);
 static bool           parse_allocator_procedure_type_append(Parser *parser, Ast_Node_Index field,
                                                             bool is_allocate);
@@ -241,6 +249,7 @@ Parse_Result parse_at(Array_Slice tokens, Array_Slice node_buffer, size_t node_s
         .expected = STR(""),
         .literal_depth = 0,
         .type_argument_depth = 0,
+        .map_entry_first = AST_NODE_INDEX_NONE,
         .parenthesis_depth = 0,
         .has_type_info = false,
         .is_foreign_signature = false,
@@ -1511,7 +1520,7 @@ static Ast_Node_Index parse_procedure(Parser *parser, uint32_t indentation_level
 /**
  * Parses the return type of a procedure or of a procedure type, which is optional: a name, or the
  * carets of a pointer type and then a name, as in `Int` and `^Int`, which `[]` or `[dynamic]` can be
- * before. The type is only the source text for now, from its first token to its last, which is why
+ * before, and `map[K]` for a map. The type is only the source text for now, from its first token to its last, which is why
  * the name is not a node of its own: an array cannot be returned, so a return type is never more
  * than that, and neither is it a pointer to a procedure. The current token is the one after the `)`. Returns false
  * after it recorded an error.
@@ -1524,7 +1533,8 @@ static bool parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure
 
     Token const *first = parse_token_current(parser);
     if (first->kind != TOKEN_KIND_IDENTIFIER && first->kind != TOKEN_KIND_CARET &&
-        first->kind != TOKEN_KIND_PARENTHESIS_LEFT && first->kind != TOKEN_KIND_BRACKET_LEFT) {
+        first->kind != TOKEN_KIND_PARENTHESIS_LEFT && first->kind != TOKEN_KIND_BRACKET_LEFT &&
+        first->kind != TOKEN_KIND_KEYWORD_MAP) {
         return true;
     }
 
@@ -1565,6 +1575,33 @@ static bool parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure
                 break;
             }
             parse_token_advance(parser);
+        }
+
+        // A map is `map[K]` before the type of its values, which can be a map in turn. Every
+        // map consumes a token, so there are fewer of them than tokens.
+        for (size_t i = 0; i < parser->token_count; i += 1) {
+            if (parse_token_current(parser)->kind != TOKEN_KIND_KEYWORD_MAP) {
+                break;
+            }
+            parse_token_advance(parser);
+            if (not parse_token_expect(parser, TOKEN_KIND_BRACKET_LEFT, STR("'[' after 'map'")) ||
+                not parse_token_expect(parser, TOKEN_KIND_IDENTIFIER,
+                                       STR("the type of the keys")) ||
+                not parse_token_expect(parser, TOKEN_KIND_BRACKET_RIGHT, STR("']'"))) {
+                return false;
+            }
+            if (parse_token_current(parser)->kind == TOKEN_KIND_BRACKET_LEFT) {
+                parse_token_advance(parser);
+                if (not parse_token_expect(parser, TOKEN_KIND_BRACKET_RIGHT, STR("']'"))) {
+                    return false;
+                }
+            }
+            for (size_t j = 0; j < parser->token_count; j += 1) {
+                if (parse_token_current(parser)->kind != TOKEN_KIND_CARET) {
+                    break;
+                }
+                parse_token_advance(parser);
+            }
         }
 
         name = parse_token_current(parser);
@@ -1822,6 +1859,16 @@ static bool parse_procedure_body(Parser *parser, Ast_Node_Index procedure,
                 return false;
             }
             parse_node_append_child(parser, parent, statement);
+            // The entries of a map literal are statements of their own after its definition.
+            // Every one is a node, so there are fewer of them than nodes.
+            Ast_Node_Index entry = parser->map_entry_first;
+            parser->map_entry_first = AST_NODE_INDEX_NONE;
+            for (size_t i = 0; i < parser->node_count && entry != AST_NODE_INDEX_NONE; i += 1) {
+                Ast_Node_Index next_entry = parser->nodes[entry].next_sibling;
+                parser->nodes[entry].next_sibling = AST_NODE_INDEX_NONE;
+                parse_node_append_child(parser, parent, entry);
+                entry = next_entry;
+            }
             // The other names of the definition of several are the nodes after the call.
             for (size_t i = 1; i < parser->nodes[statement].result_count; i += 1) {
                 Ast_Node_Index other = (Ast_Node_Index)(parser->node_count -
@@ -2722,6 +2769,15 @@ static Ast_Node_Index parse_variable_definition(Parser *parser) {
         return AST_NODE_INDEX_NONE;
     }
 
+    if (parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_MAP) {
+        if (not parse_map_literal(parser, definition,
+                                  parser->nodes[definition].payload.variable_definition.name) ||
+            not parse_line_end_expect(parser)) {
+            return AST_NODE_INDEX_NONE;
+        }
+        return definition;
+    }
+
     Ast_Node_Index value = parse_expression(parser);
     if (value == AST_NODE_INDEX_NONE) {
         return AST_NODE_INDEX_NONE;
@@ -3097,13 +3153,19 @@ static Ast_Node_Index parse_call(Parser *parser) {
             // the analysis tells apart, but a pointer type and the type of an array slice start
             // as no expression does, and are parsed as types.
             Token_Kind first = parse_token_current(parser)->kind;
-            bool is_type = first == TOKEN_KIND_CARET ||
+            bool is_type = first == TOKEN_KIND_CARET || first == TOKEN_KIND_KEYWORD_MAP ||
                            (first == TOKEN_KIND_BRACKET_LEFT &&
                             parser->tokens[parser->token_index + 1].kind ==
                                 TOKEN_KIND_BRACKET_RIGHT);
             Ast_Node_Index argument = AST_NODE_INDEX_NONE;
             if (is_type) {
                 argument = parse_type(parser, STR("a type"));
+                // A brace after the type of a map starts a map literal, which is not an argument.
+                if (argument != AST_NODE_INDEX_NONE && first == TOKEN_KIND_KEYWORD_MAP &&
+                    parse_token_current(parser)->kind == TOKEN_KIND_BRACE_LEFT) {
+                    return parse_fail(parser, STR("a map literal only as the value of a new "
+                                                  "variable, as in 'ages := map[Str]Int{}'"));
+                }
             } else {
                 argument = parse_expression(parser);
             }
@@ -3355,6 +3417,10 @@ static Ast_Node_Index parse_operand_value(Parser *parser) {
     }
     if (next == TOKEN_KIND_PARENTHESIS_LEFT) {
         return parse_group(parser);
+    }
+    if (next == TOKEN_KIND_KEYWORD_MAP) {
+        return parse_fail(parser, STR("a map literal only as the value of a new variable, as in "
+                                      "'ages := map[Str]Int{}'"));
     }
     if (next == TOKEN_KIND_KEYWORD_NIL) {
         Ast_Node_Index nil = parse_node_make(parser, AST_NODE_TYPE_NIL_LITERAL);
@@ -4342,8 +4408,13 @@ static Ast_Node_Index parse_type_name(Parser *parser, Str expected, bool is_proc
 
     Token const *name = parse_token_current(parser);
     Ast_Node_Index type_name = AST_NODE_INDEX_NONE;
-    if (name->kind == TOKEN_KIND_KEYWORD_PROC && outermost != AST_NODE_INDEX_NONE &&
-        is_procedure_allowed) {
+    if (name->kind == TOKEN_KIND_KEYWORD_MAP) {
+        type_name = parse_map_type(parser);
+        if (type_name == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+    } else if (name->kind == TOKEN_KIND_KEYWORD_PROC && outermost != AST_NODE_INDEX_NONE &&
+               is_procedure_allowed) {
         type_name = parse_procedure_type(parser);
         if (type_name == AST_NODE_INDEX_NONE) {
             return AST_NODE_INDEX_NONE;
@@ -4384,6 +4455,197 @@ static Ast_Node_Index parse_type_name(Parser *parser, Str expected, bool is_proc
     }
     parse_node_append_child(parser, innermost, type_name);
     return outermost;
+}
+
+/**
+ * Parses `map[K]V`, from the word `map`: appends the type of the keys, a name, and the type of the
+ * values to `parent`, and sets `*end` to where the text of the type of the values ends in the
+ * source. The values are not arrays or pointers to procedures, but they can be array slices and
+ * maps, for which the parser calls itself, so how deep they are is bounded. Returns false after it
+ * recorded an error.
+ */
+static bool parse_map_parts(Parser *parser, Ast_Node_Index parent, char const **end) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_MAP);
+
+    if (parser->type_argument_depth >= AST_BLOCK_DEPTH_MAX) {
+        (void)parse_fail(parser, STR("fewer types inside each other"));
+        return false;
+    }
+    parse_token_advance(parser);
+    if (not parse_token_expect(parser, TOKEN_KIND_BRACKET_LEFT, STR("'[' after 'map'"))) {
+        return false;
+    }
+    Token const *key = parse_token_current(parser);
+    if (key->kind != TOKEN_KIND_IDENTIFIER && key->kind != TOKEN_KIND_TYPE_PARAMETER) {
+        (void)parse_fail(parser, STR("the type of the keys"));
+        return false;
+    }
+    Ast_Node_Index key_type = parse_node_make(parser, AST_NODE_TYPE_TYPE_NAME);
+    if (key_type == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parser->nodes[key_type].payload.type_name.name = key->payload.identifier.text;
+    parse_node_append_child(parser, parent, key_type);
+    parse_token_advance(parser);
+    if (not parse_token_expect(parser, TOKEN_KIND_BRACKET_RIGHT, STR("']'"))) {
+        return false;
+    }
+
+    Token const *value = parse_token_current(parser);
+    if (value->kind == TOKEN_KIND_BRACKET_LEFT &&
+        parser->tokens[parser->token_index + 1].kind != TOKEN_KIND_BRACKET_RIGHT) {
+        (void)parse_fail(parser, STR("a type of values that is not an array, such as '[]Int'"));
+        return false;
+    }
+    // The type of a pointer to a procedure is not one text, which the type of a map is made of.
+    // Every caret and bracket is a token before the end, which bounds the loop.
+    size_t first = parser->token_index;
+    for (size_t i = first; i + 1 < parser->token_count; i += 1) {
+        Token_Kind kind = parser->tokens[i].kind;
+        if (kind == TOKEN_KIND_KEYWORD_PROC) {
+            (void)parse_fail(parser, STR("a type of values that is not a pointer to a procedure"));
+            return false;
+        }
+        if (kind != TOKEN_KIND_CARET && kind != TOKEN_KIND_BRACKET_LEFT &&
+            kind != TOKEN_KIND_BRACKET_RIGHT) {
+            break;
+        }
+    }
+    parser->type_argument_depth += 1;
+    Ast_Node_Index value_type = parse_type(parser, STR("the type of the values"));
+    parser->type_argument_depth -= 1;
+    if (value_type == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parse_node_append_child(parser, parent, value_type);
+
+    // The last token of the type is a name, or the `)` of the type arguments of a name.
+    Token const *last = &parser->tokens[parser->token_index - 1];
+    Str key_text = key->payload.identifier.text;
+    char const *source_bytes = key_text.bytes - key->source_offset;
+    if (last->kind == TOKEN_KIND_PARENTHESIS_RIGHT) {
+        *end = source_bytes + last->source_offset + 1;
+    } else {
+        *end = last->payload.identifier.text.bytes + last->payload.identifier.text.length;
+    }
+    return true;
+}
+
+/**
+ * Parses `map[K]V` as the name of a type: its text is the type as it is in the source, which the
+ * specialization makes the type of the map of the library, and its children are the types of the
+ * keys and of the values. Returns the node, or `AST_NODE_INDEX_NONE` after it recorded an error.
+ */
+static Ast_Node_Index parse_map_type(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+
+    Str keyword = parse_token_current(parser)->payload.identifier.text;
+    Ast_Node_Index type_name = parse_node_make(parser, AST_NODE_TYPE_TYPE_NAME);
+    if (type_name == AST_NODE_INDEX_NONE) {
+        return AST_NODE_INDEX_NONE;
+    }
+    char const *end = NULL;
+    if (not parse_map_parts(parser, type_name, &end)) {
+        return AST_NODE_INDEX_NONE;
+    }
+    parser->nodes[type_name].payload.type_name.name =
+        str_make(keyword.bytes, (size_t)(end - keyword.bytes));
+    return type_name;
+}
+
+/**
+ * Parses a map literal, `map[Str]Int { "Alice" = 25, "Bob" = 30 }`, the value of the variable
+ * `name` that `definition` defines. The entries are written like the fields of a struct literal,
+ * with an expression as the key, and can be on lines of their own.
+ *
+ * The literal is not a node of its own. The value of the variable is a call named `map`, with the
+ * types of the keys and the values and the number of entries, and each entry is a statement that is
+ * a call named `=`, with the address of the variable, the key and the value. No procedure can have
+ * these names, and the specialization gives the calls the procedures of the library. The statements
+ * are put after the definition by `parse_procedure_body`. Returns false after it recorded an error.
+ */
+static bool parse_map_literal(Parser *parser, Ast_Node_Index definition, Str name) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_MAP);
+    assert(parser->map_entry_first == AST_NODE_INDEX_NONE);
+
+    Str keyword = parse_token_current(parser)->payload.identifier.text;
+    char const *source_bytes = keyword.bytes - parse_token_current(parser)->source_offset;
+    Ast_Node_Index call = parse_node_make(parser, AST_NODE_TYPE_CALL);
+    if (call == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parser->nodes[call].payload.call.name = keyword;
+    parse_node_append_child(parser, definition, call);
+    char const *type_end = NULL;
+    if (not parse_map_parts(parser, call, &type_end)) {
+        return false;
+    }
+    Ast_Node_Index count = parse_node_make(parser, AST_NODE_TYPE_INTEGER_LITERAL);
+    if (count == AST_NODE_INDEX_NONE) {
+        return false;
+    }
+    parser->nodes[count].payload.integer_literal.value = 0;
+    parse_node_append_child(parser, call, count);
+
+    if (not parse_token_expect(parser, TOKEN_KIND_BRACE_LEFT, STR("'{'"))) {
+        return false;
+    }
+    Ast_Node_Index previous = AST_NODE_INDEX_NONE;
+    // Every entry consumes a token, so there are fewer entries than tokens.
+    for (size_t i = 0; i < parser->token_count; i += 1) {
+        parse_skip_indentation(parser);
+        if (parse_token_current(parser)->kind == TOKEN_KIND_BRACE_RIGHT) {
+            break;
+        }
+        Ast_Node_Index statement = parse_node_make(parser, AST_NODE_TYPE_CALL_STATEMENT);
+        Ast_Node_Index set = parse_node_make(parser, AST_NODE_TYPE_CALL);
+        Ast_Node_Index identifier = parse_node_make(parser, AST_NODE_TYPE_IDENTIFIER);
+        Ast_Node_Index address = parse_node_make(parser, AST_NODE_TYPE_ADDRESS_OF);
+        if (statement == AST_NODE_INDEX_NONE || set == AST_NODE_INDEX_NONE ||
+            identifier == AST_NODE_INDEX_NONE || address == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parser->nodes[identifier].payload.identifier.name = name;
+        parse_node_append_child(parser, address, identifier);
+        parse_node_append_child(parser, set, address);
+        parse_node_append_child(parser, statement, set);
+
+        Ast_Node_Index key = parse_expression(parser);
+        if (key == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parse_node_append_child(parser, set, key);
+        // The name of the call is the `=` of the entry, which an error about it points at.
+        Token const *equals = parse_token_current(parser);
+        if (not parse_token_expect(parser, TOKEN_KIND_EQUALS,
+                                   STR("'=' between a key and its value"))) {
+            return false;
+        }
+        parser->nodes[set].payload.call.name = str_make(source_bytes + equals->source_offset, 1);
+        Ast_Node_Index value = parse_expression(parser);
+        if (value == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parse_node_append_child(parser, set, value);
+
+        if (previous == AST_NODE_INDEX_NONE) {
+            parser->map_entry_first = statement;
+        } else {
+            parser->nodes[previous].next_sibling = statement;
+        }
+        previous = statement;
+        parser->nodes[count].payload.integer_literal.value += 1;
+
+        parse_skip_indentation(parser);
+        if (parse_token_current(parser)->kind != TOKEN_KIND_COMMA) {
+            break;
+        }
+        parse_token_advance(parser);
+    }
+    parse_skip_indentation(parser);
+    return parse_token_expect(parser, TOKEN_KIND_BRACE_RIGHT, STR("',' or '}'"));
 }
 
 /**

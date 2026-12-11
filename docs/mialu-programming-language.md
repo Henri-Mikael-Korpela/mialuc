@@ -56,6 +56,8 @@
   - [Dynamic arrays](#dynamic-arrays)
     - [Returning a dynamic array](#returning-a-dynamic-array)
     - [Dynamic array fields](#dynamic-array-fields)
+- [Maps](#maps)
+  - [How a map works](#how-a-map-works)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
   - [Structs](#structs)
@@ -198,7 +200,7 @@ defer dynamic
 else enum
 for foreign
 if import in
-match
+map match
 not
 or
 package proc
@@ -2332,6 +2334,41 @@ use_list :: proc() Int ->
 
 The elements of a field are on the heap, as those that [`make`](#make) makes are, and not in the temporary storage, because the struct can be appended to by a procedure that returns before the elements are used. So they are there until the program gives them back with [`destroy`](#destroy), `destroy(list.items)`. When `append` makes room, the old place is given back, so a slice that was made before is no longer good. The allocator of the [context](#the-context) is only used when it is given to `make`. A field of a struct literal can be given a `make`, a call that returns a dynamic array or the empty `[dynamic]Int`, a field that is left out of `List {}` is empty, and a field cannot be assigned to as a whole. A copy of the struct views the same elements, so only one of the copies should be appended to or destroyed.
 
+## Maps
+
+A map is a built-in data structure that stores key-value pairs: it associates a value with each of its keys, and finds the value of a key quickly, however many keys it has. Its type is `map[K]V`, where `K` is the type of the keys and `V` the type of the values, so `map[Str]Int` is a map whose keys are strings and whose values are `Int` values. `map` is a [keyword](#reserved-words).
+
+A map literal makes a map with entries, each a key, `=` and its value:
+
+```mialu
+count_friends :: proc() Int ->
+    ages := map[Str]Int{
+        "Alice" = 25,
+        "Bob"   = 30,
+        "John"  = 22,
+    }
+    defer destroy(ages)
+    return length_of(ages)
+```
+
+`count_friends` returns 3. The entries are separated by commas, can be on lines of their own, and a comma can come after the last one. The keys and the values are any expressions of the types, and they are worked out in the order that they are written. A key that is written twice has the later value. `map[Str]Int{}` is an empty map. A map literal is the value of a new variable, as above, and is written nowhere else.
+
+The type of the keys is `Str`, an integer type, `Byte`, `Rune`, `Bool`, an [enum](#enumerations), or a [type of C](#types-of-c) that is one of those. The type of the values is any type of a field of a struct, other than an array, a dynamic array or a pointer to a procedure, so it can be a struct, a pointer, an array slice or another map.
+
+`length_of(ages)` is the number of keys that a map has. [`destroy(ages)`](#destroy) gives back the memory of a map, which is on the heap, so a map lives until it is destroyed, and not only as long as the procedure that makes it.
+
+A map value refers to its entries and does not hold them, so a copy of a map is the same map: a map can be given to a procedure, returned and kept in a field of a struct, and what is done through one of the copies is seen through the others. It is destroyed once, and then none of the copies is used. A map that is not given a value, such as the field of `register : Register`, is empty.
+
+A map does not copy the bytes of a `Str`, or what a pointer or an array slice views. A key or a value that is made while the program runs, such as one in the [temporary storage](#str_to_c_str), must live as long as the map does.
+
+A procedure can have [type parameters](#parametric-polymorphism) as the types of a map, such as `proc(entries: map[$K]$V) Int`.
+
+### How a map works
+
+A map is a hash table, which is written in Mialu in [mu:map](../src/mialu-std/map.mu) and is added to a program that uses `map`, with no import. It uses open addressing with Robin Hood hashing: the entries are in one block of memory, an entry whose place is taken goes to one after it, and an entry that is further from its place than another takes the other's place, so that every search is short. The table doubles before it is more than three quarters full. The hash is a modified 64-bit FNV-1a hash of the bytes of the key: its highest bit is cleared, and a hash of zero is 1, since zero marks an empty place.
+
+The order of the keys of a map is not something that a program can rely on.
+
 ## Custom data types
 
 Besides the [primitive data types](#primitive-data-types), a program can define data types of its own: [structs](#structs), which group values of other types into one, and [enumerations](#enumerations), which are a fixed set of named members. A custom data type is a [constant](#constants) with a name, and it is used wherever a type is written.
@@ -3151,7 +3188,7 @@ fill_with_length :: proc() Int ->
 
 `length_of_array` returns 5. The length of an array is part of the program, so for an array `length_of` is a number that is known when the program is compiled, also for an array whose length is `const`. The length of a slice is not known until the program runs, so for a slice it reads the length that the slice holds, which for `a[low:high]` is `high - low`. The length of a [dynamic array](#dynamic-arrays) is not known until the program runs either, and it is the number of elements that `append` has added to it, which is 0 for a dynamic array that is just made, and not the room that it has. The length of an array of nothing, `[const]Int { }`, is 0. The length of a string is the number of its code points, so `length_of("äiti")` is 4, and it is worked out when the program runs by counting the bytes that are not the continuation of another, which takes as long as the string is long, see [Strings](#strings). Anything else as the argument, such as an `Int`, is an error.
 
-The [members of an enum](#static-reflection) are an array, so `length_of` gives their number as well.
+The [members of an enum](#static-reflection) are an array, so `length_of` gives their number as well. The length of a [map](#maps) is the number of its keys.
 
 ### last_element_of
 
@@ -3429,6 +3466,8 @@ sum_of_squares :: proc(count: Int) Int ->
 ```
 
 The slice is a value, so `destroy` does not change it: it keeps the address of the elements that are gone, and it must not be used again, nor any other slice of the same elements, which is a mistake that the program does not find, as it is not in C. Destroying the same elements twice, or a slice that `make` did not make, such as a slice of an array, is a mistake of the same kind. A slice of the elements that starts after the first is not what `make` gave, so it is the slice that `make` gave that is destroyed. A dynamic array that is destroyed is a variable that was given a `make`, or a field of a struct, whose elements `make` or `append` got. It is empty after it, unlike a slice, so destroying it again does nothing. An argument of another kind, such as a variable that was given `[dynamic]Int`, is an error, and so is a call of `destroy` whose value is used.
+
+`destroy` also gives back the memory of a [map](#maps), `destroy(ages)`, after which neither the map nor a copy of it is used.
 
 ## Scope resolution
 

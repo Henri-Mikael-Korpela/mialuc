@@ -96,6 +96,7 @@ static Str            package_source_name         (Str source);
 static void           package_tokens_qualify      (Token *tokens, size_t *count,
                                                    Package_Names const *names);
 static Str            package_tokens_package_name (Token const *tokens, size_t count);
+static bool           package_tokens_use_map      (Token const *tokens, size_t count);
 static Package_Result package_unit_finish         (Packages *packages, Package_Load const *load,
                                                    Package_Unit const *unit);
 static Package_Result package_unit_name_check     (Packages *packages, size_t unit_index);
@@ -206,6 +207,18 @@ Package_Result packages_load(Packages *packages, Package_Load const *load) {
     if (result.status == PACKAGE_STATUS_OK && packages->program_name.bytes != NULL &&
         not str_equals(packages->program_name, STR("mu"))) {
         result = package_import(packages, load, STR("mu:allocator"), false, 0);
+    }
+    // A map is a table of `mu:map`, which is added to a program of which a file uses maps.
+    if (result.status == PACKAGE_STATUS_OK && packages->program_name.bytes != NULL &&
+        not str_equals(packages->program_name, STR("mu"))) {
+        bool is_map_used = package_tokens_use_map(code_tokens->elements, code_tokens->length);
+        for (size_t i = 0; i < packages->file_count && not is_map_used; i += 1) {
+            is_map_used = package_tokens_use_map(packages->files[i].code_tokens,
+                                                 packages->files[i].code_token_count);
+        }
+        if (is_map_used) {
+            result = package_import(packages, load, STR("mu:map"), false, 0);
+        }
     }
     if (result.status != PACKAGE_STATUS_OK) {
         return result;
@@ -435,6 +448,18 @@ static bool package_is_sibling_import(Packages const *packages, Package_Unit con
         return false;
     }
     return package_imports_has(&packages->files[unit->file_start], other->import_text);
+}
+
+/**
+ * Returns whether the tokens of a file use maps, which they do with the keyword `map`.
+ */
+static bool package_tokens_use_map(Token const *tokens, size_t count) {
+    for (size_t i = 0; i < count; i += 1) {
+        if (tokens[i].kind == TOKEN_KIND_KEYWORD_MAP) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**

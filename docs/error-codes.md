@@ -175,6 +175,7 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0464 | the argument of 'int_to_str' at 'name' is not known when the program is compiled | |
 | E0465 | the shift count at 'name' is below zero | A count that is a constant below zero, also of a number that is not a constant. |
 | E0466 | the dynamic array 'name' is not given a value | A variable that is a dynamic array is constructed by its definition. Write `name := make([dynamic]Int, 0)`. |
+| E0467 | 'type' cannot be the type of the keys of a map | The keys of a `map[K]V` are `Str`, an integer, `Byte`, `Rune`, `Bool` or an enum. |
 
 ## E0501 - E0599: what both targets reject
 

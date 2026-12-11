@@ -77,6 +77,9 @@ typedef struct {
     Specialize_Type_Token tokens[SPECIALIZE_TYPE_TOKEN_MAX];
     size_t count;
     bool is_valid;
+    // Whether the text writes a map as `map[K]V`, whose tokens are then those of `mu.Map(K, V)`,
+    // some of which are not views of the text.
+    bool has_map;
 } Specialize_Type_Tokens;
 
 /**
@@ -221,6 +224,9 @@ typedef struct {
     // or `SPECIALIZE_STATUS_OK` when it is a call.
     Specialize_Status pending_status;
     Str pending_subject;
+    // Whether the untyped constants say types although an argument is of a type that is not known,
+    // which they do once a round has nothing else left to do.
+    bool is_guessing;
     // The plans of the round, and the block or the cases that the scan leaves alone, from
     // `skip_start` up to `skip_end`, because they are only code once they are copied.
     Specialize_Plan plans[SPECIALIZE_PLAN_MAX];
@@ -236,6 +242,11 @@ typedef struct {
     Specialize_Status status;
 } Specializer;
 
+static bool             specialize_map_built_in        (Specializer *specializer,
+                                                        Ast_Node_Index call);
+static bool             specialize_is_map              (Specializer const *specializer,
+                                                        Ast_Node_Index expression);
+static bool             specialize_is_map_key          (Specializer const *specializer, Str key);
 static bool             specialize_call_scan           (Specializer *specializer,
                                                         Ast_Node_Index call,
                                                         Ast_Node_Index definition);
@@ -370,6 +381,7 @@ static bool             specialize_type_node_text      (Ast_Node const *nodes, A
 static bool             specialize_type_text_process   (Specializer *specializer, Str text,
                                                         Str *canonical);
 static Specialize_Type_Tokens specialize_type_tokenize (Str text);
+static void             specialize_type_tokens_expand_maps(Specialize_Type_Tokens *tokens);
 static size_t           specialize_type_extent         (Specialize_Type_Tokens const *tokens,
                                                         size_t start);
 
@@ -420,6 +432,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .pending_parameter = STR_EMPTY,
         .pending_status = SPECIALIZE_STATUS_OK,
         .pending_subject = STR_EMPTY,
+        .is_guessing = false,
         .plan_count = 0,
         .skip_start = AST_NODE_INDEX_NONE,
         .skip_end = AST_NODE_INDEX_NONE,
@@ -470,6 +483,12 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
             break;
         }
         if (specializer->change_count == 0) {
+            // Nothing says the types that are not known any more, so another round lets the untyped
+            // constants say what they would be by themselves.
+            if (specializer->pending_count > 0 && not specializer->is_guessing) {
+                specializer->is_guessing = true;
+                continue;
+            }
             if (specializer->pending_status != SPECIALIZE_STATUS_OK) {
                 is_ok = specialize_fail(specializer, specializer->pending_status,
                                         specializer->pending_subject);
@@ -481,6 +500,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
             }
             break;
         }
+        specializer->is_guessing = false;
 
         specializer->target = node_buffers[next].elements;
         specializer->target_origins = origin_buffers[next].elements;
@@ -713,6 +733,9 @@ static bool specialize_call_scan(Specializer *specializer, Ast_Node_Index call,
     (void)definition;
     Ast_Node const *nodes = specializer->nodes;
     Semantic_Binding binding = specializer->bindings[call];
+    if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
+        return specialize_map_built_in(specializer, call);
+    }
     if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
         not ast_definition_is_polymorphic(nodes, binding.target)) {
         return true;
@@ -779,6 +802,82 @@ static bool specialize_call_scan(Specializer *specializer, Ast_Node_Index call,
         }
     }
     return true;
+}
+
+/**
+ * Gives `call` of a built-in procedure the procedure of `mu:map` that does it, when it is about a
+ * map: the calls that a map literal is made of, see `parse_map_literal`, and `length_of` and
+ * `destroy` of a map. The next round specializes the procedure like any other that is polymorphic.
+ * Returns false after it recorded an error.
+ */
+static bool specialize_map_built_in(Specializer *specializer, Ast_Node_Index call) {
+    Ast_Node const *nodes = specializer->nodes;
+    Str name = nodes[call].payload.call.name;
+    Ast_Node_Index first = nodes[call].first_child;
+
+    Str procedure = STR_EMPTY;
+    if (str_equals(name, STR("map"))) {
+        // The types of a literal are checked here, so that the error is at the literal and not at
+        // the procedure of the library that makes the map. A type parameter is checked in the
+        // copies of the definition.
+        Str key = nodes[first].payload.type_name.name;
+        if (key.bytes[0] != '$' && not specialize_is_map_key(specializer, key)) {
+            specializer->detail = key;
+            return specialize_fail(specializer, SPECIALIZE_STATUS_MAP_KEY_TYPE_INVALID, key);
+        }
+        procedure = STR("mu.map_make");
+    } else if (str_equals(name, STR("="))) {
+        procedure = STR("mu.map_set");
+    } else if (first != AST_NODE_INDEX_NONE && specialize_is_map(specializer, first)) {
+        if (str_equals(name, STR("length_of"))) {
+            procedure = STR("mu.map_length");
+        } else if (str_equals(name, STR("destroy"))) {
+            procedure = STR("mu.map_destroy");
+        }
+    }
+    if (procedure.bytes == NULL) {
+        return true;
+    }
+    // An error about the call points at what the source writes for it.
+    Str stored = specialize_store(specializer, procedure, name);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    specializer->rewrites[call] = stored;
+    specializer->change_count += 1;
+    return true;
+}
+
+/**
+ * Returns whether the value of `expression` is a map.
+ */
+static bool specialize_is_map(Specializer const *specializer, Ast_Node_Index expression) {
+    Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+    if (not specialize_expression_type(specializer, expression, 0, &text)) {
+        return false;
+    }
+    Specialize_Type_Tokens const tokens = specialize_type_tokenize(specialize_text_str(&text));
+    return tokens.is_valid && tokens.count > 0 && tokens.tokens[0].kind == 'w' &&
+           str_equals(tokens.tokens[0].text, STR("mu.Map"));
+}
+
+/**
+ * Returns whether `key`, the name of a type, can be the type of the keys of a map: a string, an
+ * integer, a character, a truth value or an enum, which are compared with `==` and hashed.
+ */
+static bool specialize_is_map_key(Specializer const *specializer, Str key) {
+    char const *const names[] = {"Str", "Int",   "I8",    "I16",   "I32",    "I64",   "U8",
+                                 "U16", "U32",   "U64",   "Byte",  "Bool",   "Rune",  "C_Int",
+                                 "C_UInt",       "C_Bool"};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i += 1) {
+        if (str_equals(key, str_make(names[i], strlen(names[i])))) {
+            return true;
+        }
+    }
+    Ast_Node_Index definition = specialize_definition_find(specializer, key);
+    return definition != AST_NODE_INDEX_NONE &&
+           specializer->nodes[specializer->nodes[definition].first_child].node_type ==
+               AST_NODE_TYPE_ENUM_TYPE;
 }
 
 /**
@@ -908,6 +1007,15 @@ static Specialize_Deduction specialize_call_deduce(Specializer *specializer, Ast
     bool is_pending = false;
     for (int pass = 0; pass < 2; pass += 1) {
         bool is_untyped_pass = pass == 1;
+        // An untyped constant must not say a type that an argument whose type is not known yet may
+        // say otherwise, as `7` does of the key of a map of `U8` whose type is the result of a call.
+        bool is_unbound = false;
+        for (size_t i = 0; i < deduced->count; i += 1) {
+            is_unbound = is_unbound || deduced->arguments[i].bytes == NULL;
+        }
+        if (is_untyped_pass && is_pending && is_unbound && not specializer->is_guessing) {
+            break;
+        }
         Ast_Node_Index parameter = nodes[procedure].first_child;
         Ast_Node_Index argument = nodes[call].first_child;
         for (size_t i = 0; i < parameter_count; i += 1) {
@@ -1182,7 +1290,10 @@ static bool specialize_type_text_process(Specializer *specializer, Str text, Str
         // The text from the name to the `)` of its arguments is the subject of an error about it.
         size_t end = specialize_type_extent(&tokens, i);
         Str subject = token.text;
-        if (end > i) {
+        if (tokens.has_map) {
+            // Some of the tokens are not views of the text, which is the subject as a whole.
+            subject = text;
+        } else if (end > i) {
             Str last = tokens.tokens[end - 1].text;
             subject = str_make(token.text.bytes,
                                (size_t)(last.bytes + last.length - token.text.bytes));
@@ -1216,6 +1327,12 @@ static bool specialize_type_text_process(Specializer *specializer, Str text, Str
             specializer->number = (int64_t)parameters.count;
             return specialize_fail(specializer,
                                    SPECIALIZE_STATUS_STRUCT_TYPE_ARGUMENT_COUNT_MISMATCH, subject);
+        }
+        if (str_equals(token.text, STR("mu.Map")) && i + 2 < tokens.count &&
+            not specialize_is_map_key(specializer, tokens.tokens[i + 2].text)) {
+            specializer->detail =
+                specialize_store(specializer, tokens.tokens[i + 2].text, text);
+            return specialize_fail(specializer, SPECIALIZE_STATUS_MAP_KEY_TYPE_INVALID, subject);
         }
         // The arguments are between the parentheses after the name, up to the last token.
         Specialize_Type_Text arguments = specialize_canonical(&tokens, i + 2, end - 1);
@@ -2767,6 +2884,16 @@ static bool specialize_type_nodes_emit(Specializer *specializer, Str text, Ast_N
         assert(tokens.count > 0);
     }
 
+    // The name of the last node is a part of the text, so a map is written as its struct first.
+    if (tokens.has_map) {
+        Specialize_Type_Text canonical = specialize_canonical(&tokens, 0, tokens.count);
+        text = specialize_store(specializer, specialize_text_str(&canonical), text);
+        if (text.bytes == NULL) {
+            return false;
+        }
+        tokens = specialize_type_tokenize(text);
+    }
+
     *root = AST_NODE_INDEX_NONE;
     Ast_Node_Index parent = AST_NODE_INDEX_NONE;
     size_t index = 0;
@@ -3168,6 +3295,20 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
                 }
                 specialize_text_append(text,
                                        str_make(whole.bytes + close + 1, whole.length - close - 1));
+                return not text->is_overflowed;
+            }
+            // The call that a map literal starts with gives a map of its two types.
+            if (str_equals(name, STR("map"))) {
+                Ast_Node_Index key = node->first_child;
+                specialize_text_append(text, STR("mu.Map("));
+                if (not specialize_type_node_text(nodes, key, text)) {
+                    return false;
+                }
+                specialize_text_append(text, STR(", "));
+                if (not specialize_type_node_text(nodes, nodes[key].next_sibling, text)) {
+                    return false;
+                }
+                specialize_text_append(text, STR(")"));
                 return not text->is_overflowed;
             }
             // The built-in procedures that give one value.
@@ -3956,11 +4097,67 @@ static bool specialize_type_node_text(Ast_Node const *nodes, Ast_Node_Index type
 }
 
 /**
+ * Gives the tokens of `map[K]V` in `tokens` the ones of `mu.Map(K, V)`, which is what a map is. The
+ * type of the keys is one word, and the type of the values ends at its name, or at the `)` of the
+ * type arguments of its name, where the `)` of every map whose values it is the type of follows.
+ */
+static void specialize_type_tokens_expand_maps(Specialize_Type_Tokens *tokens) {
+    Specialize_Type_Tokens expanded = {.count = 0, .is_valid = true, .has_map = false};
+    // The depth in parentheses of each map whose values are not all read yet.
+    size_t open[SPECIALIZE_TYPE_TOKEN_MAX];
+    size_t open_count = 0;
+    size_t depth = 0;
+    for (size_t i = 0; i < tokens->count; i += 1) {
+        Specialize_Type_Token token = tokens->tokens[i];
+        // A map is written with as many tokens as its struct and the `)` that closes it.
+        if (expanded.count + 5 + open_count > SPECIALIZE_TYPE_TOKEN_MAX) {
+            tokens->is_valid = false;
+            return;
+        }
+        if (token.kind == 'w' && str_equals(token.text, STR("map")) && i + 3 < tokens->count &&
+            tokens->tokens[i + 1].kind == '[' && tokens->tokens[i + 3].kind == ']') {
+            expanded.tokens[expanded.count] =
+                (Specialize_Type_Token){.text = STR("mu.Map"), .kind = 'w'};
+            expanded.tokens[expanded.count + 1] =
+                (Specialize_Type_Token){.text = STR("("), .kind = '('};
+            expanded.tokens[expanded.count + 2] = tokens->tokens[i + 2];
+            expanded.tokens[expanded.count + 3] =
+                (Specialize_Type_Token){.text = STR(","), .kind = ','};
+            expanded.count += 4;
+            expanded.has_map = true;
+            open[open_count] = depth;
+            open_count += 1;
+            i += 3;
+            continue;
+        }
+        expanded.tokens[expanded.count] = token;
+        expanded.count += 1;
+        if (token.kind == '(') {
+            depth += 1;
+        } else if (token.kind == ')' && depth > 0) {
+            depth -= 1;
+        }
+        bool is_end = token.kind == ')' ||
+                      (token.kind == 'w' &&
+                       (i + 1 == tokens->count || tokens->tokens[i + 1].kind != '('));
+        while (is_end && open_count > 0 && open[open_count - 1] == depth) {
+            expanded.tokens[expanded.count] =
+                (Specialize_Type_Token){.text = STR(")"), .kind = ')'};
+            expanded.count += 1;
+            open_count -= 1;
+        }
+    }
+    if (expanded.has_map) {
+        *tokens = expanded;
+    }
+}
+
+/**
  * Splits `text`, the text of a type, into its tokens, see `Specialize_Type_Token`. Spaces and tabs
- * between them are left out.
+ * between them are left out, and `map[K]V` is read as `mu.Map(K, V)`.
  */
 static Specialize_Type_Tokens specialize_type_tokenize(Str text) {
-    Specialize_Type_Tokens tokens = {.count = 0, .is_valid = text.length > 0};
+    Specialize_Type_Tokens tokens = {.count = 0, .is_valid = text.length > 0, .has_map = false};
     size_t i = 0;
     // Every step consumes a character, so there are fewer steps than characters.
     while (i < text.length && tokens.is_valid) {
@@ -4004,6 +4201,9 @@ static Specialize_Type_Tokens specialize_type_tokenize(Str text) {
         };
         tokens.count += 1;
         i += 1;
+    }
+    if (tokens.is_valid) {
+        specialize_type_tokens_expand_maps(&tokens);
     }
     return tokens;
 }

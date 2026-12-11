@@ -31,6 +31,10 @@
  * - `type_info_of(S).name` becomes a string literal, and `length_of(type_info_of(S).member_ids)`
  *   an integer literal.
  *
+ * Maps are made of the same: `map[K]V` is the polymorphic struct `mu.Map(K, V)` of the library
+ * `mu:map`, and what a program does with a map is a call of a polymorphic procedure of it, so that
+ * the targets never meet a map either.
+ *
  * The types that a call gives are deduced from its arguments: the type of each argument, which is
  * worked out as text, is matched with the type of its parameter, in which a type parameter stands
  * for any one type. `sum(values)` with `values: []Int` and `sum :: proc(values: []$T) T` gives `T`
@@ -61,6 +65,12 @@ typedef enum {
      * The subject is the name of the definition whose copy did not fit, and `number` the limit.
      */
     SPECIALIZE_STATUS_LIMIT,
+    /**
+     * The type of the keys of a map is not one that a map can have.
+     * The subject is the type of the map, or the type of the keys of a literal, and `detail` the
+     * type of the keys.
+     */
+    SPECIALIZE_STATUS_MAP_KEY_TYPE_INVALID,
     /**
      * A match of a type, `match type_of(x) ->`, has an attribute.
      * The subject is the attribute.

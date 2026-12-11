@@ -490,7 +490,13 @@ plain_type = type_name | "^" , ws , plain_type ;
 
 (* A name, a type parameter that is declared there, `$T`, or a polymorphic struct with the types
    that it is given between parentheses, as in `Pair(Int)` or `Labeled(Str, Pair(Int))`. *)
-type_name = declared_type_parameter | qualified_name , [ ws , type_arguments ] ;
+type_name = declared_type_parameter | map_type | qualified_name , [ ws , type_arguments ] ;
+
+(* A map, `map[Str]Int`: the type of the keys, which the compiler requires to be a string, an
+   integer, a character, a truth value or an enum, and the type of the values, which is not an
+   array or a pointer to a procedure, and can be an array slice or another map. *)
+map_type = "map" , ws , "[" , ws , ( declared_type_parameter | qualified_name ) , ws , "]" , ws ,
+    [ "[" , ws , "]" , ws ] , plain_type ;
 
 type_arguments = "(" , ws , type , { ws , "," , ws , type } , ws , ")" ;
 
@@ -533,7 +539,10 @@ return_type =
    only the parameters do. *)
 return_plain_type = [ "[" , ws , [ "dynamic" , ws ] , "]" , ws ] , returned_element_type ;
 
-returned_element_type = qualified_name , [ ws , type_arguments ] | "^" , ws , returned_element_type ;
+returned_element_type =
+    "map" , ws , "[" , ws , qualified_name , ws , "]" , ws , [ "[" , ws , "]" , ws ] ,
+    returned_element_type |
+    qualified_name , [ ws , type_arguments ] | "^" , ws , returned_element_type ;
 
 (* At least one statement. Blank lines are allowed before, between and after statements, and are
    not statements. The body is indented exactly one level, 4 spaces. A tab, or any other number of
@@ -737,9 +746,19 @@ indentation_5 = "                    " ;
    between them, as for `::`. Without a type the type of the variable is the type of the value.
    `x : Int = 5` gives the type. *)
 variable_definition =
-    name , ws , ":" , ws , [ type , ws ] , "=" , ws , expression |
+    name , ws , ":" , ws , [ type , ws ] , "=" , ws , ( map_literal | expression ) |
     name , ws , ":" , ws , type |
     results_definition ;
+
+(* A map literal, `map[Str]Int { "Alice" = 25, "Bob" = 30 }`, which is only the value of a new
+   variable: the type of the map, and its entries between braces, each a key, `=` and a value. The
+   entries are separated by commas, can be on lines of their own, and a comma can come after the
+   last one. *)
+map_literal = map_type , ws , "{" , gap , [ map_entries , gap ] , "}" ;
+
+map_entries = map_entry , { gap , "," , gap , map_entry } , [ gap , "," ] ;
+
+map_entry = expression , ws , "=" , ws , expression ;
 
 (* The values that a call of a procedure that returns several values gives, each with a name of its
    own: `quotient, remainder := divide(31, 4)`. The types are those of the values, so no type is
@@ -999,6 +1018,7 @@ keyword =
     "enum" | "not" | "and" | "or" | "foreign" | "import" | "type_info_of" | "type_of" |
     "union" | "match" |
     "case" | "defer" | "cast" | "context" | "transmute" | "package" | "dynamic" | "type_id" |
+    "map" |
     "attr" ;
 
 (* The words that are literals: the two values of a `Bool` and the null pointer. *)

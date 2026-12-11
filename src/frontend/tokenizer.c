@@ -687,6 +687,8 @@ static Token_Kind tokenizer_keyword_type(Str text) {
         return TOKEN_KIND_KEYWORD_FOREIGN;
     } else if (str_equals(text, STR("import"))) {
         return TOKEN_KIND_KEYWORD_IMPORT;
+    } else if (str_equals(text, STR("map"))) {
+        return TOKEN_KIND_KEYWORD_MAP;
     } else if (str_equals(text, STR("in"))) {
         return TOKEN_KIND_KEYWORD_IN;
     } else if (str_equals(text, STR("match"))) {

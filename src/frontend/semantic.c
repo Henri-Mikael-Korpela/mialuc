@@ -1415,6 +1415,9 @@ static bool semantic_call_type_arguments_check(Semantic_Analyzer *analyzer, Ast_
     bool is_make = procedure == AST_NODE_INDEX_NONE &&
                    analyzer->bindings[call].kind == SEMANTIC_BINDING_KIND_NONE &&
                    str_equals(name, STR("make"));
+    bool is_map = procedure == AST_NODE_INDEX_NONE &&
+                  analyzer->bindings[call].kind == SEMANTIC_BINDING_KIND_NONE &&
+                  str_equals(name, STR("map"));
 
     Ast_Node_Index parameter = AST_NODE_INDEX_NONE;
     if (is_explicit) {
@@ -1427,7 +1430,7 @@ static bool semantic_call_type_arguments_check(Semantic_Analyzer *analyzer, Ast_
         bool is_type = node->node_type == AST_NODE_TYPE_TYPE_NAME ||
                        node->node_type == AST_NODE_TYPE_ARRAY_TYPE ||
                        node->node_type == AST_NODE_TYPE_POINTER_TYPE;
-        bool is_type_wanted = (is_make && index == 0) ||
+        bool is_type_wanted = (is_make && index == 0) || (is_map && index < 2) ||
                               (parameter != AST_NODE_INDEX_NONE &&
                                ast_parameter_is_type(analyzer->nodes, parameter));
         if (is_type_wanted && node->node_type == AST_NODE_TYPE_IDENTIFIER) {
@@ -1650,7 +1653,9 @@ static bool semantic_fail(Semantic_Analyzer *analyzer, Semantic_Status status, S
 bool semantic_is_built_in_procedure(Str name) {
     assert(name.bytes != NULL);
 
-    return str_equals(name, STR("append")) || str_equals(name, STR("destroy")) ||
+    // `map` and `=` are the calls that a map literal is made of, see `parse_map_literal`.
+    return str_equals(name, STR("map")) || str_equals(name, STR("=")) ||
+           str_equals(name, STR("append")) || str_equals(name, STR("destroy")) ||
            str_equals(name, STR("try_int_to_byte")) || str_equals(name, STR("length_of")) ||
            str_equals(name, STR("make")) || str_equals(name, STR("last_element_of")) ||
            str_equals(name, STR("last_index_of")) ||

@@ -660,6 +660,11 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .help = "write a type for each type parameter between parentheses after the name of the "
                 "struct, as in 'Pair(Int)'",
     },
+    [ERROR_CODE_MAP_KEY_TYPE_INVALID] = {
+        .title = "'{detail}' cannot be the type of the keys of a map",
+        .note = "the type of the keys of a map is 'Str', an integer, 'Byte', 'Rune', 'Bool' or an "
+                "enum",
+    },
     [ERROR_CODE_STRUCT_NOT_POLYMORPHIC] = {
         .title = "'{subject}' gives type arguments to a type that is not a polymorphic struct",
         .note = "only a struct that has type parameters, as in 'struct($T: type_id)', takes type "
@@ -1873,6 +1878,9 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_PROCEDURE_NOT_CALLED:
         code = ERROR_CODE_PROCEDURE_NOT_CALLED;
+        break;
+    case SPECIALIZE_STATUS_MAP_KEY_TYPE_INVALID:
+        code = ERROR_CODE_MAP_KEY_TYPE_INVALID;
         break;
     case SPECIALIZE_STATUS_STRUCT_NOT_POLYMORPHIC:
         code = ERROR_CODE_STRUCT_NOT_POLYMORPHIC;

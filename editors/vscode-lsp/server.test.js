@@ -285,7 +285,7 @@ test("a name shows its type when the pointer rests on it", async () => {
         assert.match((await hover(measured + 1, 6)).contents.value, /number: Int/);
         assert.match((await hover(measured + 1, 14)).contents.value, /is_number: Bool/);
         assert.match((await hover(measured + 2, 12)).contents.value,
-                     /length_of: proc\(elements: \[N\]T \| \[dynamic\]T \| \[\]T \| Str\) Int/);
+                     /length_of: proc\(elements: \[N\]T \| \[dynamic\]T \| \[\]T \| Str \| map\[K\]V\) Int/);
 
         // A constant shows the value that was worked out, at its definition and where it is used,
         // such as the length of an array. A number is also in hexadecimal when it is 256 or more.
