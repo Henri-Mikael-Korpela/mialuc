@@ -198,6 +198,8 @@ static void         main_rune_arguments_print              (Str source, Ast_Node
                                                             Semantic_Binding const *callee_bindings,
                                                             size_t callee_node_count,
                                                             Ast_Node_Index callee_call);
+static void         main_map_types_write                   (char const *type, char *text,
+                                                            size_t text_size_bytes);
 static void         main_type_row_print                    (Str source, Str name,
                                                             char const *text, char const *note,
                                                             Str value, char const *plain_value,
@@ -2176,6 +2178,50 @@ static void main_rune_arguments_print(Str source, Ast_Node const *nodes,
 }
 
 /**
+ * Writes `type` to `text`, which has room for `text_size_bytes` bytes, with the type of a map as it
+ * is written in the source: specialization makes `map[Str]Int` the struct `mu.Map(Str, Int)` of the
+ * library, which is not what the program says. A text that does not fit is cut.
+ */
+static void main_map_types_write(char const *type, char *text, size_t text_size_bytes) {
+    assert(type != NULL);
+    assert(text_size_bytes > 0);
+
+    static char const prefix[] = "mu.Map(";
+    size_t const prefix_length = sizeof(prefix) - 1;
+    (void)snprintf(text, text_size_bytes, "%s", type);
+
+    // Each turn rewrites the first one, so a map that is a value of a map is rewritten in a later
+    // one. The text only becomes shorter, so it is rewritten where it is.
+    for (char *start = strstr(text, prefix); start != NULL; start = strstr(text, prefix)) {
+        char *comma = NULL;
+        char *end = NULL;
+        size_t depth = 0;
+        for (char *at = start + prefix_length; *at != '\0' && end == NULL; at += 1) {
+            if (*at == '(' || *at == '[') {
+                depth += 1;
+            } else if (depth > 0 && (*at == ')' || *at == ']')) {
+                depth -= 1;
+            } else if (depth == 0 && *at == ',') {
+                comma = at;
+            } else if (depth == 0 && *at == ')') {
+                end = at;
+            }
+        }
+        if (comma == NULL || end == NULL || comma[1] != ' ') {
+            return;
+        }
+        // `mu.Map(K, V)` becomes `map[K]V`, which is moved piece by piece towards the start.
+        size_t key_length = (size_t)(comma - (start + prefix_length));
+        size_t value_length = (size_t)(end - (comma + 2));
+        memcpy(start, "map[", 4);
+        memmove(start + 4, start + prefix_length, key_length);
+        start[4 + key_length] = ']';
+        memmove(start + 5 + key_length, comma + 2, value_length);
+        memmove(start + 5 + key_length + value_length, end + 1, strlen(end + 1) + 1);
+    }
+}
+
+/**
  * Prints the line of `dump-types` for the name `name`, a view of the source, with `text` as the
  * type, see `main_run_command_print_types`. A `note` that is not empty is a sixth field, and a
  * `value` that is not empty is a seventh, after a sixth that is then empty when there is no note,
@@ -2195,12 +2241,15 @@ static void main_type_row_print(Str source, Str name, char const *text, char con
     // The rows are about names that are close to each other, mostly further on in the source.
     static Str_Cursor cursor = {.offset = 0, .line = 1};
     Str_Position position = str_position_move(source, &cursor, name_offset);
+    char shown[1024];
+    main_map_types_write(text, shown, sizeof(shown));
     printf("%zu\t%zu\t%zu\t%.*s\t%s", position.line, position.column, name.length,
-           (int)name.length, (char const *)name.bytes, text);
+           (int)name.length, (char const *)name.bytes, shown);
     bool has_polymorphic = polymorphic[0] != '\0';
     if (note[0] != '\0' || value.bytes != NULL || plain_value[0] != '\0' || doc.bytes != NULL ||
         has_polymorphic) {
-        printf("\t%s", note);
+        main_map_types_write(note, shown, sizeof(shown));
+        printf("\t%s", shown);
     }
     if (value.bytes != NULL) {
         printf("\t");
@@ -2217,7 +2266,8 @@ static void main_type_row_print(Str source, Str name, char const *text, char con
         printf("\t");
     }
     if (has_polymorphic) {
-        printf("\t%s", polymorphic);
+        main_map_types_write(polymorphic, shown, sizeof(shown));
+        printf("\t%s", shown);
     }
     printf("\n");
 }

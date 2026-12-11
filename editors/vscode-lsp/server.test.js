@@ -1001,3 +1001,36 @@ test("a contextless procedure says so in its signature", async () => {
         assert.strictEqual((await request("shutdown", null)).result, null);
     });
 });
+
+test("the type of a map is shown as it is written", async () => {
+    await withServer(async (request, notify) => {
+        await request("initialize", {
+            processId: null,
+            rootUri: null,
+            capabilities: {},
+            initializationOptions: { compilerPath: COMPILER },
+        });
+        notify("initialized", {});
+
+        const uri = "file:///maps.mu";
+        const text = [
+            "package maps",
+            "",
+            "count :: proc(ages: ^map[Str]map[Int]Bool) Int ->",
+            "    return length_of(ages^)",
+            "",
+        ].join("\n");
+        notify("textDocument/didOpen", {
+            textDocument: { uri, languageId: "mialu", version: 1, text },
+        });
+        const hover = async (line, character) =>
+            (await request("textDocument/hover", {
+                textDocument: { uri },
+                position: { line, character },
+            })).result.contents.value;
+
+        assert.match(await hover(2, 1), /count: proc\(ages: \^map\[Str\]map\[Int\]Bool\) Int/);
+        assert.match(await hover(2, 15), /ages: \^map\[Str\]map\[Int\]Bool/);
+    });
+});
+

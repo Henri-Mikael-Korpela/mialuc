@@ -533,21 +533,7 @@
                     }
                 },
                 {
-                    "comment": "The type of the keys of a map, as in map[Str]Int.",
-                    "match": "\\b(map)\\b[ \\t]*(\\[)[ \\t]*([A-Za-z_][A-Za-z0-9_.]*)",
-                    "captures": {
-                        "1": {
-                            "name": "storage.type.map.mialu"
-                        },
-                        "3": {
-                            "name": "entity.name.type.mialu",
-                            "patterns": [
-                                {
-                                    "include": "#primitive-types"
-                                }
-                            ]
-                        }
-                    }
+                    "include": "#map-key-types"
                 },
                 {
                     "comment": "The type that cast converts to, as in cast(Int)b, or transmute, as in transmute(Str)b.",
@@ -584,6 +570,23 @@
                     }
                 }
             ]
+        },
+        "map-key-types": {
+            "comment": "The type of the keys of a map, as in map[Str]Int.",
+            "match": "\\b(map)\\b[ \\t]*(\\[)[ \\t]*([A-Za-z_][A-Za-z0-9_.]*)",
+            "captures": {
+                "1": {
+                    "name": "storage.type.map.mialu"
+                },
+                "3": {
+                    "name": "entity.name.type.mialu",
+                    "patterns": [
+                        {
+                            "include": "#primitive-types"
+                        }
+                    ]
+                }
+            }
         },
         "type-positions": {
             "comment": "The places in which a name is a type: after the colon of a type separator, as in x: Int, after a ^ of a pointer type, after the ] of an array type or of a slice type, after the ) of a procedure, as its return type, and before the { of a struct literal, as in Person { age = 30 }. The colon of a slice, as in a[1:4], is inside brackets, where these rules are not in use, so its upper bound is not taken for a type. The colon rule comes before the operators, so it takes the colon as well.",
@@ -715,6 +718,9 @@
                     "include": "#strings"
                 },
                 {
+                    "include": "#type-parameters"
+                },
+                {
                     "include": "#array-brackets"
                 },
                 {
@@ -735,7 +741,7 @@
             ]
         },
         "procedure-types": {
-            "comment": "The parameters of a procedure, or of a pointer to one. A name that is not followed by a colon is a type, as in the Int of proc(Int) Int, and a name that is followed by one is the name of a parameter, as in the a of proc(a: Int) Int.",
+            "comment": "A map type, as in m: map[Str]Int, is colored as it is elsewhere. The parameters of a procedure, or of a pointer to one. A name that is not followed by a colon is a type, as in the Int of proc(Int) Int, and a name that is followed by one is the name of a parameter, as in the a of proc(a: Int) Int.",
             "begin": "\\b(proc)\\b[ \\t]*(\\()",
             "beginCaptures": {
                 "1": {
@@ -749,6 +755,12 @@
                 },
                 {
                     "include": "#procedure-types"
+                },
+                {
+                    "include": "#map-key-types"
+                },
+                {
+                    "include": "#reserved-words"
                 },
                 {
                     "include": "#array-brackets"
