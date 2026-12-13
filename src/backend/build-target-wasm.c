@@ -943,6 +943,8 @@ static Wasm_Type       wasm_type_make_narrow                  (Wasm_Value_Type k
 static Constant_Type   wasm_integer_constant_type             (Wasm_Type type);
 static Wasm_Type       wasm_converted_type                    (Constant_Type type);
 static bool            wasm_cast_fits                         (Wasm_Type source, Wasm_Type target);
+static bool            wasm_enum_cast_fits                    (Wasm_Builder const *builder,
+                                                               Wasm_Type source, Wasm_Type target);
 static void            wasm_wrap_write                        (Wasm_Builder *builder,
                                                                Ast_Node_Index procedure,
                                                                Wasm_Type type, bool is_division);
@@ -6016,6 +6018,34 @@ static Str wasm_expression_subject(Wasm_Builder const *builder, Ast_Node_Index d
  * a `Bool`, a `Byte`, a `Rune` or an integer, whose lowest and highest numbers are in the range of
  * the target.
  */
+/**
+ * Returns whether every member of the enum `source` has a number that fits the integer type
+ * `target`. The members are numbered from 0 in order, so the largest number is the count of the
+ * members less one, and the smallest is 0. A number of an enum is an `I64`, so a cast to `Int`,
+ * `I64` or `U64` keeps it, and a cast to a type of 32 bits or fewer wraps it, which is exact when
+ * the number fits.
+ */
+static bool wasm_enum_cast_fits(Wasm_Builder const *builder, Wasm_Type source, Wasm_Type target) {
+    assert(source.kind == WASM_VALUE_TYPE_ENUM);
+
+    int64_t highest = (int64_t)ast_enum_member_count(builder->nodes, source.definition) - 1;
+    int64_t target_lowest = 0;
+    int64_t target_highest = 0;
+    if (target.kind == WASM_VALUE_TYPE_INT || target.kind == WASM_VALUE_TYPE_I64 ||
+        target.kind == WASM_VALUE_TYPE_U64) {
+        return true;
+    }
+    if (target.kind == WASM_VALUE_TYPE_BYTE) {
+        target_highest = UINT8_MAX;
+    } else if (target.kind == WASM_VALUE_TYPE_I32 || target.kind == WASM_VALUE_TYPE_U32) {
+        (void)constant_type_range(wasm_integer_constant_type(target), &target_lowest,
+                                  &target_highest);
+    } else {
+        return false;
+    }
+    return highest <= target_highest && 0 >= target_lowest;
+}
+
 static bool wasm_cast_fits(Wasm_Type source, Wasm_Type target) {
     int64_t lowest = 0;
     int64_t highest = 0;
@@ -6124,8 +6154,12 @@ static bool wasm_build_code_section_body_operands(Wasm_Builder *builder, Ast_Nod
     }
     if (node->node_type == AST_NODE_TYPE_CAST) {
         assert(right == left);
-        if (not wasm_cast_is_valid(wasm_cast_target(builder, operation),
-                                   wasm_expression_type(builder, left))) {
+        Wasm_Type target = wasm_cast_target(builder, operation);
+        Wasm_Type source = wasm_expression_type(builder, left);
+        bool is_valid = source.kind == WASM_VALUE_TYPE_ENUM
+                            ? wasm_enum_cast_fits(builder, source, target)
+                            : wasm_cast_is_valid(target, source);
+        if (not is_valid) {
             return wasm_fail(builder, WASM_BUILD_STATUS_CAST_INVALID,
                              node->payload.cast.type_name);
         }
@@ -7027,7 +7061,10 @@ static void wasm_cast_write(Wasm_Builder *builder, Ast_Node_Index cast) {
         target.kind == WASM_VALUE_TYPE_BYTE) {
         // A `Byte`, a `Bool`, a `Rune`, an `I32` and a `U32` are 32-bit integers, and the number of
         // a byte is the same in an `I32`, as in a `Rune`. A `Bool` and a `C_Bool` are 0 or 1 in the
-        // same way.
+        // same way. An enum is an `I64`, whose number fits the type, see `wasm_enum_cast_fits`.
+        if (source.kind == WASM_VALUE_TYPE_ENUM) {
+            wasm_write_byte(&builder->writer, WASM_OPCODE_I32_WRAP_I64);
+        }
         return;
     }
     if (target.kind == WASM_VALUE_TYPE_INT || target.kind == WASM_VALUE_TYPE_I64 ||
@@ -7039,7 +7076,7 @@ static void wasm_cast_write(Wasm_Builder *builder, Ast_Node_Index cast) {
         } else if (source.kind == WASM_VALUE_TYPE_F64) {
             wasm_write_byte(&builder->writer, WASM_OPCODE_I64_TRUNC_F64_S);
         } else if (source.kind != WASM_VALUE_TYPE_INT && source.kind != WASM_VALUE_TYPE_I64 &&
-                   source.kind != WASM_VALUE_TYPE_U64) {
+                   source.kind != WASM_VALUE_TYPE_U64 && source.kind != WASM_VALUE_TYPE_ENUM) {
             // A `Byte`, a `Bool`, a `Rune` and a `U32` are 32-bit integers that are not negative.
             wasm_write_byte(&builder->writer, WASM_OPCODE_I64_EXTEND_I32_U);
         }

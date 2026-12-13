@@ -645,6 +645,18 @@ bool ast_names_are_equal(Ast_Node const *nodes, Ast_Node_Index first, Ast_Node_I
                       nodes[second].payload.identifier.name);
 }
 
+size_t ast_enum_member_count(Ast_Node const *nodes, Ast_Node_Index enum_node) {
+    assert(nodes != NULL);
+    assert(nodes[enum_node].node_type == AST_NODE_TYPE_ENUM_TYPE);
+
+    size_t count = 0;
+    for (Ast_Node_Index member = nodes[enum_node].first_child; member != AST_NODE_INDEX_NONE;
+         member = nodes[member].next_sibling) {
+        count += 1;
+    }
+    return count;
+}
+
 Str ast_definition_name(Ast_Node const *definition) {
     assert(definition != NULL);
     assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION ||

@@ -143,7 +143,8 @@
      - `cast(Type)` converts between the types that have a conversion: the type is `Int` and the
        value a `Byte`, a `Bool`, an `Int`, a `Rune` or a float, or the type is a float and the value
        a `Byte`, an `Int` or a float, or the type is `Rune` and the value a `Byte` or a `Rune`, or
-       the type is `[4]Byte` and the value a `Rune`. The grammar takes any name as the type.
+       the type is `[4]Byte` and the value a `Rune`, or the value is an enum and the type an integer
+       that holds the number of every member. The grammar takes any name as the type.
        The cast of a rune literal, or of a constant that is one, to `Int`, `I32`, `I64`, `U32`,
        `U64` or `Byte` is a constant, which gives the code point, such as `cast(Int)' '`.
        An untyped integer from 0 to 255 is a `Byte` where a `Byte` is wanted, and any other

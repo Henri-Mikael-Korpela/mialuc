@@ -1229,6 +1229,7 @@ A cast to `Int` of a `Byte`, a `Bool`, an `I32`, an `I64` or a `Rune` never lose
 | `Byte` | `Rune` | The character with that code point, one of the first 256, which are the ones of Latin-1: 65 is `'A'`, and 233 is `'é'`. |
 | `Rune` | `Rune` | The same character. |
 | `Rune` | `[4]Byte` | The UTF-8 encoding of the character, which is 1 to 4 bytes, followed by as many zero bytes as it takes to make 4, see below. |
+| An [enum](#enumerations) | `Int`, `I64`, `U64`, `I32`, `U32`, `Byte`, or an integer of 8 or 16 bits | The number of the member, counted from 0 in the order of the definition, so `cast(Int)Color.BLUE` is 2 for `Color` with RED, GREEN and BLUE. The largest member must fit the type, which is the count of the members less one, so a `Byte` takes an enum of at most 256 members, and an `I8` one of at most 128. A number that a [bitwise operator](#bitwise-operators) makes of members is not checked, and it fits too, since the range of every one of these types is one less than a power of two. |
 | `F32` or `F64` | `Int` | The number with its fraction dropped, truncated toward zero, so `-3.75` is -3. The program stops for a number that is not in the range of an `Int`, and for not a number. |
 | `Byte` | `F32` or `F64` | The number of the byte, exactly. |
 | `I32` | `F32` | The nearest `F32`, which is the number itself when it has at most 24 significant bits. |
@@ -2562,7 +2563,7 @@ Color :: enum Int ->
     BLUE
 ```
 
-Each member is a name on a line of its own. An enum must have at least one member, and no two members have the same name. The members are numbered in the order of the definition, from `0`, so in the example above RED is 0, GREEN is 1 and BLUE is 2.
+Each member is a name on a line of its own. An enum must have at least one member, and no two members have the same name. The members are numbered in the order of the definition, from `0`, so in the example above RED is 0, GREEN is 1 and BLUE is 2. A member is cast to an integer with `cast`, so `cast(Int)Color.BLUE` is 2, see [Casts](#casts).
 
 `Int` is the only type that the values of an enum can have for now.
 
@@ -2582,7 +2583,7 @@ For convenience, the name of the enum can be automatically deduced and therefore
 - In a struct object initialization:
     - Example: `car_model := Car_Model { color = .RED, }`
 
-> **Lessons learnt from C** In C, an enum is an integer in disguise: any `int` can be given to a variable of an enum type, members of different enums can be compared and mixed, and a member can be used in arithmetic. So the type says very little about what a value can be. In Mialu, an enum is a type of its own that is not converted to or from an `Int`, so a value of an enum type is one of its members, unless it is the result of a [bitwise operator](#bitwise-operators), which combines their numbers where the program says so.
+> **Lessons learnt from C** In C, an enum is an integer in disguise: any `int` can be given to a variable of an enum type, members of different enums can be compared and mixed, and a member can be used in arithmetic. So the type says very little about what a value can be. In Mialu, an enum is a type of its own, and a value of an enum type is one of its members, unless it is the result of a [bitwise operator](#bitwise-operators), which combines their numbers where the program says so. An enum is never made from an integer, but it can be [cast](#casts) to an integer that holds every one of its numbers, which is how a number of a member is read.
 
 Enum members don't have any order, so comparing enum values with `<`, `<=`, `>` and `>=` results in an error.
 

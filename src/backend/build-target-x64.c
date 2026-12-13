@@ -930,6 +930,8 @@ static size_t x64_type_scalar_bytes(X64_Type type);
 static X64_Type x64_type_make_narrow(X64_Type_Kind kind, uint8_t bytes);
 static X64_Type x64_converted_type(Constant_Type type);
 static bool x64_cast_fits(X64_Type source, X64_Type target);
+static bool x64_enum_cast_fits           (X64_Builder const *builder, X64_Type source,
+                                                  X64_Type target);
 static bool x64_type_is_narrow_number(X64_Type type);
 static void x64_narrow_load(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
 static void x64_scalar_store(X64_Builder *builder, X64_Type type, byte base, int32_t offset);
@@ -5792,6 +5794,34 @@ static bool x64_transmute_write(X64_Builder *builder, X64_Expression_Frame const
  * a `Bool`, a `Byte`, a `Rune` or an integer, whose lowest and highest numbers are in the range of
  * the target.
  */
+/**
+ * Returns whether every member of the enum `source` has a number that fits the integer type
+ * `target`. The members are numbered from 0 in order, so the largest number is the count of the
+ * members less one, and the smallest is 0. The number of an enum value is the word that holds it,
+ * so a cast to a type that holds every number of the members keeps that word as it is.
+ */
+static bool x64_enum_cast_fits(X64_Builder const *builder, X64_Type source, X64_Type target) {
+    assert(source.kind == X64_TYPE_KIND_ENUM);
+
+    int64_t highest = (int64_t)ast_enum_member_count(builder->nodes, source.definition) - 1;
+    int64_t target_lowest = 0;
+    int64_t target_highest = 0;
+    if (target.kind == X64_TYPE_KIND_INT || target.kind == X64_TYPE_KIND_I64 ||
+        target.kind == X64_TYPE_KIND_U64) {
+        return true;
+    }
+    if (target.kind == X64_TYPE_KIND_BYTE) {
+        target_highest = UINT8_MAX;
+    } else if (target.kind == X64_TYPE_KIND_I32 || target.kind == X64_TYPE_KIND_U32) {
+        X64_Type plain = target;
+        plain.is_c = false;
+        (void)constant_type_range(x64_integer_constant_type(plain), &target_lowest, &target_highest);
+    } else {
+        return false;
+    }
+    return highest <= target_highest && 0 >= target_lowest;
+}
+
 static bool x64_cast_fits(X64_Type source, X64_Type target) {
     int64_t lowest = 0;
     int64_t highest = 0;
@@ -5820,7 +5850,7 @@ static bool x64_cast_fits(X64_Type source, X64_Type target) {
 
 /**
  * Writes the cast of `frame`, whose operand is on the stack of values: a `Byte`, a `Bool` or an
- * `Int` is cast to an `Int`. A `Byte` and a `Bool` are numbers in a whole word, from 0 to 255 and
+ * `Int` is cast to an `Int`, and an enum is cast to an integer whose range holds its members. A `Byte` and a `Bool` are numbers in a whole word, from 0 to 255 and
  * from 0 to 1, which are the same numbers as `Int` values, so the value stays where it is and no
  * instruction is needed. Returns false after it recorded an error.
  */
@@ -5844,6 +5874,7 @@ static bool x64_cast_write(X64_Builder *builder, X64_Expression_Frame const *fra
     bool is_valid = (target.kind == X64_TYPE_KIND_U64 &&
                      (is_integer_source || source.kind == X64_TYPE_KIND_RUNE)) ||
                     is_fitting ||
+                    (source.kind == X64_TYPE_KIND_ENUM && x64_enum_cast_fits(builder, source, target)) ||
                     (target.kind == X64_TYPE_KIND_BYTE && source.kind == X64_TYPE_KIND_U32 &&
                      source.narrow_bytes == 1) ||
                     (target.kind == X64_TYPE_KIND_I64 &&
