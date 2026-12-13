@@ -493,6 +493,33 @@ static char const AST_ALLOCATOR_TYPE_NAME[] = "Allocator";
 
 static char const AST_ALLOCATOR_FIELD_NAME[] = "allocator";
 
+// Told from names of a source by where their bytes are, like the names above.
+static char const AST_VECTOR_TYPE_NAMES[][5] = {"Vec2", "Vec3", "Vec4"};
+// The components have names that a program cannot write, so that they are reached by subscript.
+static char const AST_VECTOR_FIELD_NAMES[][2] = {"0", "1", "2", "3"};
+
+Str ast_vector_type_name(size_t dimension) {
+    assert(dimension >= AST_VECTOR_DIMENSION_MIN && dimension <= AST_VECTOR_DIMENSION_MAX);
+
+    return str_make(AST_VECTOR_TYPE_NAMES[dimension - AST_VECTOR_DIMENSION_MIN], 4);
+}
+
+size_t ast_vector_dimension(Str name) {
+    for (size_t dimension = AST_VECTOR_DIMENSION_MIN; dimension <= AST_VECTOR_DIMENSION_MAX;
+         dimension += 1) {
+        if (str_equals(name, ast_vector_type_name(dimension))) {
+            return dimension;
+        }
+    }
+    return 0;
+}
+
+Str ast_vector_field_name(size_t index) {
+    assert(index < AST_VECTOR_DIMENSION_MAX);
+
+    return str_make(AST_VECTOR_FIELD_NAMES[index], 1);
+}
+
 Str ast_allocator_field_name(void) {
     return str_make(AST_ALLOCATOR_FIELD_NAME, sizeof(AST_ALLOCATOR_FIELD_NAME) - 1);
 }
@@ -533,7 +560,8 @@ bool ast_definition_is_context_type(Ast_Node const *definition) {
     char const *bytes = definition->payload.constant_definition.name.bytes;
     return bytes == AST_CONTEXT_TYPE_NAME || bytes == AST_ARENA_ALLOCATOR_TYPE_NAME ||
            bytes == AST_GENERAL_PURPOSE_ALLOCATOR_TYPE_NAME ||
-           bytes == AST_ALLOCATOR_TYPE_NAME;
+           bytes == AST_ALLOCATOR_TYPE_NAME || bytes == AST_VECTOR_TYPE_NAMES[0] ||
+           bytes == AST_VECTOR_TYPE_NAMES[1] || bytes == AST_VECTOR_TYPE_NAMES[2];
 }
 
 bool ast_parameter_is_context(Ast_Node const *parameter) {

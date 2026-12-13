@@ -1016,6 +1016,25 @@ Str ast_general_purpose_allocator_type_name(void);
 Str ast_allocator_type_name(void);
 
 /**
+ * The built-in vector types are `Vec2`, `Vec3` and `Vec4`, whose dimensions are from
+ * `AST_VECTOR_DIMENSION_MIN` to `AST_VECTOR_DIMENSION_MAX`. They are structs of `F64` components
+ * that the parser adds to every file, like the types of the hidden context.
+ */
+enum {
+    AST_VECTOR_DIMENSION_MIN = 2,
+    AST_VECTOR_DIMENSION_MAX = 4
+};
+
+/** Returns the name of the vector type of `dimension` components. */
+Str ast_vector_type_name(size_t dimension);
+
+/** Returns the dimension of the vector type that is named `name`, or 0 when it names none. */
+size_t ast_vector_dimension(Str name);
+
+/** Returns the name of the field of a vector that holds the component `index`, from 0. */
+Str ast_vector_field_name(size_t index);
+
+/**
  * Returns whether `definition`, an `AST_NODE_TYPE_CONSTANT_DEFINITION`, is one of the types of the
  * hidden context that the parser adds to every file, which are the same in every package, and which
  * the program has once.

@@ -181,6 +181,9 @@ static bool           parse_procedure_body     (Parser *parser, Ast_Node_Index p
 static bool           parse_procedure_return_type(Parser *parser, Ast_Node_Index procedure);
 static bool           parse_procedure_parameters(Parser *parser, Ast_Node_Index procedure);
 static bool           parse_context_types_append(Parser *parser, Ast_Node_Index module);
+static bool           parse_vector_types_append (Parser *parser, Ast_Node_Index module);
+static bool           parse_vector_components   (Parser *parser, Ast_Node_Index literal,
+                                                 size_t dimension);
 static Ast_Node_Index parse_context_argument_make(Parser *parser);
 static bool parse_link_name_argument(Parser *parser, Str *link_name);
 static bool parse_procedure_attributes(Parser *parser, uint32_t *attributes, Str *link_name);
@@ -485,6 +488,90 @@ static bool parse_context_types_append(Parser *parser, Ast_Node_Index module) {
         }
     }
 
+    return parse_vector_types_append(parser, module);
+}
+
+/**
+ * Appends the definitions of the vector types, `Vec2`, `Vec3` and `Vec4`, to `module`. Each is a
+ * struct with an `F64` for each component, so that a vector is a value: it is copied when it is
+ * assigned, passed or returned, and laid out as a C struct of doubles. Returns false after it
+ * recorded an error.
+ */
+static bool parse_vector_types_append(Parser *parser, Ast_Node_Index module) {
+    for (size_t dimension = AST_VECTOR_DIMENSION_MIN; dimension <= AST_VECTOR_DIMENSION_MAX;
+         dimension += 1) {
+        Ast_Node_Index definition = parse_node_make(parser, AST_NODE_TYPE_CONSTANT_DEFINITION);
+        if (definition == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parser->nodes[definition].payload.constant_definition.name =
+            ast_vector_type_name(dimension);
+        parse_node_append_child(parser, module, definition);
+
+        Ast_Node_Index struct_type = parse_node_make(parser, AST_NODE_TYPE_STRUCT_TYPE);
+        if (struct_type == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parse_node_append_child(parser, definition, struct_type);
+
+        for (size_t i = 0; i < dimension; i += 1) {
+            Ast_Node_Index field = parse_node_make(parser, AST_NODE_TYPE_FIELD);
+            if (field == AST_NODE_INDEX_NONE) {
+                return false;
+            }
+            parser->nodes[field].payload.field.name = ast_vector_field_name(i);
+            parse_node_append_child(parser, struct_type, field);
+            if (not parse_type_name_append(parser, field, STR("F64"))) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Parses the components of a vector literal, `Vec3 { 1.0, 2.0, 3.0 }`, from after the brace up to
+ * the closing brace, which is not consumed. Each becomes the initializer of its component, and
+ * there are as many as the vector has. Returns false after it recorded an error.
+ */
+static bool parse_vector_components(Parser *parser, Ast_Node_Index literal, size_t dimension) {
+    size_t count = 0;
+    // Every component consumes a token, so there are fewer of them than tokens.
+    for (size_t i = 0; i < parser->token_count; i += 1) {
+        parse_skip_indentation(parser);
+        if (parse_token_current(parser)->kind == TOKEN_KIND_BRACE_RIGHT) {
+            break;
+        }
+        if (count == dimension) {
+            parse_fail(parser, STR("'}', as the vector has no more components"));
+            return false;
+        }
+        Ast_Node_Index initializer = parse_node_make(parser, AST_NODE_TYPE_FIELD_INITIALIZER);
+        if (initializer == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parser->nodes[initializer].payload.field_initializer.name = ast_vector_field_name(count);
+        parse_node_append_child(parser, literal, initializer);
+        Ast_Node_Index value = parse_expression(parser);
+        if (value == AST_NODE_INDEX_NONE) {
+            return false;
+        }
+        parse_node_append_child(parser, initializer, value);
+        count += 1;
+
+        parse_skip_indentation(parser);
+        if (parse_token_current(parser)->kind != TOKEN_KIND_COMMA) {
+            break;
+        }
+        parse_token_advance(parser);
+    }
+    // A literal of no components has all of them zero, as an empty struct literal does.
+    if (count > 0 && count < dimension) {
+        parse_skip_indentation(parser);
+        parse_fail(parser, STR("a value for every component of the vector"));
+        return false;
+    }
     return true;
 }
 
@@ -3840,9 +3927,15 @@ static Ast_Node_Index parse_struct_literal(Parser *parser) {
         return AST_NODE_INDEX_NONE;
     }
 
-    // Every field consumes a token, so there are fewer fields than tokens, which bounds the loop.
+    // The components of a vector are given in order, without names.
+    size_t dimension = ast_vector_dimension(name);
     parser->literal_depth += 1;
-    for (size_t i = 0; i < parser->token_count; i += 1) {
+    if (dimension != 0 && not parse_vector_components(parser, literal, dimension)) {
+        return AST_NODE_INDEX_NONE;
+    }
+
+    // Every field consumes a token, so there are fewer fields than tokens, which bounds the loop.
+    for (size_t i = 0; dimension == 0 && i < parser->token_count; i += 1) {
         parse_skip_indentation(parser);
         if (parse_token_current(parser)->kind == TOKEN_KIND_BRACE_RIGHT) {
             break;

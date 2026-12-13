@@ -1,0 +1,10 @@
+error[E0471]: a component that is picked when the program runs is not changed with '+=' or another compound assignment
+ --> test-code/errors/front/E0471-vector-compound-assignment.mu:6:6
+  |
+4 |     v := Vec2 { 1, 2 }
+5 |     i := 0
+6 |     v[i] += 1.0
+  |      ^
+7 |     return 0
+  |
+  = help: read the component and set the new one, as in 'v[i] = v[i] + 1.0'

@@ -178,6 +178,8 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0467 | 'type' cannot be the type of the keys of a map | The keys of a `map[K]V` are `Str`, an integer, `Byte`, `Rune`, `Bool` or an enum. |
 | E0468 | the value of a key of a map is not changed with '+=' or another compound assignment | Write `m[key] = m[key] + 1`. |
 | E0469 | 'delete_key' takes the address of a map and a key | Write `delete_key(@m, key)`. |
+| E0470 | the vector has no component at this index | The components of a `Vec2`, `Vec3` or `Vec4` are numbered from 0. |
+| E0471 | a component that is picked when the program runs is not changed with '+=' or another compound assignment | Write `v[i] = v[i] + 1.0`. |
 
 ## E0501 - E0599: what both targets reject
 

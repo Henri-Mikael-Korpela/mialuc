@@ -76,6 +76,18 @@ typedef enum {
      */
     SPECIALIZE_STATUS_MAP_COMPOUND_ASSIGNMENT,
     /**
+     * A component of a vector that is picked by an index that is only known when the program runs
+     * is changed with `+=` or another compound assignment.
+     * The subject is the `[` of the subscript.
+     */
+    SPECIALIZE_STATUS_VECTOR_COMPOUND_ASSIGNMENT,
+    /**
+     * A subscript of a vector with an index that is known when the program is compiled and that
+     * the vector has no component at.
+     * The subject is the `[` of the subscript and `number` the dimension of the vector.
+     */
+    SPECIALIZE_STATUS_VECTOR_INDEX_OUT_OF_RANGE,
+    /**
      * The type of the keys of a map is not one that a map can have.
      * The subject is the type of the map, or the type of the keys of a literal, and `detail` the
      * type of the keys.

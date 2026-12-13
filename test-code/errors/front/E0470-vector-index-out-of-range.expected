@@ -1,0 +1,10 @@
+error[E0470]: the vector has no component at this index
+ --> test-code/errors/front/E0470-vector-index-out-of-range.mu:5:11
+  |
+3 | main :: proc() Int ->
+4 |     v := Vec2 { 1, 2 }
+5 |     x := v[2]
+  |           ^
+6 |     return 0
+  |
+  = help: the components of a vector are numbered from 0, so a 'Vec3' has 0, 1 and 2

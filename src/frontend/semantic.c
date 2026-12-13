@@ -49,6 +49,7 @@ typedef struct {
 static void             semantic_address_of_resolve (Semantic_Analyzer *analyzer,
                                                      Ast_Node_Index address_of);
 static bool             semantic_array_lengths_resolve(Semantic_Analyzer *analyzer);
+static void semantic_vector_components_convert(Semantic_Analyzer *analyzer);
 static bool             semantic_attribute_types_check(Semantic_Analyzer *analyzer);
 static bool             semantic_attribute_use_check(Semantic_Analyzer *analyzer,
                                                      Ast_Node_Index use,
@@ -211,6 +212,9 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
     if (is_ok) {
         is_ok = semantic_array_lengths_resolve(&analyzer);
     }
+    if (is_ok) {
+        semantic_vector_components_convert(&analyzer);
+    }
 
     // Nothing is handed out when there was an error, because the tables are only partly filled.
     size_t length = 0;
@@ -228,6 +232,31 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
         .subject = analyzer.subject,
         .status = analyzer.status,
     };
+}
+
+/**
+ * Makes floats of the integers that are known when the program is compiled and that are given as
+ * components of a vector literal, so that `Vec2 { 4, 8 }` needs no `4.0`. An integer is not
+ * converted to a float anywhere else, and neither is one here that is only known when the program
+ * runs.
+ */
+static void semantic_vector_components_convert(Semantic_Analyzer *analyzer) {
+    for (Ast_Node_Index node = 0; node < analyzer->node_count; node += 1) {
+        Ast_Node const *literal = &analyzer->nodes[node];
+        if (literal->node_type != AST_NODE_TYPE_STRUCT_LITERAL ||
+            ast_vector_dimension(literal->payload.struct_literal.name) == 0) {
+            continue;
+        }
+        for (Ast_Node_Index field = literal->first_child; field != AST_NODE_INDEX_NONE;
+             field = analyzer->nodes[field].next_sibling) {
+            Constant_Value *value = &analyzer->constants[analyzer->nodes[field].first_child];
+            if (value->status == CONSTANT_STATUS_OK &&
+                value->type == CONSTANT_TYPE_UNTYPED_INTEGER) {
+                value->floating = (double)value->integer;
+                value->type = CONSTANT_TYPE_UNTYPED_FLOAT;
+            }
+        }
+    }
 }
 
 /**

@@ -1,0 +1,20 @@
+a[0]
+a[1]
+b[0]
+b[1]
+b[2]
+zero[3]
+c[1]
+a[0] after assignment
+a[1] after +=
+a[i] after assignment
+a[0] kept
+sum_of_components(b)
+result of a call
+copy is separate
+the copy
+field of a struct
+other field
+element of an array
+other element
+exit code: 0

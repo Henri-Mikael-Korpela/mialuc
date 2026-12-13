@@ -62,6 +62,9 @@
   - [Setting the value of a key](#setting-the-value-of-a-key)
   - [Removing an entry](#removing-an-entry)
   - [How a map works](#how-a-map-works)
+- [Vectors](#vectors)
+  - [Components](#components)
+  - [Vectors as values](#vectors-as-values)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
   - [Structs](#structs)
@@ -2444,6 +2447,37 @@ without_bob :: proc() Int ->
 A map is a hash table, which is written in Mialu in [mu:map](../src/mialu-std/map.mu) and is added to a program that uses `map`, with no import. It uses open addressing with Robin Hood hashing: the entries are in one block of memory, an entry whose place is taken goes to one after it, and an entry that is further from its place than another takes the other's place, so that every search is short. The table doubles before it is more than three quarters full. Removing a key moves the entries after it one place back, so no trace of it is left to make later searches longer. The table does not become smaller. The hash is a modified 64-bit FNV-1a hash of the bytes of the key: its highest bit is cleared, and a hash of zero is 1, since zero marks an empty place.
 
 The order of the keys of a map is not something that a program can rely on. There is no way to go through the keys of a map yet.
+
+## Vectors
+
+`Vec2`, `Vec3` and `Vec4` are built-in vector types of 2, 3 and 4 components, which are `F64`. A program does not define or import them, and it cannot define types of its own with these names.
+
+A vector literal gives the components in order, without names. It gives every component, or none, which makes them all zero:
+
+```mialu
+velocity := Vec2 { 4, 8 }
+position := Vec3 { 1.5, 0.0, -2.5 }
+origin := Vec4 {}
+```
+
+An integer that is known when the program is compiled, such as `4` above, becomes a float in a vector literal. An integer variable does not, and is converted with [`cast(F64)`](#casts).
+
+### Components
+
+A component is reached with a subscript, whose index is an `Int` that counts from 0, and can be read and assigned:
+
+```mialu
+velocity := Vec2 { 4, 8 }
+x := velocity[0] // 4.0
+velocity[1] = 2.0
+velocity[1] += 1.0
+```
+
+An index that is known when the program is compiled and that the vector has no component at is an error. An index that is only known when the program runs is checked then, and the program stops when it is out of range. A component that such an index picks is assigned with `=`, and not with `+=` or another compound assignment, and its address cannot be taken.
+
+### Vectors as values
+
+A vector is a value, like a [struct](#structs): it is copied when it is assigned to a variable, passed to a procedure or returned by one, and it can be a field of a struct and an element of an array. In memory it is its components one after the other, as a C struct of doubles is.
 
 ## Custom data types
 

@@ -253,6 +253,16 @@ static bool             specialize_map_read            (Specializer *specializer
                                                         Str procedure);
 static bool             specialize_map_write           (Specializer *specializer,
                                                         Ast_Node_Index assignment);
+static size_t           specialize_vector_dimension(Specializer const *specializer,
+                                                    Ast_Node_Index expression);
+static Str              specialize_vector_procedure(size_t dimension, char const *operation);
+static bool             specialize_vector_field(Specializer *specializer, Ast_Node_Index subscript,
+                                                size_t dimension, bool *is_field);
+static bool             specialize_vector_read(Specializer *specializer, Ast_Node_Index subscript,
+                                               size_t dimension);
+static bool             specialize_vector_write(Specializer *specializer, Ast_Node_Index assignment,
+                                                size_t dimension);
+static bool             specialize_takes_address(Str name);
 static void             specialize_map_write_link      (Specializer *specializer,
                                                         Ast_Node_Index assignment);
 static bool             specialize_has_address         (Specializer const *specializer,
@@ -675,6 +685,14 @@ static bool specialize_round_scan(Specializer *specializer) {
                 // target of an assignment comes after it.
                 Ast_Node_Index target = current->first_child;
                 if (nodes[target].node_type == AST_NODE_TYPE_SUBSCRIPT) {
+                    size_t dimension =
+                        specialize_vector_dimension(specializer, nodes[target].first_child);
+                    if (dimension != 0) {
+                        if (not specialize_vector_write(specializer, node, dimension)) {
+                            return false;
+                        }
+                        break;
+                    }
                     specializer->rewrites[target] =
                         (Str){.bytes = NULL, .length = SPECIALIZE_REWRITE_CONSUMED};
                     if (not specialize_map_write(specializer, node)) {
@@ -683,12 +701,20 @@ static bool specialize_round_scan(Specializer *specializer) {
                 }
                 break;
             }
-            case AST_NODE_TYPE_SUBSCRIPT:
-                if (specializer->rewrites[node].length == 0 &&
-                    not specialize_map_read(specializer, node, STR("mu.map_get"))) {
+            case AST_NODE_TYPE_SUBSCRIPT: {
+                if (specializer->rewrites[node].length != 0) {
+                    break;
+                }
+                size_t dimension = specialize_vector_dimension(specializer, current->first_child);
+                if (dimension != 0) {
+                    if (not specialize_vector_read(specializer, node, dimension)) {
+                        return false;
+                    }
+                } else if (not specialize_map_read(specializer, node, STR("mu.map_get"))) {
                     return false;
                 }
                 break;
+            }
             case AST_NODE_TYPE_VARIABLE_DEFINITION:
                 // `value, exists := m[key]` asks for the value and whether the key is there. The
                 // value comes after the definition of the first name.
@@ -1075,7 +1101,7 @@ static void specialize_map_write_link(Specializer *specializer, Ast_Node_Index a
     Ast_Node_Index map = specializer->positions[nodes[subscript].first_child];
     Ast_Node_Index key = specializer->positions[nodes[subscript].last_child];
     Ast_Node_Index value = specializer->positions[nodes[assignment].last_child];
-    bool is_address = str_equals(target[call].payload.call.name, STR("mu.map_set"));
+    bool is_address = specialize_takes_address(target[call].payload.call.name);
 
     Ast_Node_Index first = map;
     if (is_address) {
@@ -1092,6 +1118,153 @@ static void specialize_map_write_link(Specializer *specializer, Ast_Node_Index a
     target[first].next_sibling = key;
     target[key].next_sibling = value;
     target[value].next_sibling = AST_NODE_INDEX_NONE;
+}
+
+/**
+ * Returns the dimension of the vector that the value of `expression` is, or 0 when it is none, or
+ * its type is not known yet.
+ */
+static size_t specialize_vector_dimension(Specializer const *specializer,
+                                          Ast_Node_Index expression) {
+    Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+    if (not specialize_expression_type(specializer, expression, 0, &text)) {
+        return 0;
+    }
+    return ast_vector_dimension(specialize_text_str(&text));
+}
+
+/**
+ * Returns the name of the procedure of `mu:vector` that does `operation`, such as `get`, with the
+ * vectors of `dimension` components: `mu.vec3_get`.
+ */
+static Str specialize_vector_procedure(size_t dimension, char const *operation) {
+    static struct {
+        char const *operation;
+        char const *names[AST_VECTOR_DIMENSION_MAX - AST_VECTOR_DIMENSION_MIN + 1];
+    } const PROCEDURES[] = {
+        {"get", {"mu.vec2_get", "mu.vec3_get", "mu.vec4_get"}},
+        {"set", {"mu.vec2_set", "mu.vec3_set", "mu.vec4_set"}},
+    };
+
+    assert(dimension >= AST_VECTOR_DIMENSION_MIN && dimension <= AST_VECTOR_DIMENSION_MAX);
+    for (size_t i = 0; i < sizeof(PROCEDURES) / sizeof(PROCEDURES[0]); i += 1) {
+        if (strcmp(PROCEDURES[i].operation, operation) == 0) {
+            char const *name = PROCEDURES[i].names[dimension - AST_VECTOR_DIMENSION_MIN];
+            return str_make(name, strlen(name));
+        }
+    }
+    assert(false);
+    return STR_EMPTY;
+}
+
+/**
+ * Makes `subscript` of a vector of `dimension` components the field of its component when its index
+ * is known when the program is compiled, and leaves it when it is not, in which case `*is_field` is
+ * false. An index that the vector has no component at is an error. Returns false after it recorded
+ * an error.
+ */
+static bool specialize_vector_field(Specializer *specializer, Ast_Node_Index subscript,
+                                    size_t dimension, bool *is_field) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index index = nodes[subscript].last_child;
+    Constant_Value constant = specializer->constants[index];
+    *is_field = false;
+    if (constant.status != CONSTANT_STATUS_OK ||
+        (constant.type != CONSTANT_TYPE_INT && constant.type != CONSTANT_TYPE_UNTYPED_INTEGER)) {
+        return true;
+    }
+    if (constant.integer < 0 || constant.integer >= (int64_t)dimension) {
+        specializer->number = (int64_t)dimension;
+        return specialize_fail(specializer, SPECIALIZE_STATUS_VECTOR_INDEX_OUT_OF_RANGE,
+                               nodes[subscript].payload.subscript.bracket);
+    }
+    // The name of the field is written after a dot, which tells it from the name of a procedure.
+    static char const *const FIELDS[] = {".0", ".1", ".2", ".3"};
+    specializer->rewrites[subscript] = str_make(FIELDS[constant.integer], 2);
+    specializer->change_count += 1;
+    // The index, which a field has none of, is left out, with what is under it.
+    Ast_Node_Index last = index;
+    for (size_t depth = 0; depth < specializer->node_count &&
+                           nodes[last].last_child != AST_NODE_INDEX_NONE;
+         depth += 1) {
+        last = nodes[last].last_child;
+    }
+    for (Ast_Node_Index dropped = index; dropped <= last; dropped += 1) {
+        specializer->marks[dropped] = specializer->round_generation;
+    }
+    *is_field = true;
+    return true;
+}
+
+/**
+ * Makes `subscript`, whose base is a vector of `dimension` components and whose value is read, the
+ * field of the component, or the call that picks it when the program runs. Returns false after it
+ * recorded an error.
+ */
+static bool specialize_vector_read(Specializer *specializer, Ast_Node_Index subscript,
+                                   size_t dimension) {
+    bool is_field = false;
+    if (not specialize_vector_field(specializer, subscript, dimension, &is_field)) {
+        return false;
+    }
+    if (is_field) {
+        return true;
+    }
+    Str stored = specialize_store(specializer, specialize_vector_procedure(dimension, "get"),
+                                  specializer->nodes[subscript].payload.subscript.bracket);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    specializer->rewrites[subscript] = stored;
+    specializer->change_count += 1;
+    return true;
+}
+
+/**
+ * Like `specialize_vector_read`, for the target of `assignment`. A component that is picked when
+ * the program runs is set by a call, which `specialize_map_write_link` makes the statement, as it
+ * does for the value of a key of a map, and it has no compound assignment.
+ */
+static bool specialize_vector_write(Specializer *specializer, Ast_Node_Index assignment,
+                                    size_t dimension) {
+    Ast_Node const *nodes = specializer->nodes;
+    Ast_Node_Index target = nodes[assignment].first_child;
+    bool is_field = false;
+    if (not specialize_vector_field(specializer, target, dimension, &is_field)) {
+        return false;
+    }
+    if (is_field) {
+        return true;
+    }
+    Str bracket = nodes[target].payload.subscript.bracket;
+    if (nodes[assignment].node_type != AST_NODE_TYPE_ASSIGNMENT) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_VECTOR_COMPOUND_ASSIGNMENT, bracket);
+    }
+    Str stored =
+        specialize_store(specializer, specialize_vector_procedure(dimension, "set"), bracket);
+    if (stored.bytes == NULL) {
+        return false;
+    }
+    specializer->rewrites[target] = stored;
+    specializer->change_count += 1;
+    return true;
+}
+
+/**
+ * Returns whether the call that an assignment or a subscript became, whose procedure is `name`, is
+ * given the address of its first argument, which the copy makes a node for.
+ */
+static bool specialize_takes_address(Str name) {
+    if (str_equals(name, STR("mu.map_set"))) {
+        return true;
+    }
+    for (size_t dimension = AST_VECTOR_DIMENSION_MIN; dimension <= AST_VECTOR_DIMENSION_MAX;
+         dimension += 1) {
+        if (str_equals(name, specialize_vector_procedure(dimension, "set"))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -3007,11 +3180,17 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             if (rewrite.bytes == NULL) {
                 break;
             }
+            // A component of a vector at a known index is its field.
+            if (rewrite.bytes[0] == '.') {
+                copied->node_type = AST_NODE_TYPE_FIELD_ACCESS;
+                copied->payload.field_access.name = str_make(rewrite.bytes + 1, rewrite.length - 1);
+                break;
+            }
             copied->node_type = AST_NODE_TYPE_CALL;
             copied->payload.call.name = rewrite;
             // The call that sets a value through the address of the map gets the node of the
             // address right after it.
-            if (str_equals(rewrite, STR("mu.map_set"))) {
+            if (specialize_takes_address(rewrite)) {
                 if (specializer->target_count == specializer->target_max) {
                     specializer->number = (int64_t)specializer->target_max;
                     return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, rewrite);
@@ -3029,7 +3208,7 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             // An assignment whose subscript becomes a call that sets a value is a call statement.
             // The subscript comes after it, so its text of the round is still there.
             Str set = specializer->rewrites[source->first_child];
-            if (substitution == NULL && set.bytes != NULL &&
+            if (substitution == NULL && set.bytes != NULL && set.bytes[0] != '.' &&
                 nodes[source->first_child].node_type == AST_NODE_TYPE_SUBSCRIPT) {
                 copied->node_type = AST_NODE_TYPE_CALL_STATEMENT;
             }

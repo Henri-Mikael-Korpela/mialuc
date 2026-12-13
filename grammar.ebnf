@@ -871,7 +871,8 @@ transmute_slice_type = "[" , ws , "]" , ws , qualified_name ;
 operand_value =
     float_literal | signed_float_literal | integer_literal | signed_integer_literal | rune_literal |
     string_literal | bool_literal | nil_literal | enum_literal | call | group |
-    ( name | context_use | array_literal | dynamic_array_type | struct_literal | type_info_of |
+    ( name | context_use | array_literal | dynamic_array_type | vector_literal | struct_literal |
+      type_info_of |
       type_of ) ,
     { ws , postfix } ;
 
@@ -945,6 +946,14 @@ elements = expression , { gap , "," , gap , expression } , [ gap , "," ] ;
 struct_literal = qualified_name , [ ws , type_arguments ] , ws , struct_fields ;
 
 struct_fields = "{" , gap , [ field_initializers , gap ] , "}" ;
+
+(* A literal of a built-in vector type, `Vec3 { 1.0, 2.0, 3.0 }`, whose components are given in
+   order, one for each that the vector has, or none, which the grammar cannot count. *)
+vector_literal = vector_type , ws , "{" , gap , [ vector_components , gap ] , "}" ;
+
+vector_type = "Vec2" | "Vec3" | "Vec4" ;
+
+vector_components = expression , { gap , "," , gap , expression } , [ gap , "," ] ;
 
 field_initializers = field_initializer , { gap , "," , gap , field_initializer } , [ gap , "," ] ;
 

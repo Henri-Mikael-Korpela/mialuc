@@ -675,6 +675,15 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                  "assignment",
         .help = "read the value and set the new one, as in 'm[key] = m[key] + 1'",
     },
+    [ERROR_CODE_VECTOR_INDEX_OUT_OF_RANGE] = {
+        .title = "the vector has no component at this index",
+        .help = "the components of a vector are numbered from 0, so a 'Vec3' has 0, 1 and 2",
+    },
+    [ERROR_CODE_VECTOR_COMPOUND_ASSIGNMENT] = {
+        .title = "a component that is picked when the program runs is not changed with '+=' or "
+                 "another compound assignment",
+        .help = "read the component and set the new one, as in 'v[i] = v[i] + 1.0'",
+    },
     [ERROR_CODE_DELETE_KEY_INVALID] = {
         .title = "'delete_key' takes the address of a map and a key",
         .help = "write 'delete_key(@m, key)', where 'm' is a map",
@@ -1903,6 +1912,12 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_MAP_COMPOUND_ASSIGNMENT:
         code = ERROR_CODE_MAP_COMPOUND_ASSIGNMENT;
+        break;
+    case SPECIALIZE_STATUS_VECTOR_INDEX_OUT_OF_RANGE:
+        code = ERROR_CODE_VECTOR_INDEX_OUT_OF_RANGE;
+        break;
+    case SPECIALIZE_STATUS_VECTOR_COMPOUND_ASSIGNMENT:
+        code = ERROR_CODE_VECTOR_COMPOUND_ASSIGNMENT;
         break;
     case SPECIALIZE_STATUS_MAP_KEY_TYPE_INVALID:
         code = ERROR_CODE_MAP_KEY_TYPE_INVALID;

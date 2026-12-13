@@ -480,7 +480,7 @@
             "patterns": [
                 {
                     "name": "support.type.primitive.mialu",
-                    "match": "\\b(?:Bool|Byte|C_Bool|C_Double|C_Float|C_Int|C_Str|C_UInt|Int|Str|Rune|F32|F64|I8|I16|I32|I64|U8|U16|U32|U64)\\b"
+                    "match": "\\b(?:Bool|Byte|C_Bool|C_Double|C_Float|C_Int|C_Str|C_UInt|Int|Str|Rune|F32|F64|I8|I16|I32|I64|U8|U16|U32|U64|Vec2|Vec3|Vec4)\\b"
                 }
             ]
         },

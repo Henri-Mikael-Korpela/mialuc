@@ -97,6 +97,7 @@ static void           package_tokens_qualify      (Token *tokens, size_t *count,
                                                    Package_Names const *names);
 static Str            package_tokens_package_name (Token const *tokens, size_t count);
 static bool           package_tokens_use_map      (Token const *tokens, size_t count);
+static bool           package_tokens_use_vector   (Token const *tokens, size_t count);
 static Package_Result package_unit_finish         (Packages *packages, Package_Load const *load,
                                                    Package_Unit const *unit);
 static Package_Result package_unit_name_check     (Packages *packages, size_t unit_index);
@@ -224,6 +225,20 @@ Package_Result packages_load(Packages *packages, Package_Load const *load) {
         }
         if (is_map_used) {
             result = package_import(packages, load, STR("mu:map"), false, 0);
+        }
+    }
+    // What a program does with vectors besides making them and reading their components is in
+    // `mu:vector`, which is added to a program of which a file names a vector type.
+    if (result.status == PACKAGE_STATUS_OK && packages->program_name.bytes != NULL &&
+        not str_equals(packages->program_name, STR("mu"))) {
+        bool is_vector_used = package_tokens_use_vector(code_tokens->elements,
+                                                        code_tokens->length);
+        for (size_t i = 0; i < packages->file_count && not is_vector_used; i += 1) {
+            is_vector_used = package_tokens_use_vector(packages->files[i].code_tokens,
+                                                       packages->files[i].code_token_count);
+        }
+        if (is_vector_used) {
+            result = package_import(packages, load, STR("mu:vector"), false, 0);
         }
     }
     if (result.status != PACKAGE_STATUS_OK) {
@@ -462,6 +477,16 @@ static bool package_is_sibling_import(Packages const *packages, Package_Unit con
 static bool package_tokens_use_map(Token const *tokens, size_t count) {
     for (size_t i = 0; i < count; i += 1) {
         if (tokens[i].kind == TOKEN_KIND_KEYWORD_MAP) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool package_tokens_use_vector(Token const *tokens, size_t count) {
+    for (size_t i = 0; i < count; i += 1) {
+        if (tokens[i].kind == TOKEN_KIND_IDENTIFIER &&
+            ast_vector_dimension(tokens[i].payload.identifier.text) != 0) {
             return true;
         }
     }
