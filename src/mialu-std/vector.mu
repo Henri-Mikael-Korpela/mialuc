@@ -225,3 +225,54 @@ vec4_scaled_u64 :: proc #(contextless) (factor: U64, v: Vec4) Vec4 ->
 
 vec4_scale_assign_u64 :: proc #(contextless) (v: ^Vec4, factor: U64) ->
     vec4_scale_assign(v, u64_to_f64(factor))
+
+/// `v / divisor`, where `divisor` is an integer or a float, which each component is divided by.
+vec2_shrink :: proc #(contextless) (v: Vec2, divisor: $T) Vec2 ->
+    d := cast(F64)divisor
+    return Vec2 { v.x / d, v.y / d }
+
+vec3_shrink :: proc #(contextless) (v: Vec3, divisor: $T) Vec3 ->
+    d := cast(F64)divisor
+    return Vec3 { v.x / d, v.y / d, v.z / d }
+
+vec4_shrink :: proc #(contextless) (v: Vec4, divisor: $T) Vec4 ->
+    d := cast(F64)divisor
+    return Vec4 { v.x / d, v.y / d, v.z / d, v.w / d }
+
+/// `v /= divisor`.
+vec2_shrink_assign :: proc #(contextless) (v: ^Vec2, divisor: $T) ->
+    d := cast(F64)divisor
+    v.x /= d
+    v.y /= d
+
+vec3_shrink_assign :: proc #(contextless) (v: ^Vec3, divisor: $T) ->
+    d := cast(F64)divisor
+    v.x /= d
+    v.y /= d
+    v.z /= d
+
+vec4_shrink_assign :: proc #(contextless) (v: ^Vec4, divisor: $T) ->
+    d := cast(F64)divisor
+    v.x /= d
+    v.y /= d
+    v.z /= d
+    v.w /= d
+
+/// The same two for a divisor that is a `U64`.
+vec2_shrink_u64 :: proc #(contextless) (v: Vec2, divisor: U64) Vec2 ->
+    return vec2_shrink(v, u64_to_f64(divisor))
+
+vec2_shrink_assign_u64 :: proc #(contextless) (v: ^Vec2, divisor: U64) ->
+    vec2_shrink_assign(v, u64_to_f64(divisor))
+
+vec3_shrink_u64 :: proc #(contextless) (v: Vec3, divisor: U64) Vec3 ->
+    return vec3_shrink(v, u64_to_f64(divisor))
+
+vec3_shrink_assign_u64 :: proc #(contextless) (v: ^Vec3, divisor: U64) ->
+    vec3_shrink_assign(v, u64_to_f64(divisor))
+
+vec4_shrink_u64 :: proc #(contextless) (v: Vec4, divisor: U64) Vec4 ->
+    return vec4_shrink(v, u64_to_f64(divisor))
+
+vec4_shrink_assign_u64 :: proc #(contextless) (v: ^Vec4, divisor: U64) ->
+    vec4_shrink_assign(v, u64_to_f64(divisor))

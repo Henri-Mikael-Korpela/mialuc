@@ -713,15 +713,20 @@ static bool specialize_round_scan(Specializer *specializer) {
                         }
                         break;
                     }
+                    bool is_product =
+                        current->node_type == AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT;
+                    bool is_quotient = current->node_type == AST_NODE_TYPE_DIVISION_ASSIGNMENT;
                     Specialize_Scalar scalar = SPECIALIZE_SCALAR_NONE;
-                    if (assigned != 0 &&
-                        current->node_type == AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT) {
+                    if (assigned != 0 && (is_product || is_quotient)) {
                         scalar = specialize_scalar(specializer, current->last_child);
                     }
                     if (scalar != SPECIALIZE_SCALAR_NONE) {
-                        char const *scale = scalar == SPECIALIZE_SCALAR_U64 ? "scale_assign_u64"
-                                                                            : "scale_assign";
-                        if (not specialize_vector_operator(specializer, node, assigned, scale)) {
+                        bool is_u64 = scalar == SPECIALIZE_SCALAR_U64;
+                        char const *by_number =
+                            is_product ? (is_u64 ? "scale_assign_u64" : "scale_assign")
+                                       : (is_u64 ? "shrink_assign_u64" : "shrink_assign");
+                        if (not specialize_vector_operator(specializer, node, assigned,
+                                                           by_number)) {
                             return false;
                         }
                         break;
@@ -770,6 +775,18 @@ static bool specialize_round_scan(Specializer *specializer) {
                                                 : (is_u64 ? "scaled_u64" : "scaled");
                     if (not specialize_vector_operator(specializer, node,
                                                        is_left ? dimension : right, scale)) {
+                        return false;
+                    }
+                } else if (current->node_type == AST_NODE_TYPE_DIVISION && dimension != 0 &&
+                           right == 0) {
+                    // A vector is divided by a number, which is not divided by a vector.
+                    Specialize_Scalar scalar = specialize_scalar(specializer, current->last_child);
+                    if (scalar == SPECIALIZE_SCALAR_NONE) {
+                        break;
+                    }
+                    if (not specialize_vector_operator(
+                            specializer, node, dimension,
+                            scalar == SPECIALIZE_SCALAR_U64 ? "shrink_u64" : "shrink")) {
                         return false;
                     }
                 }
@@ -1232,6 +1249,10 @@ static Str specialize_vector_procedure(size_t dimension, char const *operation) 
         {"scale_u64", {"mu.vec2_scale_u64", "mu.vec3_scale_u64", "mu.vec4_scale_u64"}},
         {"scaled_u64", {"mu.vec2_scaled_u64", "mu.vec3_scaled_u64", "mu.vec4_scaled_u64"}},
         {"scale_assign_u64", {"mu.vec2_scale_assign_u64", "mu.vec3_scale_assign_u64", "mu.vec4_scale_assign_u64"}},
+        {"shrink", {"mu.vec2_shrink", "mu.vec3_shrink", "mu.vec4_shrink"}},
+        {"shrink_assign", {"mu.vec2_shrink_assign", "mu.vec3_shrink_assign", "mu.vec4_shrink_assign"}},
+        {"shrink_u64", {"mu.vec2_shrink_u64", "mu.vec3_shrink_u64", "mu.vec4_shrink_u64"}},
+        {"shrink_assign_u64", {"mu.vec2_shrink_assign_u64", "mu.vec3_shrink_assign_u64", "mu.vec4_shrink_assign_u64"}},
     };
 
     assert(dimension >= AST_VECTOR_DIMENSION_MIN && dimension <= AST_VECTOR_DIMENSION_MAX);

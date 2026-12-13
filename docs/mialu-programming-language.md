@@ -2495,7 +2495,7 @@ position += moved
 
 `a * b` multiplies each component of `a` by the same component of `b`, so it is neither a dot nor a cross product. A component that is divided by zero is infinity, or not a number, as for any [float](#floating-point-numbers).
 
-### Multiplying a vector by a number
+### Multiplying and dividing a vector by a number
 
 `*` also multiplies every component of a vector by a number, a scalar, which is on either side of the vector, and `*=` does it to the vector that it assigns to. The number is an integer of any [integer type](#integers) or a float, including the numbers of the [types of C](#types-of-c), and it is converted to `F64`:
 
@@ -2507,7 +2507,13 @@ frames := 3
 velocity *= frames
 ```
 
-A vector is not divided by a number: multiply by its inverse, as in `v * (1.0 / length)`.
+`/` divides every component of a vector by a number, and `/=` does it to the vector that it assigns to. The number is one of the same types as for `*`, and it is after the vector: a number is not divided by a vector. Each component is divided by the number, which can differ in the last digit from multiplying by `1.0 / number`, and dividing by zero gives infinity, or not a number:
+
+```mialu
+velocity := Vec3 { 3.0, 6.0, 9.0 }
+third := velocity / 3
+velocity /= 2.0
+```
 
 Vectors of different dimensions are not added, and a vector is not added to a number.
 

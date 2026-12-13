@@ -1,4 +1,4 @@
-// A vector times a number: integers and floats of every kind, on either side, and `*=`.
+// A vector times and divided by a number: integers and floats of every kind, `*=` and `/=`.
 
 package vector_scaling
 
@@ -60,5 +60,23 @@ main :: proc() Int ->
     path := [1]Vec3 { v }
     path[0] *= n
     failures += check("element *=", path[0], 3.0, -6.0, 12.0)
+    failures += check("v / 2", v / 2, 0.5, -1.0, 2.0)
+    failures += check("v / 0.5", v / 0.5, 2.0, -4.0, 8.0)
+    failures += check("v / n", v / n, 0.3333333333333333, -0.6666666666666666, 1.3333333333333333)
+    failures += check("v / f", v / f, 2.0, -4.0, 8.0)
+    failures += check("v / small", v / small, 0.6666666666666666, -1.3333333333333333, 2.6666666666666665)
+    failures += check("v / byte_sized", v / byte_sized, 0.25, -0.5, 1.0)
+    failures += check("v / signed", v / signed, -1.0, 2.0, -4.0)
+    failures += check("v / large", v / large, 0.2, -0.4, 0.8)
+    failures += check("v / double(n)", v / double(n), 0.16666666666666666, -0.3333333333333333, 0.6666666666666666)
+    failures += check("(v + v) / 2", (v + v) / 2, 1.0, -2.0, 4.0)
+    quotient := v
+    quotient /= n
+    failures += check("/= int", quotient, 0.3333333333333333, -0.6666666666666666, 1.3333333333333333)
+    quotient /= f
+    quotient /= large
+    failures += check("/= float, U64", quotient, 0.13333333333333333, -0.26666666666666666, 0.5333333333333333)
+    path[0] /= n
+    failures += check("element /=", path[0], 1.0, -2.0, 4.0)
 
     return failures

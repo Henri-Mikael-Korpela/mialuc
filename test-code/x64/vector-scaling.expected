@@ -19,4 +19,17 @@ Vec4
 *= float
 *= U64
 element *=
+v / 2
+v / 0.5
+v / n
+v / f
+v / small
+v / byte_sized
+v / signed
+v / large
+v / double(n)
+(v + v) / 2
+/= int
+/= float, U64
+element /=
 exit code: 0
