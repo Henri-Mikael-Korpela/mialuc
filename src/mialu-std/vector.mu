@@ -118,3 +118,29 @@ vec4_multiply_assign :: proc #(contextless) (a: ^Vec4, b: Vec4) ->
     a.y *= b.y
     a.z *= b.z
     a.w *= b.w
+
+/// `a / b`, component by component.
+vec2_divide :: proc #(contextless) (a: Vec2, b: Vec2) Vec2 ->
+    return Vec2 { a.x / b.x, a.y / b.y }
+
+vec3_divide :: proc #(contextless) (a: Vec3, b: Vec3) Vec3 ->
+    return Vec3 { a.x / b.x, a.y / b.y, a.z / b.z }
+
+vec4_divide :: proc #(contextless) (a: Vec4, b: Vec4) Vec4 ->
+    return Vec4 { a.x / b.x, a.y / b.y, a.z / b.z, a.w / b.w }
+
+/// `a /= b`.
+vec2_divide_assign :: proc #(contextless) (a: ^Vec2, b: Vec2) ->
+    a.x /= b.x
+    a.y /= b.y
+
+vec3_divide_assign :: proc #(contextless) (a: ^Vec3, b: Vec3) ->
+    a.x /= b.x
+    a.y /= b.y
+    a.z /= b.z
+
+vec4_divide_assign :: proc #(contextless) (a: ^Vec4, b: Vec4) ->
+    a.x /= b.x
+    a.y /= b.y
+    a.z /= b.z
+    a.w /= b.w

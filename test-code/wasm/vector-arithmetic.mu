@@ -74,4 +74,16 @@ wrong_count :: proc() Int ->
     mr_path[i] *= mr_path[0]
     failures += check(widen(mr_path[1]), 16.0, 36.0, 0.0, 0.0)
 
+    // Division.
+    failures += check(a / b, 4.0, 4.0, 5.0, 6.0)
+    failures += check(widen(p / q), 4.0, 4.0, 0.0, 0.0)
+    failures += check(widen3(r / s), 4.0, 4.0, 5.0, 0.0)
+    failures += check(a / b / b, 2.0, 1.3333333333333333, 1.25, 1.0)
+    dr := a
+    dr /= b
+    failures += check(dr, 4.0, 4.0, 5.0, 6.0)
+    dr_path := [2]Vec2 { p, q }
+    dr_path[i] /= dr_path[0]
+    failures += check(widen(dr_path[1]), 0.25, 0.25, 0.0, 0.0)
+
     return failures
