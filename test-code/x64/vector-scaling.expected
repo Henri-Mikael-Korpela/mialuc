@@ -1,0 +1,22 @@
+v * 2
+2 * v
+v * 0.5
+0.5 * v
+v * n
+n * v
+v * f
+f * v
+v * small
+byte_sized * v
+v * signed
+v * large
+large * v
+v * double(n)
+(v + v) * 2
+Vec2
+Vec4
+*= int
+*= float
+*= U64
+element *=
+exit code: 0

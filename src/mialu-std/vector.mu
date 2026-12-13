@@ -144,3 +144,84 @@ vec4_divide_assign :: proc #(contextless) (a: ^Vec4, b: Vec4) ->
     a.y /= b.y
     a.z /= b.z
     a.w /= b.w
+
+/// `v * factor`, where `factor` is an integer or a float, which each component is multiplied by.
+vec2_scale :: proc #(contextless) (v: Vec2, factor: $T) Vec2 ->
+    f := cast(F64)factor
+    return Vec2 { v.x * f, v.y * f }
+
+vec3_scale :: proc #(contextless) (v: Vec3, factor: $T) Vec3 ->
+    f := cast(F64)factor
+    return Vec3 { v.x * f, v.y * f, v.z * f }
+
+vec4_scale :: proc #(contextless) (v: Vec4, factor: $T) Vec4 ->
+    f := cast(F64)factor
+    return Vec4 { v.x * f, v.y * f, v.z * f, v.w * f }
+
+/// `factor * v`.
+vec2_scaled :: proc #(contextless) (factor: $T, v: Vec2) Vec2 ->
+    f := cast(F64)factor
+    return Vec2 { f * v.x, f * v.y }
+
+vec3_scaled :: proc #(contextless) (factor: $T, v: Vec3) Vec3 ->
+    f := cast(F64)factor
+    return Vec3 { f * v.x, f * v.y, f * v.z }
+
+vec4_scaled :: proc #(contextless) (factor: $T, v: Vec4) Vec4 ->
+    f := cast(F64)factor
+    return Vec4 { f * v.x, f * v.y, f * v.z, f * v.w }
+
+/// `v *= factor`.
+vec2_scale_assign :: proc #(contextless) (v: ^Vec2, factor: $T) ->
+    f := cast(F64)factor
+    v.x *= f
+    v.y *= f
+
+vec3_scale_assign :: proc #(contextless) (v: ^Vec3, factor: $T) ->
+    f := cast(F64)factor
+    v.x *= f
+    v.y *= f
+    v.z *= f
+
+vec4_scale_assign :: proc #(contextless) (v: ^Vec4, factor: $T) ->
+    f := cast(F64)factor
+    v.x *= f
+    v.y *= f
+    v.z *= f
+    v.w *= f
+
+/// The nearest float to `number`. A `U64` is not cast to a float, so it is made of its halves, which
+/// an `Int` holds.
+u64_to_f64 :: proc #(contextless) (number: U64) F64 ->
+    one : U64 = 1
+    half := cast(Int)(number >> 1)
+    last := cast(Int)(number & one)
+    return cast(F64)half * 2.0 + cast(F64)last
+
+/// The same three for a factor that is a `U64`.
+vec2_scale_u64 :: proc #(contextless) (v: Vec2, factor: U64) Vec2 ->
+    return vec2_scale(v, u64_to_f64(factor))
+
+vec2_scaled_u64 :: proc #(contextless) (factor: U64, v: Vec2) Vec2 ->
+    return vec2_scale(v, u64_to_f64(factor))
+
+vec2_scale_assign_u64 :: proc #(contextless) (v: ^Vec2, factor: U64) ->
+    vec2_scale_assign(v, u64_to_f64(factor))
+
+vec3_scale_u64 :: proc #(contextless) (v: Vec3, factor: U64) Vec3 ->
+    return vec3_scale(v, u64_to_f64(factor))
+
+vec3_scaled_u64 :: proc #(contextless) (factor: U64, v: Vec3) Vec3 ->
+    return vec3_scale(v, u64_to_f64(factor))
+
+vec3_scale_assign_u64 :: proc #(contextless) (v: ^Vec3, factor: U64) ->
+    vec3_scale_assign(v, u64_to_f64(factor))
+
+vec4_scale_u64 :: proc #(contextless) (v: Vec4, factor: U64) Vec4 ->
+    return vec4_scale(v, u64_to_f64(factor))
+
+vec4_scaled_u64 :: proc #(contextless) (factor: U64, v: Vec4) Vec4 ->
+    return vec4_scale(v, u64_to_f64(factor))
+
+vec4_scale_assign_u64 :: proc #(contextless) (v: ^Vec4, factor: U64) ->
+    vec4_scale_assign(v, u64_to_f64(factor))

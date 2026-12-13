@@ -55,6 +55,13 @@ enum {
  */
 static size_t const SPECIALIZE_REWRITE_CONSUMED = SIZE_MAX;
 
+/** What a value is when a vector is to be multiplied by it, see `specialize_scalar`. */
+typedef enum {
+    SPECIALIZE_SCALAR_NONE,
+    SPECIALIZE_SCALAR_NUMBER,
+    SPECIALIZE_SCALAR_U64
+} Specialize_Scalar;
+
 // The bit of a mark that says that a node was replaced by the nodes of a type, see
 // `specialize_copy_range`. The generations of the marks are below it.
 static uint32_t const SPECIALIZE_MARK_REPLACED = 0x80000000u;
@@ -253,6 +260,8 @@ static bool             specialize_map_read            (Specializer *specializer
                                                         Str procedure);
 static bool             specialize_map_write           (Specializer *specializer,
                                                         Ast_Node_Index assignment);
+static Specialize_Scalar specialize_scalar(Specializer const *specializer,
+                                           Ast_Node_Index expression);
 static size_t           specialize_vector_dimension(Specializer const *specializer,
                                                     Ast_Node_Index expression);
 static Str              specialize_vector_procedure(size_t dimension, char const *operation);
@@ -704,6 +713,19 @@ static bool specialize_round_scan(Specializer *specializer) {
                         }
                         break;
                     }
+                    Specialize_Scalar scalar = SPECIALIZE_SCALAR_NONE;
+                    if (assigned != 0 &&
+                        current->node_type == AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT) {
+                        scalar = specialize_scalar(specializer, current->last_child);
+                    }
+                    if (scalar != SPECIALIZE_SCALAR_NONE) {
+                        char const *scale = scalar == SPECIALIZE_SCALAR_U64 ? "scale_assign_u64"
+                                                                            : "scale_assign";
+                        if (not specialize_vector_operator(specializer, node, assigned, scale)) {
+                            return false;
+                        }
+                        break;
+                    }
                 }
                 if (nodes[target].node_type == AST_NODE_TYPE_SUBSCRIPT) {
                     size_t dimension =
@@ -728,12 +750,28 @@ static bool specialize_round_scan(Specializer *specializer) {
             case AST_NODE_TYPE_ADDITION: {
                 size_t dimension =
                     specialize_vector_dimension(specializer, current->first_child);
-                if (dimension != 0 &&
-                    dimension == specialize_vector_dimension(specializer, current->last_child) &&
-                    not specialize_vector_operator(specializer, node, dimension,
-                                                   specialize_vector_operation(
-                                                       current->node_type))) {
-                    return false;
+                size_t right = specialize_vector_dimension(specializer, current->last_child);
+                char const *operation = specialize_vector_operation(current->node_type);
+                if (dimension != 0 && dimension == right) {
+                    if (not specialize_vector_operator(specializer, node, dimension, operation)) {
+                        return false;
+                    }
+                } else if (current->node_type == AST_NODE_TYPE_MULTIPLICATION &&
+                           (dimension == 0) != (right == 0)) {
+                    // A vector is multiplied by a number on either side of it.
+                    bool is_left = dimension != 0;
+                    Specialize_Scalar scalar = specialize_scalar(
+                        specializer, is_left ? current->last_child : current->first_child);
+                    if (scalar == SPECIALIZE_SCALAR_NONE) {
+                        break;
+                    }
+                    bool is_u64 = scalar == SPECIALIZE_SCALAR_U64;
+                    char const *scale = is_left ? (is_u64 ? "scale_u64" : "scale")
+                                                : (is_u64 ? "scaled_u64" : "scaled");
+                    if (not specialize_vector_operator(specializer, node,
+                                                       is_left ? dimension : right, scale)) {
+                        return false;
+                    }
                 }
                 break;
             }
@@ -1188,6 +1226,12 @@ static Str specialize_vector_procedure(size_t dimension, char const *operation) 
         {"multiply_assign", {"mu.vec2_multiply_assign", "mu.vec3_multiply_assign", "mu.vec4_multiply_assign"}},
         {"divide", {"mu.vec2_divide", "mu.vec3_divide", "mu.vec4_divide"}},
         {"divide_assign", {"mu.vec2_divide_assign", "mu.vec3_divide_assign", "mu.vec4_divide_assign"}},
+        {"scale", {"mu.vec2_scale", "mu.vec3_scale", "mu.vec4_scale"}},
+        {"scaled", {"mu.vec2_scaled", "mu.vec3_scaled", "mu.vec4_scaled"}},
+        {"scale_assign", {"mu.vec2_scale_assign", "mu.vec3_scale_assign", "mu.vec4_scale_assign"}},
+        {"scale_u64", {"mu.vec2_scale_u64", "mu.vec3_scale_u64", "mu.vec4_scale_u64"}},
+        {"scaled_u64", {"mu.vec2_scaled_u64", "mu.vec3_scaled_u64", "mu.vec4_scaled_u64"}},
+        {"scale_assign_u64", {"mu.vec2_scale_assign_u64", "mu.vec3_scale_assign_u64", "mu.vec4_scale_assign_u64"}},
     };
 
     assert(dimension >= AST_VECTOR_DIMENSION_MIN && dimension <= AST_VECTOR_DIMENSION_MAX);
@@ -1292,6 +1336,32 @@ static bool specialize_vector_write(Specializer *specializer, Ast_Node_Index ass
     specializer->rewrites[target] = stored;
     specializer->change_count += 1;
     return true;
+}
+
+/**
+ * Returns whether the value of `expression` is a number that a vector can be multiplied by: an
+ * integer or a float. A `U64` is told apart, because it is not cast to a float.
+ */
+static Specialize_Scalar specialize_scalar(Specializer const *specializer,
+                                           Ast_Node_Index expression) {
+    static char const *const NUMBERS[] = {
+        "Int", "I8",  "I16",   "I32",   "I64",    "U8",      "U16",
+        "U32", "F32", "F64",   "C_Int", "C_UInt", "C_Float", "C_Double",
+    };
+    Specialize_Type_Text text = {.length = 0, .is_overflowed = false};
+    if (not specialize_expression_type(specializer, expression, 0, &text)) {
+        return SPECIALIZE_SCALAR_NONE;
+    }
+    Str type = specialize_text_str(&text);
+    if (str_equals(type, STR("U64"))) {
+        return SPECIALIZE_SCALAR_U64;
+    }
+    for (size_t i = 0; i < sizeof(NUMBERS) / sizeof(NUMBERS[0]); i += 1) {
+        if (str_equals(type, str_make(NUMBERS[i], strlen(NUMBERS[i])))) {
+            return SPECIALIZE_SCALAR_NUMBER;
+        }
+    }
+    return SPECIALIZE_SCALAR_NONE;
 }
 
 /**
@@ -3789,6 +3859,18 @@ static bool specialize_expression_type(Specializer const *specializer, Ast_Node_
         // of an enum that is written with a dot only does.
         Ast_Node_Index left = node->first_child;
         Ast_Node_Index right = nodes[left].next_sibling;
+        // A vector times a number is a vector, on whichever side the vector is.
+        if (node->node_type == AST_NODE_TYPE_MULTIPLICATION) {
+            Ast_Node_Index const operands[2] = {left, right};
+            for (size_t i = 0; i < 2; i += 1) {
+                Specialize_Type_Text operand = {.length = 0, .is_overflowed = false};
+                if (specialize_expression_type(specializer, operands[i], depth + 1, &operand) &&
+                    ast_vector_dimension(specialize_text_str(&operand)) != 0) {
+                    specialize_text_append(text, specialize_text_str(&operand));
+                    return not text->is_overflowed;
+                }
+            }
+        }
         Ast_Node_Index typed = left;
         if (specializer->constants[left].status == CONSTANT_STATUS_OK ||
             nodes[left].node_type == AST_NODE_TYPE_ENUM_LITERAL) {
