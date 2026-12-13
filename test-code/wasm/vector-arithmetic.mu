@@ -50,4 +50,16 @@ wrong_count :: proc() Int ->
     pointer^ += sum
     failures += check(sum, 24.0, 36.0, 56.0, 96.0)
 
+    // Subtraction.
+    failures += check(a - b, 6.0, 9.0, 16.0, 30.0)
+    failures += check(widen(p - q), 6.0, 9.0, 0.0, 0.0)
+    failures += check(widen3(r - s), 6.0, 9.0, 16.0, 0.0)
+    failures += check(a - b - b, 4.0, 6.0, 12.0, 24.0)
+    sr := a
+    sr -= b
+    failures += check(sr, 6.0, 9.0, 16.0, 30.0)
+    sr_path := [2]Vec2 { p, q }
+    sr_path[i] -= sr_path[0]
+    failures += check(widen(sr_path[1]), -6.0, -9.0, 0.0, 0.0)
+
     return failures

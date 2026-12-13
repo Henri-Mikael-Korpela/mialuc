@@ -2485,7 +2485,7 @@ An index that is known when the program is compiled and that the vector has no c
 
 ### Vector arithmetic
 
-`+` adds two vectors of one type component by component, and gives a vector of that type. `+=` does the same to the vector that it assigns to, which is worked out once:
+`+` adds and `-` subtracts two vectors of one type component by component, and gives a vector of that type. `+=` and `-=` do the same to the vector that it assigns to, which is worked out once:
 
 ```mialu
 position := Vec3 { 1.0, 2.0, 3.0 }

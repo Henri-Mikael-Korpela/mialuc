@@ -7,4 +7,10 @@ sum += b
 field +=
 element +=
 through a pointer
+a - b
+p - q
+r - s
+twice
+-=
+element -=
 exit code: 0
