@@ -8,35 +8,35 @@ package mu
 
 /// The component of `v` at `index`, which traps when the vector has none there.
 vec2_get :: proc #(contextless) (v: Vec2, index: Int) F64 ->
-    components := [2]F64 { v[0], v[1] }
+    components := [2]F64 { v.x, v.y }
     return components[index]
 
 vec3_get :: proc #(contextless) (v: Vec3, index: Int) F64 ->
-    components := [3]F64 { v[0], v[1], v[2] }
+    components := [3]F64 { v.x, v.y, v.z }
     return components[index]
 
 vec4_get :: proc #(contextless) (v: Vec4, index: Int) F64 ->
-    components := [4]F64 { v[0], v[1], v[2], v[3] }
+    components := [4]F64 { v.x, v.y, v.z, v.w }
     return components[index]
 
 /// Sets the component of `v` at `index` to `value`, which traps when the vector has none there.
 vec2_set :: proc #(contextless) (v: ^Vec2, index: Int, value: F64) ->
-    components := [2]F64 { v^[0], v^[1] }
+    components := [2]F64 { v.x, v.y }
     components[index] = value
-    v^[0] = components[0]
-    v^[1] = components[1]
+    v.x = components[0]
+    v.y = components[1]
 
 vec3_set :: proc #(contextless) (v: ^Vec3, index: Int, value: F64) ->
-    components := [3]F64 { v^[0], v^[1], v^[2] }
+    components := [3]F64 { v.x, v.y, v.z }
     components[index] = value
-    v^[0] = components[0]
-    v^[1] = components[1]
-    v^[2] = components[2]
+    v.x = components[0]
+    v.y = components[1]
+    v.z = components[2]
 
 vec4_set :: proc #(contextless) (v: ^Vec4, index: Int, value: F64) ->
-    components := [4]F64 { v^[0], v^[1], v^[2], v^[3] }
+    components := [4]F64 { v.x, v.y, v.z, v.w }
     components[index] = value
-    v^[0] = components[0]
-    v^[1] = components[1]
-    v^[2] = components[2]
-    v^[3] = components[3]
+    v.x = components[0]
+    v.y = components[1]
+    v.z = components[2]
+    v.w = components[3]

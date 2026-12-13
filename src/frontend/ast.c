@@ -495,8 +495,7 @@ static char const AST_ALLOCATOR_FIELD_NAME[] = "allocator";
 
 // Told from names of a source by where their bytes are, like the names above.
 static char const AST_VECTOR_TYPE_NAMES[][5] = {"Vec2", "Vec3", "Vec4"};
-// The components have names that a program cannot write, so that they are reached by subscript.
-static char const AST_VECTOR_FIELD_NAMES[][2] = {"0", "1", "2", "3"};
+static char const AST_VECTOR_FIELD_NAMES[][2] = {"x", "y", "z", "w"};
 
 Str ast_vector_type_name(size_t dimension) {
     assert(dimension >= AST_VECTOR_DIMENSION_MIN && dimension <= AST_VECTOR_DIMENSION_MAX);

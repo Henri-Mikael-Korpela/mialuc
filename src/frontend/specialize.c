@@ -1179,7 +1179,7 @@ static bool specialize_vector_field(Specializer *specializer, Ast_Node_Index sub
                                nodes[subscript].payload.subscript.bracket);
     }
     // The name of the field is written after a dot, which tells it from the name of a procedure.
-    static char const *const FIELDS[] = {".0", ".1", ".2", ".3"};
+    static char const *const FIELDS[] = {".x", ".y", ".z", ".w"};
     specializer->rewrites[subscript] = str_make(FIELDS[constant.integer], 2);
     specializer->change_count += 1;
     // The index, which a field has none of, is left out, with what is under it.

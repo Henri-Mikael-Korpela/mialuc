@@ -2464,7 +2464,15 @@ An integer that is known when the program is compiled, such as `4` above, become
 
 ### Components
 
-A component is reached with a subscript, whose index is an `Int` that counts from 0, and can be read and assigned:
+The components are the fields `x` and `y` of a `Vec2`, `x`, `y` and `z` of a `Vec3`, and `x`, `y`, `z` and `w` of a `Vec4`, which are read and assigned like the fields of a [struct](#structs), also through a pointer:
+
+```mialu
+position := Vec3 { 1.5, 0.0, -2.5 }
+height := position.y
+position.x += 1.0
+```
+
+A component is also reached with a subscript, whose index is an `Int` that counts from 0, and can be read and assigned:
 
 ```mialu
 velocity := Vec2 { 4, 8 }

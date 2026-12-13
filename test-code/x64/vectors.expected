@@ -17,4 +17,11 @@ field of a struct
 other field
 element of an array
 other element
+a.x
+a.y
+b.z
+particle.place.y
+q[3]
+q[0]
+q.z
 exit code: 0

@@ -72,5 +72,17 @@ wrong_count :: proc() Int ->
     path[i][i] = 44.0
     failures += check(path[1][1], 44.0)
     failures += check(path[0][i], 2.0)
+    failures += check(a.x, 10.0)
+    failures += check(a.y, 20.0)
+    failures += check(b.z, 7.0)
+    failures += check(particle.place.y, 40.0)
+    // Each component is also a field, which is assigned like one, also through a pointer.
+    q := Vec4 { 1, 2, 3, 4 }
+    q.w += 1.0
+    pointer := @q
+    pointer.x = 9.0
+    failures += check(q[3], 5.0)
+    failures += check(q[0], 9.0)
+    failures += check(q.z, 3.0)
 
     return failures
