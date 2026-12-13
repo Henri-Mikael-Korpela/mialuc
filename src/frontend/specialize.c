@@ -262,8 +262,9 @@ typedef struct {
     // Whether the untyped constants say types although an argument is of a type that is not known,
     // which they do once a round has nothing else left to do.
     bool is_guessing;
-    // Whether the program has a procedure group, which the last tree leaves out.
-    bool has_group;
+    // Whether the program has a polymorphic definition or a procedure group, which the last tree
+    // leaves out, also when nothing uses it.
+    bool has_left_out;
     // The plans of the round, and the block or the cases that the scan leaves alone, from
     // `skip_start` up to `skip_end`, because they are only code once they are copied.
     Specialize_Plan plans[SPECIALIZE_PLAN_MAX];
@@ -503,7 +504,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .pending_status = SPECIALIZE_STATUS_OK,
         .pending_subject = STR_EMPTY,
         .is_guessing = false,
-        .has_group = false,
+        .has_left_out = false,
         .plan_count = 0,
         .skip_start = AST_NODE_INDEX_NONE,
         .skip_end = AST_NODE_INDEX_NONE,
@@ -618,7 +619,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
 
     // A program without polymorphic definitions, and without types to make canonical, is the tree
     // that was given, whose nodes are their own origins.
-    if (is_original && not specializer->has_group) {
+    if (is_original && not specializer->has_left_out) {
         Ast_Node_Index *origins = buffers.origins.elements;
         for (size_t i = 0; i < nodes.length; i += 1) {
             origins[i] = (Ast_Node_Index)i;
@@ -700,6 +701,7 @@ static bool specialize_round_scan(Specializer *specializer) {
          step += 1) {
         Ast_Node_Index end = specialize_definition_end(specializer, definition);
         if (ast_definition_is_polymorphic(nodes, definition)) {
+            specializer->has_left_out = true;
             Specialize_Substitution parameters = {0};
             if (not specialize_parameters_collect(specializer, definition, &parameters)) {
                 return false;
@@ -710,7 +712,7 @@ static bool specialize_round_scan(Specializer *specializer) {
 
         // The names of the members of a group are not uses of them as values.
         if (specialize_is_group(nodes, definition)) {
-            specializer->has_group = true;
+            specializer->has_left_out = true;
             definition = nodes[definition].next_sibling;
             continue;
         }
