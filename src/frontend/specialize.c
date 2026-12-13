@@ -723,6 +723,7 @@ static bool specialize_round_scan(Specializer *specializer) {
                 break;
             }
             case AST_NODE_TYPE_SUBTRACTION:
+            case AST_NODE_TYPE_MULTIPLICATION:
             case AST_NODE_TYPE_ADDITION: {
                 size_t dimension =
                     specialize_vector_dimension(specializer, current->first_child);
@@ -1182,6 +1183,8 @@ static Str specialize_vector_procedure(size_t dimension, char const *operation) 
         {"add_assign", {"mu.vec2_add_assign", "mu.vec3_add_assign", "mu.vec4_add_assign"}},
         {"subtract", {"mu.vec2_subtract", "mu.vec3_subtract", "mu.vec4_subtract"}},
         {"subtract_assign", {"mu.vec2_subtract_assign", "mu.vec3_subtract_assign", "mu.vec4_subtract_assign"}},
+        {"multiply", {"mu.vec2_multiply", "mu.vec3_multiply", "mu.vec4_multiply"}},
+        {"multiply_assign", {"mu.vec2_multiply_assign", "mu.vec3_multiply_assign", "mu.vec4_multiply_assign"}},
     };
 
     assert(dimension >= AST_VECTOR_DIMENSION_MIN && dimension <= AST_VECTOR_DIMENSION_MAX);
@@ -1302,6 +1305,10 @@ static char const *specialize_vector_operation(Ast_Node_Type node_type) {
         return "subtract";
     case AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT:
         return "subtract_assign";
+    case AST_NODE_TYPE_MULTIPLICATION:
+        return "multiply";
+    case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
+        return "multiply_assign";
     default:
         return NULL;
     }
@@ -3306,6 +3313,7 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             }
             break;
         case AST_NODE_TYPE_SUBTRACTION:
+        case AST_NODE_TYPE_MULTIPLICATION:
         case AST_NODE_TYPE_ADDITION:
             // An operator of vectors is the call of the procedure that does it, with the operands
             // as its arguments.
@@ -3315,6 +3323,7 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
             }
             break;
         case AST_NODE_TYPE_SUBTRACTION_ASSIGNMENT:
+        case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
         case AST_NODE_TYPE_ADDITION_ASSIGNMENT: {
             if (rewrite.bytes == NULL) {
                 break;

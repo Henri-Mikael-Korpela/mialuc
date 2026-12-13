@@ -62,4 +62,16 @@ wrong_count :: proc() Int ->
     sr_path[i] -= sr_path[0]
     failures += check(widen(sr_path[1]), -6.0, -9.0, 0.0, 0.0)
 
+    // Multiplication.
+    failures += check(a * b, 16.0, 36.0, 80.0, 216.0)
+    failures += check(widen(p * q), 16.0, 36.0, 0.0, 0.0)
+    failures += check(widen3(r * s), 16.0, 36.0, 80.0, 0.0)
+    failures += check(a * b * b, 32.0, 108.0, 320.0, 1296.0)
+    mr := a
+    mr *= b
+    failures += check(mr, 16.0, 36.0, 80.0, 216.0)
+    mr_path := [2]Vec2 { p, q }
+    mr_path[i] *= mr_path[0]
+    failures += check(widen(mr_path[1]), 16.0, 36.0, 0.0, 0.0)
+
     return failures

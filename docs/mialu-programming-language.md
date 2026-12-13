@@ -2485,13 +2485,15 @@ An index that is known when the program is compiled and that the vector has no c
 
 ### Vector arithmetic
 
-`+` adds and `-` subtracts two vectors of one type component by component, and gives a vector of that type. `+=` and `-=` do the same to the vector that it assigns to, which is worked out once:
+`+` adds, `-` subtracts and `*` multiplies two vectors of one type component by component, and gives a vector of that type. `+=`, `-=` and `*=` do the same to the vector that it assigns to, which is worked out once:
 
 ```mialu
 position := Vec3 { 1.0, 2.0, 3.0 }
 moved := position + Vec3 { 0.5, 0.0, 0.0 } // Vec3 { 1.5, 2.0, 3.0 }
 position += moved
 ```
+
+`a * b` multiplies each component of `a` by the same component of `b`, so it is neither a dot nor a cross product.
 
 Vectors of different dimensions are not added, and a vector is not added to a number.
 
