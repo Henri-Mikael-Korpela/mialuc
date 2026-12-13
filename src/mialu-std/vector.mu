@@ -40,3 +40,29 @@ vec4_set :: proc #(contextless) (v: ^Vec4, index: Int, value: F64) ->
     v.y = components[1]
     v.z = components[2]
     v.w = components[3]
+
+/// `a + b`, component by component.
+vec2_add :: proc #(contextless) (a: Vec2, b: Vec2) Vec2 ->
+    return Vec2 { a.x + b.x, a.y + b.y }
+
+vec3_add :: proc #(contextless) (a: Vec3, b: Vec3) Vec3 ->
+    return Vec3 { a.x + b.x, a.y + b.y, a.z + b.z }
+
+vec4_add :: proc #(contextless) (a: Vec4, b: Vec4) Vec4 ->
+    return Vec4 { a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w }
+
+/// `a += b`.
+vec2_add_assign :: proc #(contextless) (a: ^Vec2, b: Vec2) ->
+    a.x += b.x
+    a.y += b.y
+
+vec3_add_assign :: proc #(contextless) (a: ^Vec3, b: Vec3) ->
+    a.x += b.x
+    a.y += b.y
+    a.z += b.z
+
+vec4_add_assign :: proc #(contextless) (a: ^Vec4, b: Vec4) ->
+    a.x += b.x
+    a.y += b.y
+    a.z += b.z
+    a.w += b.w

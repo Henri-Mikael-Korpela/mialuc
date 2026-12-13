@@ -2483,6 +2483,18 @@ velocity[1] += 1.0
 
 An index that is known when the program is compiled and that the vector has no component at is an error. An index that is only known when the program runs is checked then, and the program stops when it is out of range. A component that such an index picks is assigned with `=`, and not with `+=` or another compound assignment, and its address cannot be taken.
 
+### Vector arithmetic
+
+`+` adds two vectors of one type component by component, and gives a vector of that type. `+=` does the same to the vector that it assigns to, which is worked out once:
+
+```mialu
+position := Vec3 { 1.0, 2.0, 3.0 }
+moved := position + Vec3 { 0.5, 0.0, 0.0 } // Vec3 { 1.5, 2.0, 3.0 }
+position += moved
+```
+
+Vectors of different dimensions are not added, and a vector is not added to a number.
+
 ### Vectors as values
 
 A vector is a value, like a [struct](#structs): it is copied when it is assigned to a variable, passed to a procedure or returned by one, and it can be a field of a struct and an element of an array. In memory it is its components one after the other, as a C struct of doubles is.
