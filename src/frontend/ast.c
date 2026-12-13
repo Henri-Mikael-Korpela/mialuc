@@ -616,6 +616,35 @@ void ast_call_context_take_out(Ast_Node *nodes, Ast_Node_Index call) {
     nodes[context].payload.label.name = STR_EMPTY;
 }
 
+bool ast_expression_is_name(Ast_Node const *nodes, Ast_Node_Index expression) {
+    assert(nodes != NULL);
+
+    // Each step goes to a child, so the chain ends.
+    while (nodes[expression].node_type == AST_NODE_TYPE_FIELD_ACCESS) {
+        expression = nodes[expression].first_child;
+    }
+    return nodes[expression].node_type == AST_NODE_TYPE_IDENTIFIER;
+}
+
+bool ast_names_are_equal(Ast_Node const *nodes, Ast_Node_Index first, Ast_Node_Index second) {
+    assert(nodes != NULL);
+
+    // Each step goes to a child, so the chain ends.
+    while (nodes[first].node_type == AST_NODE_TYPE_FIELD_ACCESS &&
+           nodes[second].node_type == AST_NODE_TYPE_FIELD_ACCESS) {
+        if (not str_equals(nodes[first].payload.field_access.name,
+                           nodes[second].payload.field_access.name)) {
+            return false;
+        }
+        first = nodes[first].first_child;
+        second = nodes[second].first_child;
+    }
+    return nodes[first].node_type == AST_NODE_TYPE_IDENTIFIER &&
+           nodes[second].node_type == AST_NODE_TYPE_IDENTIFIER &&
+           str_equals(nodes[first].payload.identifier.name,
+                      nodes[second].payload.identifier.name);
+}
+
 Str ast_definition_name(Ast_Node const *definition) {
     assert(definition != NULL);
     assert(definition->node_type == AST_NODE_TYPE_CONSTANT_DEFINITION ||

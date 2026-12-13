@@ -41,6 +41,7 @@
 - [Control flow structures](#control-flow-structures)
   - [If statements](#if-statements)
   - [Match statements](#match-statements)
+    - [Matching a string against variables](#matching-a-string-against-variables)
   - [For statements](#for-statements)
   - [Labels and scopes](#labels-and-scopes)
   - [Break and continue](#break-and-continue)
@@ -1502,7 +1503,7 @@ describe :: proc(x: Int) Str ->
 
 > **Lessons learnt from C** In C, the cases of a `switch` fall through into each other unless each ends with `break`, and a forgotten `break` is a well-known bug that compilers can only warn about. A Mialu case never falls through: its block is its own, like the branch of an `if`.
 
-The subject is an integer, which is an `Int`, a `Byte`, an `I8`, an `I16`, an `I32`, an `I64`, a `U8`, a `U16`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a [`Rune`](#characters), a `Str` or an enum. It can also be a type, `type_of(x)`, which makes a match of types, see [Type of](#type-of). A pattern is known when the program is compiled: a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A pattern that is a variable or a call is an error, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
+The subject is an integer, which is an `Int`, a `Byte`, an `I8`, an `I16`, an `I32`, an `I64`, a `U8`, a `U16`, a `U32`, a `U64`, a `C_Int` or a `C_UInt`, a [`Rune`](#characters), a `Str` or an enum. It can also be a type, `type_of(x)`, which makes a match of types, see [Type of](#type-of). A pattern is known when the program is compiled, apart from the [variables a string is matched against](#matching-a-string-against-variables): it is a literal, a [constant](#constants), or arithmetic of them such as `LIMIT + 1` or `0 - 1`, or a signed literal such as `-1`. It must be of the type of the subject, and an untyped one becomes it when it fits, so a pattern of a `Byte` is a number from 0 to 255, or a rune of the ASCII range, as described after the ranges below. A call is not a pattern, and neither is a variable when the subject is not a `Str`, because what it matches would not be known until the program runs. A string matches a pattern when it has the same bytes, so `"go"` does not match `"gone"` or `"Go"`, and `""` matches the empty string only:
 
 ```mialu
 command_number :: proc(command: Str) Int ->
@@ -1514,6 +1515,24 @@ command_number :: proc(command: Str) Int ->
         case ->
             return 0
 ```
+
+#### Matching a string against variables
+
+The pattern of a `Str` can also be a variable or a parameter, or a field of one such as `road.kind`, of the type `Str`. The case runs when the subject has the same bytes as what the variable holds at that moment:
+
+```mialu
+rank :: proc(kind: Str, wanted: Str, fallback: Str) Int ->
+    match kind ->
+        case wanted ->
+            return 2
+        case fallback ->
+        case "any" ->
+            return 1
+        case ->
+            return 0
+```
+
+Such a case can match the same bytes as another one, as `wanted` does when it holds `"any"`, and then the upper one runs, because the cases are tried from the top. A pattern that is only read is a name or a field: a call, an element such as `names[0]` and a joined or cut string are not patterns, so put their value in a variable first. The same name twice is an error, as the lower case could never run.
 
 An integer or a `Rune` can be matched with a range, which is written as in a [for statement](#for-statements): `first..<end` has the numbers from `first` up to, and not including, `end`, and `first..<=end` includes `end`. Both ends are constants, and a range with no numbers, such as `5..<5`, is an error, because it could never match:
 
@@ -1564,7 +1583,7 @@ utf8_length :: proc(character: Rune) Int ->
             return 4
 ```
 
-No two cases may match a value in common: a pattern that is the same as one above it, a range that overlaps one above it, and a number that is in a range above it are errors, because the case could never run for that value. So the order of the cases does not change what a match does.
+No two cases may match a value in common: a pattern that is the same as one above it, a range that overlaps one above it, and a number that is in a range above it are errors, because the case could never run for that value. So the order of the cases does not change what a match does, unless a string is [matched against a variable](#matching-a-string-against-variables).
 
 A case that has no block, because the next line is another case, runs the block of the next case that has one. That is how cases share a block, as cases without statements in between do in C. The last case must have a block. It is the same for every type of subject, and the patterns are constants of the type, such as a code that a library gives as a `U32`:
 

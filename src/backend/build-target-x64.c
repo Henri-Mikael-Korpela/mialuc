@@ -553,6 +553,8 @@ typedef struct {
     int64_t high;
     // The string literal that a `Str` is compared with, or `AST_NODE_INDEX_NONE` for the others.
     Ast_Node_Index string;
+    // The `Str` variable or field that a `Str` is compared with, or `AST_NODE_INDEX_NONE`.
+    Ast_Node_Index variable;
     X64_Build_Status status;
 } X64_Match_Pattern;
 
@@ -916,6 +918,8 @@ static bool         x64_match_patterns_overlap   (X64_Builder const *builder, X6
                                                   X64_Match_Pattern first,
                                                   X64_Match_Pattern second);
 static bool         x64_match_start_write        (X64_Builder *builder, Ast_Node_Index match);
+static bool x64_match_variable_write(X64_Builder *builder, int32_t subject, Ast_Node_Index variable,
+                                     uint32_t *block_jumps);
 static void         x64_match_string_write       (X64_Builder *builder, int32_t subject,
                                                   Ast_Node_Index literal, uint32_t *block_jumps);
 static bool         x64_member_write             (X64_Builder *builder, Ast_Node_Index enum_node,
@@ -3374,6 +3378,7 @@ static X64_Match_Pattern x64_match_pattern(X64_Builder const *builder, X64_Type 
         .low = 0,
         .high = 0,
         .string = AST_NODE_INDEX_NONE,
+        .variable = AST_NODE_INDEX_NONE,
         .status = X64_BUILD_STATUS_OK,
     };
     Ast_Node const *node = &builder->nodes[pattern];
@@ -3392,6 +3397,16 @@ static X64_Match_Pattern x64_match_pattern(X64_Builder const *builder, X64_Type 
     if (node->node_type == AST_NODE_TYPE_ENUM_LITERAL ||
         x64_enum_of_access(builder, pattern) != AST_NODE_INDEX_NONE) {
         result.status = X64_BUILD_STATUS_MATCH_PATTERN_TYPE_MISMATCH;
+        return result;
+    }
+
+    // A `Str` is also compared with what a variable holds when the program runs.
+    if (subject.kind == X64_TYPE_KIND_STR && not x64_is_constant(builder, pattern) &&
+        ast_expression_is_name(builder->nodes, pattern)) {
+        if (x64_expression_type(builder, pattern).kind != X64_TYPE_KIND_STR) {
+            result.status = X64_BUILD_STATUS_MATCH_PATTERN_TYPE_MISMATCH;
+        }
+        result.variable = pattern;
         return result;
     }
 
@@ -3461,6 +3476,11 @@ static int64_t x64_pattern_number(X64_Builder const *builder, X64_Type subject,
  */
 static bool x64_match_patterns_overlap(X64_Builder const *builder, X64_Type subject,
                                        X64_Match_Pattern first, X64_Match_Pattern second) {
+    if (first.variable != AST_NODE_INDEX_NONE || second.variable != AST_NODE_INDEX_NONE) {
+        // What variables hold is not known, but the second of two of the same name never matches.
+        return first.variable != AST_NODE_INDEX_NONE && second.variable != AST_NODE_INDEX_NONE &&
+               ast_names_are_equal(builder->nodes, first.variable, second.variable);
+    }
     if (subject.kind == X64_TYPE_KIND_STR) {
         return str_equals(builder->nodes[first.string].payload.string_literal.text,
                           builder->nodes[second.string].payload.string_literal.text);
@@ -3500,7 +3520,12 @@ static Ast_Node_Index x64_match_case_write(X64_Builder *builder, X64_Statement_F
         } else if (subject_type.kind == X64_TYPE_KIND_STR) {
             X64_Match_Pattern checked = x64_match_pattern(builder, subject_type, pattern);
             assert(checked.status == X64_BUILD_STATUS_OK);
-            x64_match_string_write(builder, subject, checked.string, &block_jumps);
+            if (checked.variable == AST_NODE_INDEX_NONE) {
+                x64_match_string_write(builder, subject, checked.string, &block_jumps);
+            } else if (not x64_match_variable_write(builder, subject, checked.variable,
+                                                    &block_jumps)) {
+                return AST_NODE_INDEX_NONE;
+            }
         } else {
             X64_Match_Pattern checked = x64_match_pattern(builder, subject_type, pattern);
             assert(checked.status == X64_BUILD_STATUS_OK);
@@ -3566,6 +3591,50 @@ static void x64_match_string_write(X64_Builder *builder, int32_t subject, Ast_No
     }
     x64_jump_write(builder, X64_CONDITION_ALWAYS, block_jumps);
     x64_jumps_resolve(builder, different_jumps);
+}
+
+/**
+ * Writes the comparison of the `Str` at `rbp + subject` with the `Str` that the variable or field
+ * `variable` holds, which jumps to the block of the case, joining `block_jumps`, when they have the
+ * same bytes, and goes on after it when they do not. Returns false after it recorded an error.
+ */
+static bool x64_match_variable_write(X64_Builder *builder, int32_t subject, Ast_Node_Index variable,
+                                     uint32_t *block_jumps) {
+    size_t start = builder->stack_words;
+    if (not x64_expression_write(builder, variable, x64_type_make(X64_TYPE_KIND_STR),
+                                 X64_MODE_VALUE, true)) {
+        return false;
+    }
+    size_t words = builder->stack_words - start;
+    int32_t pattern = x64_stack_displacement(builder, start, words);
+    uint32_t different_jumps = X64_JUMP_NONE;
+
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RAX, X64_REGISTER_RBP,
+                     subject + X64_WORD_SIZE_BYTES);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_RCX, X64_REGISTER_RBP,
+                     pattern + X64_WORD_SIZE_BYTES);
+    x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RCX, X64_REGISTER_RAX);
+    x64_jump_write(builder, X64_CONDITION_NOT_EQUAL, &different_jumps);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R10, X64_REGISTER_RBP, subject);
+    x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R11, X64_REGISTER_RBP, pattern);
+
+    uint32_t loop = (uint32_t)(builder->writer.length - builder->text_start);
+    x64_write_registers(builder, X64_OPCODE_TEST, X64_REGISTER_RAX, X64_REGISTER_RAX);
+    x64_jump_write(builder, X64_CONDITION_EQUAL, block_jumps);
+    x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RCX,
+                              X64_REGISTER_R10, 0);
+    x64_write_memory_two_byte(builder, X64_OPCODE_TWO_BYTE_MOVZX_BYTE, X64_REGISTER_RDX,
+                              X64_REGISTER_R11, 0);
+    x64_write_registers(builder, X64_OPCODE_CMP, X64_REGISTER_RDX, X64_REGISTER_RCX);
+    x64_jump_write(builder, X64_CONDITION_NOT_EQUAL, &different_jumps);
+    x64_write_add_immediate(builder, X64_REGISTER_R10, 1);
+    x64_write_add_immediate(builder, X64_REGISTER_R11, 1);
+    x64_write_add_immediate(builder, X64_REGISTER_RAX, -1);
+    x64_jump_back_write(builder, loop);
+
+    x64_jumps_resolve(builder, different_jumps);
+    x64_stack_pop(builder, words);
+    return true;
 }
 
 /**

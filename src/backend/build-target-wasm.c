@@ -329,6 +329,8 @@ typedef struct {
     int64_t low;
     int64_t high;
     Ast_Node_Index string;
+    // The `Str` variable or field that a `Str` is compared with, or `AST_NODE_INDEX_NONE`.
+    Ast_Node_Index variable;
     Wasm_Build_Status status;
 } Wasm_Match_Pattern;
 
@@ -472,15 +474,19 @@ static void            wasm_build_code_section_body_for_end    (Wasm_Builder *bu
 static bool            wasm_build_code_section_body_match     (Wasm_Builder *builder,
                                                                Ast_Node_Index definition,
                                                                Ast_Node_Index match);
-static void            wasm_build_code_section_body_match_case(Wasm_Builder *builder,
+static bool            wasm_build_code_section_body_match_case(Wasm_Builder *builder,
                                                                Ast_Node_Index procedure,
                                                                Wasm_Statement_Frame *frames,
                                                                size_t *frame_count,
-                                                               Ast_Node_Index first);
-static void            wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
+                                                               Ast_Node_Index first,
+                                                               Ast_Node_Index definition);
+static bool            wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
                                                                Ast_Node_Index procedure,
                                                                Ast_Node_Index match,
-                                                               Ast_Node_Index match_case);
+                                                               Ast_Node_Index match_case,
+                                                               Ast_Node_Index definition);
+static void            wasm_build_code_section_body_match_variable(Wasm_Builder *builder,
+                                                                   size_t local);
 static void            wasm_build_code_section_body_match_string(Wasm_Builder *builder,
                                                                size_t local,
                                                                Ast_Node_Index literal);
@@ -3391,8 +3397,10 @@ static bool wasm_build_code_section_body_procedure(Wasm_Builder *builder,
         }
 
         if (frame_node->node_type == AST_NODE_TYPE_MATCH_STATEMENT) {
-            wasm_build_code_section_body_match_case(builder, procedure, frames, &frame_count,
-                                                    child);
+            if (not wasm_build_code_section_body_match_case(builder, procedure, frames,
+                                                            &frame_count, child, definition)) {
+                return false;
+            }
         } else if (frame_node->node_type == AST_NODE_TYPE_IF_STATEMENT) {
             bool is_first = child == frame_node->first_child;
             if (child_node->node_type != AST_NODE_TYPE_BLOCK) {
@@ -3677,6 +3685,7 @@ static Wasm_Match_Pattern wasm_match_pattern(Wasm_Builder const *builder, Wasm_T
         .low = 0,
         .high = 0,
         .string = AST_NODE_INDEX_NONE,
+        .variable = AST_NODE_INDEX_NONE,
         .status = WASM_BUILD_STATUS_OK,
     };
     Ast_Node const *node = &builder->nodes[pattern];
@@ -3702,6 +3711,16 @@ static Wasm_Match_Pattern wasm_match_pattern(Wasm_Builder const *builder, Wasm_T
                       wasm_enum_of_access(builder, pattern) != AST_NODE_INDEX_NONE);
     if (is_member) {
         result.status = WASM_BUILD_STATUS_MATCH_PATTERN_TYPE_MISMATCH;
+        return result;
+    }
+
+    // A `Str` is also compared with what a variable holds when the program runs.
+    if (subject.kind == WASM_VALUE_TYPE_STR && not wasm_is_constant(builder, pattern) &&
+        ast_expression_is_name(builder->nodes, pattern)) {
+        if (wasm_expression_type(builder, pattern).kind != WASM_VALUE_TYPE_STR) {
+            result.status = WASM_BUILD_STATUS_MATCH_PATTERN_TYPE_MISMATCH;
+        }
+        result.variable = pattern;
         return result;
     }
 
@@ -3792,6 +3811,13 @@ static bool wasm_match_patterns_overlap(Wasm_Builder const *builder, Wasm_Type s
     Wasm_Match_Pattern second_pattern = wasm_match_pattern(builder, subject, second);
     assert(first_pattern.status == WASM_BUILD_STATUS_OK);
     assert(second_pattern.status == WASM_BUILD_STATUS_OK);
+    if (first_pattern.variable != AST_NODE_INDEX_NONE ||
+        second_pattern.variable != AST_NODE_INDEX_NONE) {
+        // What variables hold is not known, but the second of two of the same name never matches.
+        return first_pattern.variable != AST_NODE_INDEX_NONE &&
+               second_pattern.variable != AST_NODE_INDEX_NONE &&
+               ast_names_are_equal(builder->nodes, first, second);
+    }
     if (subject.kind == WASM_VALUE_TYPE_STR) {
         return str_equals(builder->nodes[first_pattern.string].payload.string_literal.text,
                           builder->nodes[second_pattern.string].payload.string_literal.text);
@@ -3934,10 +3960,11 @@ static bool wasm_build_code_section_body_match(Wasm_Builder *builder, Ast_Node_I
  * the subject in the locals of the statement matches the pattern of the case, and 0 when it does
  * not. The pattern was checked, see `wasm_match_check`.
  */
-static void wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
+static bool wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
                                                          Ast_Node_Index procedure,
                                                          Ast_Node_Index match,
-                                                         Ast_Node_Index match_case) {
+                                                         Ast_Node_Index match_case,
+                                                         Ast_Node_Index definition) {
     assert(builder->nodes[match].node_type == AST_NODE_TYPE_MATCH_STATEMENT);
     assert(builder->nodes[match_case].node_type == AST_NODE_TYPE_MATCH_CASE);
 
@@ -3948,9 +3975,17 @@ static void wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
     assert(pattern.status == WASM_BUILD_STATUS_OK);
     size_t local = wasm_variable_local_index(builder, procedure, match);
 
+    if (subject.kind == WASM_VALUE_TYPE_STR && pattern.variable != AST_NODE_INDEX_NONE) {
+        if (not wasm_build_code_section_body_expression(builder, definition, pattern.variable,
+                                                        false)) {
+            return false;
+        }
+        wasm_build_code_section_body_match_variable(builder, local);
+        return true;
+    }
     if (subject.kind == WASM_VALUE_TYPE_STR) {
         wasm_build_code_section_body_match_string(builder, local, pattern.string);
-        return;
+        return true;
     }
 
     // A `Byte`, an `I32`, a `Rune` and a `U32` are 32-bit values, and the others are 64-bit
@@ -3996,6 +4031,7 @@ static void wasm_build_code_section_body_match_condition(Wasm_Builder *builder,
     if (bound_count == 2) {
         wasm_write_byte(writer, WASM_OPCODE_I32_AND);
     }
+    return true;
 }
 
 /**
@@ -4077,6 +4113,73 @@ static void wasm_build_code_section_body_match_string(Wasm_Builder *builder, siz
 }
 
 /**
+ * Writes the comparison of the subject in the locals from `local` on with the `Str` whose address
+ * and length are on the stack, which leaves 1 when they have the same bytes and 0 when they do not.
+ */
+static void wasm_build_code_section_body_match_variable(Wasm_Builder *builder, size_t local) {
+    assert(builder->has_memory);
+
+    Wasm_Writer *writer = &builder->writer;
+    size_t address_local = local;
+    size_t length_local = local + 1;
+    size_t index_local = local + 2;
+    size_t equal_local = local + 3;
+    size_t other_address_local = local + 4;
+    size_t other_length_local = local + 5;
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, other_length_local);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, other_address_local);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, length_local);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, other_length_local);
+    wasm_write_byte(writer, WASM_OPCODE_I32_EQ);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_TEE, equal_local);
+    wasm_structured_begin(builder, WASM_OPCODE_IF);
+    wasm_write_i32_const(writer, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, index_local);
+    wasm_structured_begin(builder, WASM_OPCODE_BLOCK);
+    wasm_structured_begin(builder, WASM_OPCODE_LOOP);
+
+    // Label 0 is the loop, and label 1 the block around it, which is left after the last byte.
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, index_local);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, length_local);
+    wasm_write_byte(writer, WASM_OPCODE_I32_GE_U);
+    wasm_write_byte(writer, WASM_OPCODE_BR_IF);
+    wasm_write_unsigned(writer, 1);
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address_local);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, index_local);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD8_U, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, other_address_local);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, index_local);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_memory_instruction(writer, WASM_OPCODE_I32_LOAD8_U, 0);
+    wasm_write_byte(writer, WASM_OPCODE_I32_NE);
+
+    // A byte that differs leaves the `if` that it is in, the loop and the block, which are labels
+    // 0, 1 and 2.
+    wasm_structured_begin(builder, WASM_OPCODE_IF);
+    wasm_write_i32_const(writer, 0);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, equal_local);
+    wasm_write_byte(writer, WASM_OPCODE_BR);
+    wasm_write_unsigned(writer, 2);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, index_local);
+    wasm_write_i32_const(writer, 1);
+    wasm_write_byte(writer, WASM_OPCODE_I32_ADD);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, index_local);
+    wasm_write_byte(writer, WASM_OPCODE_BR);
+    wasm_write_unsigned(writer, 0);
+
+    // The loop, the block and the `if` of the lengths.
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_write_byte(writer, WASM_OPCODE_END);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, equal_local);
+}
+
+/**
  * Writes the case `first` of the match statement whose frame is the innermost of `frames`, and the
  * cases after it that have no block, up to the one that has the block that they share, which is
  * opened as a frame of its own. The cases are a chain of `if` and `else`, like the branches of an
@@ -4084,10 +4187,11 @@ static void wasm_build_code_section_body_match_string(Wasm_Builder *builder, siz
  * joined with `i32.or`, and the default case is the `else` of the case above it. Each case that is
  * written counts one `if` of the frame of the match, which its end closes.
  */
-static void wasm_build_code_section_body_match_case(Wasm_Builder *builder,
+static bool wasm_build_code_section_body_match_case(Wasm_Builder *builder,
                                                     Ast_Node_Index procedure,
                                                     Wasm_Statement_Frame *frames,
-                                                    size_t *frame_count, Ast_Node_Index first) {
+                                                    size_t *frame_count, Ast_Node_Index first,
+                                                    Ast_Node_Index definition) {
     assert(*frame_count > 0);
     assert(builder->nodes[first].node_type == AST_NODE_TYPE_MATCH_CASE);
 
@@ -4114,7 +4218,10 @@ static void wasm_build_code_section_body_match_case(Wasm_Builder *builder,
     if (ast_match_case_pattern(builder->nodes, last) != AST_NODE_INDEX_NONE) {
         Ast_Node_Index match_case = first;
         for (size_t i = 0; i < builder->node_count; i += 1) {
-            wasm_build_code_section_body_match_condition(builder, procedure, match, match_case);
+            if (not wasm_build_code_section_body_match_condition(builder, procedure, match,
+                                                                 match_case, definition)) {
+                return false;
+            }
             if (match_case != first) {
                 wasm_write_byte(&builder->writer, WASM_OPCODE_I32_OR);
             }
@@ -4128,6 +4235,7 @@ static void wasm_build_code_section_body_match_case(Wasm_Builder *builder,
     }
 
     wasm_frame_push(builder, frames, frame_count, block, AST_NODE_INDEX_NONE);
+    return true;
 }
 
 /**
@@ -4135,8 +4243,9 @@ static void wasm_build_code_section_body_match_case(Wasm_Builder *builder,
  * definition, none when it is in the frame, and for the iterator of a for statement two, which also
  * keeps the end of its range, or the ones of an element and two more when it goes through the
  * elements of an array, which keeps where it is and where it ends. A match statement keeps its
- * subject, and a `Str` two 32-bit locals more, the index of the byte that is compared and whether
- * the bytes are equal so far, see `wasm_build_code_section_body_match_string`.
+ * subject, and a `Str` four 32-bit locals more: the index of the byte that is compared, whether the
+ * bytes are equal so far, and the address and the length of the variable that it is compared with,
+ * see `wasm_build_code_section_body_match_string`.
  */
 static size_t wasm_variable_slot_count(Wasm_Builder const *builder, Ast_Node_Index variable) {
     assert(variable < builder->node_count);
@@ -4148,7 +4257,7 @@ static size_t wasm_variable_slot_count(Wasm_Builder const *builder, Ast_Node_Ind
     if (builder->nodes[variable].node_type == AST_NODE_TYPE_MATCH_STATEMENT) {
         Wasm_Type subject = wasm_match_subject_type(builder, variable);
         if (subject.kind == WASM_VALUE_TYPE_STR) {
-            return wasm_type_slot_count(builder, subject) + 2;
+            return wasm_type_slot_count(builder, subject) + 4;
         }
         return wasm_type_slot_count(builder, subject);
     }
@@ -5353,7 +5462,7 @@ static void wasm_variables_write_locals(Wasm_Builder *builder, Ast_Node_Index pr
                 group_count += 1;
             }
         } else if (builder->nodes[statement].node_type == AST_NODE_TYPE_MATCH_STATEMENT) {
-            // The two more locals of a `Str` are a group of their own.
+            // The four more locals of a `Str` are a group of their own.
             Wasm_Type subject = wasm_match_subject_type(builder, statement);
             group_count += wasm_type_group_count(builder, subject);
             if (subject.kind == WASM_VALUE_TYPE_STR) {
@@ -5386,7 +5495,7 @@ static void wasm_variables_write_locals(Wasm_Builder *builder, Ast_Node_Index pr
             Wasm_Type subject = wasm_match_subject_type(builder, statement);
             wasm_write_type_groups(builder, subject);
             if (subject.kind == WASM_VALUE_TYPE_STR) {
-                wasm_write_unsigned(&builder->writer, 2);
+                wasm_write_unsigned(&builder->writer, 4);
                 wasm_write_byte(&builder->writer, WASM_TYPE_I32);
             }
         }

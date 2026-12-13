@@ -939,7 +939,8 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
     [ERROR_CODE_MATCH_PATTERN_NOT_CONSTANT] = {
         .title = "the pattern of the case is not known when the program is compiled",
         .label = "not a constant",
-        .help = "the pattern is a literal, a constant or a member of an enum",
+        .help = "the pattern is a literal, a constant or a member of an enum, and a string is "
+                "also matched against a variable or a field",
     },
     [ERROR_CODE_MATCH_PATTERN_TYPE_MISMATCH] = {
         .title = "the pattern of the case is not of the type of what is matched",

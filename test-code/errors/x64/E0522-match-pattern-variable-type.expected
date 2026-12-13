@@ -1,0 +1,12 @@
+error[E0522]: the pattern of the case is not of the type of what is matched
+ --> test-code/errors/x64/E0522-match-pattern-variable-type.mu:7:9
+  |
+5 |     number := 1
+6 |     match name ->
+7 |         case number ->
+  |         ^^^^ not of the type of the match
+8 |             return 1
+9 |         case ->
+  |
+  = note: a string and a Rune are not an Int, a member is of one enum only, a Byte is from 0 to 255
+          or a rune of ASCII and a range is only for an integer or a Rune

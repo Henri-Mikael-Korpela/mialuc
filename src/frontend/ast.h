@@ -1065,6 +1065,18 @@ bool ast_signature_takes_context(Ast_Node const *nodes, Ast_Node_Index signature
 bool ast_argument_is_context(Ast_Node const *argument);
 
 /**
+ * Returns whether `expression` is a name, or a field of one such as `a.b.c`, which reads a value
+ * that is kept somewhere and computes nothing.
+ */
+bool ast_expression_is_name(Ast_Node const *nodes, Ast_Node_Index expression);
+
+/**
+ * Returns whether `first` and `second`, for which `ast_expression_is_name` is true, are written
+ * with the same names.
+ */
+bool ast_names_are_equal(Ast_Node const *nodes, Ast_Node_Index first, Ast_Node_Index second);
+
+/**
  * Takes the hidden first argument, the context, out of `call`, an `AST_NODE_TYPE_CALL`, when it has
  * one: what is called takes none. The node stays in the buffer, as nodes do, but is no one's child,
  * and it is made a label, which no stage that goes through all the nodes looks at.
