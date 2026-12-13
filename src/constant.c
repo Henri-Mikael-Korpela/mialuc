@@ -177,7 +177,8 @@ bool constant_definition_is_value(Ast_Node const *nodes, Ast_Node_Index definiti
     assert(value != AST_NODE_INDEX_NONE);
 
     Ast_Node_Type value_type = nodes[value].node_type;
-    if (ast_node_type_is_declaration(value_type) || value_type == AST_NODE_TYPE_PROCEDURE) {
+    if (ast_node_type_is_declaration(value_type) || value_type == AST_NODE_TYPE_PROCEDURE ||
+        value_type == AST_NODE_TYPE_PROCEDURE_GROUP) {
         return false;
     }
     // `Color.RED` is the member of an enum, which has a type of its own and is not a number,
@@ -784,6 +785,7 @@ static Constant_Step constant_step(Constant_Evaluation const *evaluation, Ast_No
     case AST_NODE_TYPE_PARAMETER:
     case AST_NODE_TYPE_POINTER_TYPE:
     case AST_NODE_TYPE_PROCEDURE:
+    case AST_NODE_TYPE_PROCEDURE_GROUP:
     case AST_NODE_TYPE_PROCEDURE_TYPE:
     case AST_NODE_TYPE_RANGE:
     case AST_NODE_TYPE_RETURN_STATEMENT:

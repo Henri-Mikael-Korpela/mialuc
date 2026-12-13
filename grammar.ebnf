@@ -327,10 +327,18 @@ foreign_procedure =
 constant_definition =
     name , ws , ":" , ws ,
     ( ":" , ws ,
-      ( procedure | struct_definition | enum_definition | attribute_definition | constant_value ) |
+      ( procedure | procedure_group | struct_definition | enum_definition | attribute_definition | constant_value ) |
       type , ws , ":" , ws , constant_value ) ;
 
 constant_value = expression , ws , line_end ;
+
+(* A procedure group, `proc { first, second }`, is one name for several procedures: a call of it
+   calls the one that takes the arguments. The members can be on lines of their own, and a comma
+   can come after the last one. The compiler checks that each names a procedure that is not a group,
+   none twice and none with a type parameter that is given as a type. *)
+procedure_group =
+    "proc" , ws , "{" , gap , qualified_name , { gap , "," , gap , qualified_name } ,
+    [ gap , "," ] , gap , "}" , ws , line_end ;
 
 (* A struct is a record type: `struct ->` and then its fields, one on each line, indented one level
    deeper, each of them `name: Type`. The type of a field can be `struct ->` again, followed by

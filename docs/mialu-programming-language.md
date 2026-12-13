@@ -64,6 +64,8 @@
   - [How a map works](#how-a-map-works)
 - [Vectors](#vectors)
   - [Components](#components)
+  - [Vector arithmetic](#vector-arithmetic)
+  - [Multiplying and dividing a vector by a number](#multiplying-and-dividing-a-vector-by-a-number)
   - [Vectors as values](#vectors-as-values)
 - [Custom data types](#custom-data-types)
   - [Enumerations](#enumerations)
@@ -83,6 +85,7 @@
 - [Procedures](#procedures)
   - [Calling procedures](#calling-procedures)
   - [Multiple return values](#multiple-return-values)
+  - [Procedure groups](#procedure-groups)
   - [The context](#the-context)
   - [Contextless procedures](#contextless-procedures)
   - [Pointers to procedures](#pointers-to-procedures)
@@ -3131,6 +3134,59 @@ The type of the variables is always deduced, so `quotient, remainder : Int = div
 A pointer to a procedure that returns several values has them in parentheses in its type too, `^proc(Int, Int) (Int, Int)`, and it is called like any procedure, with the values taken as above, see [Pointers to procedures](#pointers-to-procedures). Two pointers to procedures are of the same type when they return the same types in the same order. A foreign procedure of the C library returns one value only.
 
 > **Lessons learnt from C** In C, a function returns one value, so a function that has two results returns one of them through a pointer that the caller passes in, or makes a struct for the two of them, which has a name that nothing else uses. The pointer can be left unset, and then the result is lost without the compiler noticing. In Mialu each result is a value of the procedure, and it is taken with a name of its own where it is called.
+
+### Procedure groups
+
+A procedure group is one name for several procedures. It is a constant whose value is `proc` and, between braces, the names of its members, separated by commas. A comma can come after the last one, so that the members can be on lines of their own:
+
+```mialu
+bool_to_string :: proc(b: Bool) Str ->
+    return "bool"
+
+int_to_string :: proc(i: Int) Str ->
+    return "int"
+
+to_string :: proc {
+    bool_to_string,
+    int_to_string,
+}
+
+use_to_string :: proc() ->
+    a := to_string(true)
+    b := to_string(123)
+```
+
+Here `a` is `"bool"` and `b` is `"int"`. Mialu has no overloading by the types of parameters: two procedures cannot have one name, and a name stands for more than one procedure only when a group says which ones. The members are ordinary procedures with names of their own, which can be called as well.
+
+A member is a procedure that is defined as a constant, also a polymorphic or a foreign one, and one of another package is written with the name of the package, as in `shapes.circle_area`. It cannot be another group, it cannot be named twice, and it cannot have a type parameter that a call gives as a type, `$T: type_id`. The members can take different numbers of arguments and return different types. A group can only be called: it is not a value, so it is not given to a variable or a parameter.
+
+The member that a call calls is picked when the program is compiled:
+
+1. The members that take the arguments of the call are the ones that have as many parameters as the call has arguments, and in which each argument fits its parameter. An argument fits a parameter of its type, an untyped constant fits a type that it can become, as `0.5` can become an `F32`, `nil` fits a pointer, `.MEMBER` fits an enum that has the member, an array fits a slice of its element type, and a parameter with a type parameter fits the types that its form matches.
+2. Each argument is taken in one of these ways, the first being the best: as its own type, where the own type of an untyped constant is its default type, such as `Int` for `7`; converted, as an untyped constant or an array is; by a parameter that is made of a type parameter, such as `[]$T`; or by a parameter that is a type parameter alone, `$T`.
+3. The call calls the member that takes every argument at least as well as each of the others does, and at least one of them better.
+
+A call that no member takes is an error, and so is one that no member takes better than the others. Nothing is converted to fit a member that would not be converted for a call of it by its own name, so an `Int` variable does not fit a parameter of the type `F64`:
+
+```mialu
+min_f :: proc(a: F64, b: F64) F64 ->
+    if a < b ->
+        return a
+    return b
+
+min_i :: proc(a: Int, b: Int) Int ->
+    if a < b ->
+        return a
+    return b
+
+min :: proc { min_f, min_i }
+
+use_min :: proc(ratio: F64, count: Int) ->
+    a := min(ratio, 1.0)
+    b := min(count, 10)
+```
+
+A procedure without a [context](#the-context) calls only the members that need none.
 
 ### The context
 

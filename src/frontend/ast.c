@@ -88,6 +88,7 @@ bool ast_node_type_is_assignment(Ast_Node_Type node_type) {
     case AST_NODE_TYPE_PARAMETER:
     case AST_NODE_TYPE_POINTER_TYPE:
     case AST_NODE_TYPE_PROCEDURE:
+    case AST_NODE_TYPE_PROCEDURE_GROUP:
     case AST_NODE_TYPE_PROCEDURE_TYPE:
     case AST_NODE_TYPE_RANGE:
     case AST_NODE_TYPE_RETURN_STATEMENT:
@@ -929,6 +930,9 @@ void ast_print(Array_Slice nodes, Ast_Node_Index root) {
                 printf("PROCEDURE returns %.*s\n", (int)node.payload.procedure.return_type.length,
                        node.payload.procedure.return_type.bytes);
             }
+            break;
+        case AST_NODE_TYPE_PROCEDURE_GROUP:
+            printf("PROCEDURE_GROUP\n");
             break;
         case AST_NODE_TYPE_PROCEDURE_TYPE:
             if (ast_procedure_return_type(&node).bytes == NULL) {

@@ -180,6 +180,12 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0469 | 'delete_key' takes the address of a map and a key | Write `delete_key(@m, key)`. |
 | E0470 | the vector has no component at this index | The components of a `Vec2`, `Vec3` or `Vec4` are numbered from 0. |
 | E0471 | a component that is picked when the program runs is not changed with '+=' or another compound assignment | Write `v[i] = v[i] + 1.0`. |
+| E0472 | 'name' is a member of a procedure group but is not a procedure | The members of a [procedure group](mialu-programming-language.md#procedure-groups) are procedures that are defined as constants, and not other groups. |
+| E0473 | 'name' is a member of the procedure group twice | |
+| E0474 | 'name' takes a type, so it cannot be a member of a procedure group | A call of a group picks its procedure by the values that it gives, so no member has `$T: type_id`. |
+| E0475 | no procedure of the group 'name' takes the arguments (types) | The number and the types of the arguments must be the ones of a member, and a procedure without a context calls only the members that need none. |
+| E0476 | the call of 'name' with (types) fits both 'first' and 'second' | Neither takes the arguments better than the other. Call the one that is meant by its own name, or cast an argument. |
+| E0477 | 'name' is a procedure group, so it can only be called | A group is several procedures, so it has no one value. |
 
 ## E0501 - E0599: what both targets reject
 

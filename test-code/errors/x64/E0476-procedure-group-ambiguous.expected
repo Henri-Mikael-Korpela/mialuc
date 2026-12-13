@@ -1,0 +1,11 @@
+error[E0476]: the call of 'show' with (Int) fits both 'first' and 'second'
+  --> test-code/errors/x64/E0476-procedure-group-ambiguous.mu:12:5
+   |
+10 |
+11 | main :: proc() Int ->
+12 |     show(1)
+   |     ^^^^
+13 |     return 0
+   |
+   = help: call the procedure that is meant by its own name, or cast an argument to the type that it
+           takes

@@ -45,6 +45,9 @@ enum {
      * is looked for, see `specialize_subtree_end`.
      */
     SPECIALIZE_SUBTREE_STACK_MAX = 256,
+    /** The most procedures of a procedure group, and the most arguments of a call of one. */
+    SPECIALIZE_GROUP_MEMBER_MAX = 64,
+    SPECIALIZE_GROUP_ARGUMENT_MAX = 32,
 };
 
 /**
@@ -120,6 +123,31 @@ typedef enum {
      */
     SPECIALIZE_DEDUCTION_PENDING,
 } Specialize_Deduction;
+
+/**
+ * How well a procedure of a group takes the arguments of a call: `ranks` has one for each argument,
+ * the lower the better, see `specialize_group_argument_rank`.
+ */
+typedef struct {
+    Ast_Node_Index definition;
+    uint8_t ranks[SPECIALIZE_GROUP_ARGUMENT_MAX];
+} Specialize_Candidate;
+
+// What an argument of a call of a procedure group is for a parameter. The order says what is
+// better, which the ranks are compared by.
+typedef enum {
+    /** Of the type of the parameter, or a constant whose own type it is. */
+    SPECIALIZE_RANK_EXACT,
+    /** Becomes the type: an untyped constant, or an array that is given as a slice. */
+    SPECIALIZE_RANK_CONVERTED,
+    /** Taken by a parameter whose type is made of a type parameter, such as `[]$T`. */
+    SPECIALIZE_RANK_POLYMORPHIC,
+    /** Taken by a parameter whose type is a type parameter alone, `$T`, which takes any type. */
+    SPECIALIZE_RANK_ANY,
+    SPECIALIZE_RANK_NONE,
+    /** The type of the argument is not known yet. */
+    SPECIALIZE_RANK_PENDING,
+} Specialize_Rank;
 
 // What takes the place of a reflection construct. Alphabetical, because nothing depends on the
 // order.
@@ -234,6 +262,8 @@ typedef struct {
     // Whether the untyped constants say types although an argument is of a type that is not known,
     // which they do once a round has nothing else left to do.
     bool is_guessing;
+    // Whether the program has a procedure group, which the last tree leaves out.
+    bool has_group;
     // The plans of the round, and the block or the cases that the scan leaves alone, from
     // `skip_start` up to `skip_end`, because they are only code once they are copied.
     Specialize_Plan plans[SPECIALIZE_PLAN_MAX];
@@ -249,6 +279,9 @@ typedef struct {
     Specialize_Status status;
 } Specializer;
 
+static bool specialize_is_group(Ast_Node const *nodes, Ast_Node_Index definition);
+static bool specialize_group_resolve(Specializer *specializer, Ast_Node_Index call,
+                                     Ast_Node_Index group, Ast_Node_Index *member);
 static bool             specialize_map_built_in        (Specializer *specializer,
                                                         Ast_Node_Index call);
 static bool             specialize_map_delete          (Specializer *specializer,
@@ -408,7 +441,7 @@ static void             specialize_text_append         (Specialize_Type_Text *te
 static Str              specialize_text_str            (Specialize_Type_Text const *text);
 static bool             specialize_type_match          (Specializer *specializer, Str pattern,
                                                         Str actual, Specialize_Substitution *deduced,
-                                                        bool is_untyped, Ast_Node_Index call,
+                                                        bool is_untyped, bool is_trial, Ast_Node_Index call,
                                                         bool *is_matched);
 static bool             specialize_type_nodes_emit     (Specializer *specializer, Str text,
                                                         Ast_Node const *place,
@@ -470,6 +503,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .pending_status = SPECIALIZE_STATUS_OK,
         .pending_subject = STR_EMPTY,
         .is_guessing = false,
+        .has_group = false,
         .plan_count = 0,
         .skip_start = AST_NODE_INDEX_NONE,
         .skip_end = AST_NODE_INDEX_NONE,
@@ -584,7 +618,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
 
     // A program without polymorphic definitions, and without types to make canonical, is the tree
     // that was given, whose nodes are their own origins.
-    if (is_original) {
+    if (is_original && not specializer->has_group) {
         Ast_Node_Index *origins = buffers.origins.elements;
         for (size_t i = 0; i < nodes.length; i += 1) {
             origins[i] = (Ast_Node_Index)i;
@@ -670,6 +704,13 @@ static bool specialize_round_scan(Specializer *specializer) {
             if (not specialize_parameters_collect(specializer, definition, &parameters)) {
                 return false;
             }
+            definition = nodes[definition].next_sibling;
+            continue;
+        }
+
+        // The names of the members of a group are not uses of them as values.
+        if (specialize_is_group(nodes, definition)) {
+            specializer->has_group = true;
             definition = nodes[definition].next_sibling;
             continue;
         }
@@ -824,6 +865,12 @@ static bool specialize_round_scan(Specializer *specializer) {
             case AST_NODE_TYPE_IDENTIFIER: {
                 Semantic_Binding binding = specializer->bindings[node];
                 if (binding.kind == SEMANTIC_BINDING_KIND_CONSTANT &&
+                    specialize_is_group(nodes, binding.target)) {
+                    return specialize_fail(specializer,
+                                           SPECIALIZE_STATUS_PROCEDURE_GROUP_NOT_CALLED,
+                                           current->payload.identifier.name);
+                }
+                if (binding.kind == SEMANTIC_BINDING_KIND_CONSTANT &&
                     ast_definition_is_polymorphic(nodes, binding.target)) {
                     return specialize_fail(specializer, SPECIALIZE_STATUS_PROCEDURE_NOT_CALLED,
                                            current->payload.identifier.name);
@@ -899,8 +946,30 @@ static bool specialize_call_scan(Specializer *specializer, Ast_Node_Index call,
     if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
         return specialize_map_built_in(specializer, call);
     }
-    if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
-        not ast_definition_is_polymorphic(nodes, binding.target)) {
+    if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT) {
+        return true;
+    }
+    if (specialize_is_group(nodes, binding.target)) {
+        Ast_Node_Index member = AST_NODE_INDEX_NONE;
+        if (not specialize_group_resolve(specializer, call, binding.target, &member)) {
+            return false;
+        }
+        if (member == AST_NODE_INDEX_NONE) {
+            return true;
+        }
+        binding.target = member;
+        if (not ast_definition_is_polymorphic(nodes, member)) {
+            // The next round binds the call to the member.
+            Str stored = specialize_store(specializer, ast_definition_name(&nodes[member]),
+                                          nodes[call].payload.call.name);
+            if (stored.bytes == NULL) {
+                return false;
+            }
+            specializer->rewrites[call] = stored;
+            specializer->change_count += 1;
+            return true;
+        }
+    } else if (not ast_definition_is_polymorphic(nodes, binding.target)) {
         return true;
     }
 
@@ -964,6 +1033,334 @@ static bool specialize_call_scan(Specializer *specializer, Ast_Node_Index call,
             parameter = nodes[parameter].next_sibling;
         }
     }
+    return true;
+}
+
+static bool specialize_is_group(Ast_Node const *nodes, Ast_Node_Index definition) {
+    return nodes[definition].node_type == AST_NODE_TYPE_CONSTANT_DEFINITION &&
+           nodes[nodes[definition].first_child].node_type == AST_NODE_TYPE_PROCEDURE_GROUP;
+}
+
+/** Returns `text` in the one form that two texts of the same type have. */
+static Specialize_Type_Text specialize_type_normalize(Str text) {
+    Specialize_Type_Tokens const tokens = specialize_type_tokenize(text);
+    if (not tokens.is_valid) {
+        Specialize_Type_Text copy = {.length = 0, .is_overflowed = false};
+        specialize_text_append(&copy, text);
+        return copy;
+    }
+    return specialize_canonical(&tokens, 0, tokens.count);
+}
+
+/** Returns whether an untyped constant of the kind `type` can become the type named `name`. */
+static bool specialize_constant_fits_name(Constant_Type type, Str name) {
+    static char const *const floats[] = {"F32", "F64"};
+    // An integer becomes a float of C, but not one of Mialu.
+    static char const *const c_floats[] = {"C_Float", "C_Double"};
+    static char const *const integers[] = {"Int",  "Byte", "I8",  "I16",   "I32",
+                                           "I64",  "U8",   "U16", "U32",   "U64",
+                                           "Rune", "C_Int", "C_UInt"};
+    bool is_integer = type == CONSTANT_TYPE_UNTYPED_INTEGER;
+    bool is_number = is_integer || type == CONSTANT_TYPE_UNTYPED_FLOAT;
+    for (size_t i = 0; type == CONSTANT_TYPE_UNTYPED_FLOAT && i < sizeof(floats) / sizeof(floats[0]);
+         i += 1) {
+        if (str_equals(name, str_make(floats[i], strlen(floats[i])))) {
+            return true;
+        }
+    }
+    for (size_t i = 0; is_number && i < sizeof(c_floats) / sizeof(c_floats[0]); i += 1) {
+        if (str_equals(name, str_make(c_floats[i], strlen(c_floats[i])))) {
+            return true;
+        }
+    }
+    for (size_t i = 0; is_integer && i < sizeof(integers) / sizeof(integers[0]); i += 1) {
+        if (str_equals(name, str_make(integers[i], strlen(integers[i])))) {
+            return true;
+        }
+    }
+    if (type == CONSTANT_TYPE_UNTYPED_RUNE || type == CONSTANT_TYPE_RUNE) {
+        return str_equals(name, STR("Rune")) || str_equals(name, STR("Byte"));
+    }
+    if (type == CONSTANT_TYPE_UNTYPED_BOOL) {
+        return str_equals(name, STR("Bool")) || str_equals(name, STR("C_Bool"));
+    }
+    if (type == CONSTANT_TYPE_UNTYPED_STRING) {
+        return str_equals(name, STR("Str")) || str_equals(name, STR("C_Str"));
+    }
+    return false;
+}
+
+/** Returns whether `constant` is one whose type is given by where it is. */
+static bool specialize_is_untyped(Constant_Value constant) {
+    return constant.status == CONSTANT_STATUS_OK &&
+           (constant.type == CONSTANT_TYPE_UNTYPED_BOOL ||
+            constant.type == CONSTANT_TYPE_UNTYPED_FLOAT ||
+            constant.type == CONSTANT_TYPE_UNTYPED_INTEGER ||
+            constant.type == CONSTANT_TYPE_UNTYPED_RUNE ||
+            constant.type == CONSTANT_TYPE_UNTYPED_STRING || constant.type == CONSTANT_TYPE_RUNE);
+}
+
+/**
+ * Says how well the argument `argument` is taken by the parameter whose type is the node `type`,
+ * in a procedure whose type parameters are `deduced`, which it gives types to. Returns false after
+ * it recorded an error.
+ */
+static bool specialize_group_argument_rank(Specializer *specializer, Ast_Node_Index call,
+                                           Ast_Node_Index argument, Ast_Node_Index type,
+                                           Specialize_Substitution *deduced,
+                                           Specialize_Rank *rank) {
+    Ast_Node const *nodes = specializer->nodes;
+    Constant_Value constant = specializer->constants[argument];
+    bool is_untyped = specialize_is_untyped(constant);
+    *rank = SPECIALIZE_RANK_NONE;
+
+    // A type that has no text, such as a pointer to a procedure, is only for the target to check.
+    Specialize_Type_Text pattern = {.length = 0, .is_overflowed = false};
+    bool has_pattern = specialize_type_node_text(nodes, type, &pattern);
+    bool is_polymorphic =
+        has_pattern && specialize_has_parameter(specialize_text_str(&pattern), deduced);
+    Specialize_Type_Text wanted = specialize_type_normalize(specialize_text_str(&pattern));
+    Str name = specialize_text_str(&wanted);
+
+    Specialize_Type_Text actual = {.length = 0, .is_overflowed = false};
+    if (not specialize_expression_type(specializer, argument, 0, &actual)) {
+        Ast_Node_Type node_type = nodes[argument].node_type;
+        if (node_type == AST_NODE_TYPE_NIL_LITERAL) {
+            if (not has_pattern || (name.length > 0 && name.bytes[0] == '^') ||
+                str_equals(name, STR("C_Str"))) {
+                *rank = SPECIALIZE_RANK_CONVERTED;
+            }
+            return true;
+        }
+        if (node_type == AST_NODE_TYPE_ENUM_LITERAL) {
+            Ast_Node_Index definition = has_pattern
+                                            ? specialize_definition_find(specializer, name)
+                                            : AST_NODE_INDEX_NONE;
+            if (definition == AST_NODE_INDEX_NONE ||
+                nodes[nodes[definition].first_child].node_type != AST_NODE_TYPE_ENUM_TYPE) {
+                return true;
+            }
+            for (Ast_Node_Index member = nodes[nodes[definition].first_child].first_child;
+                 member != AST_NODE_INDEX_NONE; member = nodes[member].next_sibling) {
+                if (str_equals(nodes[member].payload.enum_member.name,
+                               nodes[argument].payload.enum_literal.name)) {
+                    *rank = SPECIALIZE_RANK_CONVERTED;
+                }
+            }
+            return true;
+        }
+        // A later round may know the type. When none does, every parameter may take it.
+        *rank = specializer->is_guessing ? SPECIALIZE_RANK_CONVERTED : SPECIALIZE_RANK_PENDING;
+        return true;
+    }
+    Specialize_Type_Text given = specialize_type_normalize(specialize_text_str(&actual));
+    Str got = specialize_text_str(&given);
+
+    if (is_polymorphic) {
+        bool is_matched = false;
+        if (not specialize_type_match(specializer, specialize_text_str(&pattern), got, deduced,
+                                      is_untyped, true, call, &is_matched)) {
+            return false;
+        }
+        // An untyped constant must become the type that other arguments gave the type parameter.
+        for (size_t i = 0; is_matched && is_untyped && i < deduced->count; i += 1) {
+            Str parameter = name;
+            if (parameter.length > 0 && parameter.bytes[0] == '$') {
+                parameter = str_make(parameter.bytes + 1, parameter.length - 1);
+            }
+            if (str_equals(deduced->names[i], parameter)) {
+                Str bound = deduced->arguments[i];
+                is_matched = str_equals(bound, got) ||
+                             specialize_constant_fits_name(constant.type, bound);
+            }
+        }
+        if (is_matched) {
+            Specialize_Type_Tokens const tokens = specialize_type_tokenize(name);
+            *rank = tokens.count == 1 ? SPECIALIZE_RANK_ANY : SPECIALIZE_RANK_POLYMORPHIC;
+        }
+        return true;
+    }
+
+    if (not has_pattern) {
+        *rank = SPECIALIZE_RANK_CONVERTED;
+        return true;
+    }
+    if (str_equals(name, got)) {
+        *rank = SPECIALIZE_RANK_EXACT;
+    } else if (is_untyped) {
+        if (nodes[type].node_type == AST_NODE_TYPE_TYPE_NAME &&
+            specialize_constant_fits_name(constant.type, name)) {
+            // An integer that does not fit in the type is not taken, as `300` is not by a `Byte`.
+            bool is_checked = not str_equals(name, STR("C_Str"));
+            if (not is_checked || constant_convert_to(nodes, type, argument, constant).status ==
+                                      CONSTANT_STATUS_OK) {
+                *rank = SPECIALIZE_RANK_CONVERTED;
+            }
+        }
+    } else if (name.length > 2 && name.bytes[0] == '[' && name.bytes[1] == ']' && got.length > 2 &&
+               got.bytes[0] == '[') {
+        // An array is given where a slice of its element type is wanted.
+        size_t close = 0;
+        while (close < got.length && got.bytes[close] != ']') {
+            close += 1;
+        }
+        if (close < got.length && str_equals(str_make(got.bytes + close + 1, got.length - close - 1),
+                                             str_make(name.bytes + 2, name.length - 2))) {
+            *rank = SPECIALIZE_RANK_CONVERTED;
+        }
+    }
+    return true;
+}
+
+/** Returns whether no argument is taken worse by `left` than by `right`, and one is better. */
+static bool specialize_group_is_better(Specialize_Candidate const *left,
+                                       Specialize_Candidate const *right, size_t count) {
+    bool is_better_once = false;
+    for (size_t i = 0; i < count; i += 1) {
+        if (left->ranks[i] > right->ranks[i]) {
+            return false;
+        }
+        is_better_once = is_better_once || left->ranks[i] < right->ranks[i];
+    }
+    return is_better_once;
+}
+
+/**
+ * Writes the types of the arguments of `call` from `first` on to the texts, separated by `, `, for
+ * an error about the call.
+ */
+static Str specialize_group_argument_types(Specializer *specializer, Ast_Node_Index first) {
+    Specialize_Type_Text types = {.length = 0, .is_overflowed = false};
+    for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
+         argument = specializer->nodes[argument].next_sibling) {
+        Specialize_Type_Text type = {.length = 0, .is_overflowed = false};
+        if (argument != first) {
+            specialize_text_append(&types, STR(", "));
+        }
+        if (specialize_expression_type(specializer, argument, 0, &type)) {
+            specialize_text_append(&types, specialize_text_str(&type));
+        } else {
+            specialize_text_append(&types, STR("?"));
+        }
+    }
+    return specialize_store(specializer, specialize_text_str(&types), STR_EMPTY);
+}
+
+/**
+ * Picks the procedure of the group `group` that `call` calls: of the ones that take its arguments,
+ * the one that takes every argument at least as well as each of the others does, and one of them
+ * better. `*member` is its definition, or `AST_NODE_INDEX_NONE` when the type of an argument is not
+ * known yet. Returns false after it recorded an error.
+ */
+static bool specialize_group_resolve(Specializer *specializer, Ast_Node_Index call,
+                                     Ast_Node_Index group, Ast_Node_Index *member) {
+    Ast_Node const *nodes = specializer->nodes;
+    Str name = nodes[call].payload.call.name;
+    *member = AST_NODE_INDEX_NONE;
+
+    Ast_Node_Index first = nodes[call].first_child;
+    bool has_context = first != AST_NODE_INDEX_NONE && ast_argument_is_context(&nodes[first]);
+    if (has_context) {
+        first = nodes[first].next_sibling;
+    }
+    size_t argument_count = 0;
+    for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling) {
+        argument_count += 1;
+    }
+
+    Specialize_Candidate candidates[SPECIALIZE_GROUP_MEMBER_MAX];
+    size_t candidate_count = 0;
+    bool is_pending = false;
+    Ast_Node_Index value = nodes[group].first_child;
+    for (Ast_Node_Index entry = nodes[value].first_child; entry != AST_NODE_INDEX_NONE;
+         entry = nodes[entry].next_sibling) {
+        Ast_Node_Index definition = specializer->bindings[entry].target;
+        Ast_Node_Index procedure = nodes[definition].first_child;
+        if (ast_signature_takes_context(nodes, procedure) && not has_context) {
+            continue;
+        }
+
+        Specialize_Substitution deduced = {0};
+        if (ast_definition_is_polymorphic(nodes, definition) &&
+            not specialize_parameters_collect(specializer, definition, &deduced)) {
+            return false;
+        }
+        Ast_Node_Index parameters[SPECIALIZE_GROUP_ARGUMENT_MAX];
+        size_t parameter_count = 0;
+        for (Ast_Node_Index parameter = nodes[procedure].first_child;
+             parameter != AST_NODE_INDEX_NONE &&
+             nodes[parameter].node_type == AST_NODE_TYPE_PARAMETER;
+             parameter = nodes[parameter].next_sibling) {
+            if (str_equals(nodes[parameter].payload.parameter.name, ast_context_name())) {
+                continue;
+            }
+            if (parameter_count < SPECIALIZE_GROUP_ARGUMENT_MAX) {
+                parameters[parameter_count] = parameter;
+            }
+            parameter_count += 1;
+        }
+        if (parameter_count != argument_count) {
+            continue;
+        }
+        if (argument_count > SPECIALIZE_GROUP_ARGUMENT_MAX ||
+            candidate_count == SPECIALIZE_GROUP_MEMBER_MAX) {
+            specializer->number = argument_count > SPECIALIZE_GROUP_ARGUMENT_MAX
+                                      ? SPECIALIZE_GROUP_ARGUMENT_MAX
+                                      : SPECIALIZE_GROUP_MEMBER_MAX;
+            return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, name);
+        }
+
+        Specialize_Candidate *candidate = &candidates[candidate_count];
+        candidate->definition = definition;
+        bool is_taken = true;
+        // The typed arguments say what the type parameters are before the untyped constants do.
+        for (int pass = 0; pass < 2 && is_taken; pass += 1) {
+            Ast_Node_Index argument = first;
+            for (size_t i = 0; i < argument_count && is_taken; i += 1) {
+                if (specialize_is_untyped(specializer->constants[argument]) == (pass == 1)) {
+                    Specialize_Rank rank = SPECIALIZE_RANK_NONE;
+                    if (not specialize_group_argument_rank(
+                            specializer, call, argument, nodes[parameters[i]].first_child,
+                            &deduced, &rank)) {
+                        return false;
+                    }
+                    is_pending = is_pending || rank == SPECIALIZE_RANK_PENDING;
+                    is_taken = rank != SPECIALIZE_RANK_NONE;
+                    candidate->ranks[i] = (uint8_t)rank;
+                }
+                argument = nodes[argument].next_sibling;
+            }
+        }
+        if (is_taken) {
+            candidate_count += 1;
+        }
+    }
+
+    if (is_pending) {
+        specialize_pend(specializer, SPECIALIZE_STATUS_PROCEDURE_GROUP_NO_MATCH, name);
+        return true;
+    }
+    if (candidate_count == 0) {
+        specializer->detail = specialize_group_argument_types(specializer, first);
+        return specialize_fail(specializer, SPECIALIZE_STATUS_PROCEDURE_GROUP_NO_MATCH, name);
+    }
+    size_t best = 0;
+    for (size_t i = 1; i < candidate_count; i += 1) {
+        if (specialize_group_is_better(&candidates[i], &candidates[best], argument_count)) {
+            best = i;
+        }
+    }
+    for (size_t i = 0; i < candidate_count; i += 1) {
+        if (i != best &&
+            not specialize_group_is_better(&candidates[best], &candidates[i], argument_count)) {
+            specializer->detail = specialize_group_argument_types(specializer, first);
+            specializer->other = ast_definition_name(&nodes[candidates[best].definition]);
+            specializer->target_text = ast_definition_name(&nodes[candidates[i].definition]);
+            return specialize_fail(specializer, SPECIALIZE_STATUS_PROCEDURE_GROUP_AMBIGUOUS, name);
+        }
+    }
+    *member = candidates[best].definition;
     return true;
 }
 
@@ -1668,7 +2065,8 @@ static Specialize_Deduction specialize_call_deduce(Specializer *specializer, Ast
                 bool is_matched = false;
                 Str pattern = nodes[parameter].payload.parameter.name;
                 if (not specialize_type_match(specializer, pattern, specialize_text_str(&given),
-                                              deduced, false, call, &is_matched)) {
+                                              deduced, false, false, call,
+                                              &is_matched)) {
                     return SPECIALIZE_DEDUCTION_FAILED;
                 }
                 assert(is_matched);
@@ -1689,7 +2087,7 @@ static Specialize_Deduction specialize_call_deduce(Specializer *specializer, Ast
                     bool is_matched = false;
                     if (not specialize_type_match(specializer, specialize_text_str(&pattern),
                                                   specialize_text_str(&actual), deduced,
-                                                  is_untyped, call, &is_matched)) {
+                                                  is_untyped, false, call, &is_matched)) {
                         return SPECIALIZE_DEDUCTION_FAILED;
                     }
                     if (not is_matched) {
@@ -1726,11 +2124,11 @@ static Specialize_Deduction specialize_call_deduce(Specializer *specializer, Ast
  * parameter that type in `deduced`. Everything else must be the same. `*is_matched` says whether
  * the types match. A type parameter that has a type already must be given the same, or the call
  * gives it two, which is an error, except for `is_untyped`, an untyped constant, which only gives a
- * type to a type parameter that has none. Returns false after it recorded an error.
+ * type to a type parameter that has none, and for `is_trial`, when the types only do not match. Returns false after it recorded an error.
  */
 static bool specialize_type_match(Specializer *specializer, Str pattern, Str actual,
                                   Specialize_Substitution *deduced, bool is_untyped,
-                                  Ast_Node_Index call, bool *is_matched) {
+                                  bool is_trial, Ast_Node_Index call, bool *is_matched) {
     Specialize_Type_Tokens const pattern_tokens = specialize_type_tokenize(pattern);
     Specialize_Type_Tokens const actual_tokens = specialize_type_tokenize(actual);
     *is_matched = false;
@@ -1768,6 +2166,10 @@ static bool specialize_type_match(Specializer *specializer, Str pattern, Str act
                     return false;
                 }
             } else if (not str_equals(*bound, given) && not is_untyped) {
+                // A procedure of a group that is only tried does not take the arguments.
+                if (is_trial) {
+                    return true;
+                }
                 specializer->detail = deduced->names[parameter];
                 specializer->other = *bound;
                 specializer->target_text = specialize_store(specializer, given, STR_EMPTY);
@@ -3022,7 +3424,7 @@ static bool specialize_copy_tree(Specializer *specializer, bool is_final) {
         Ast_Node_Index end = specialize_definition_end(specializer, definition);
         // The copies are linked as the children of the module, in the order that they are made.
         Ast_Node_Index copy = AST_NODE_INDEX_NONE;
-        if (not (is_final && is_polymorphic)) {
+        if (not (is_final && (is_polymorphic || specialize_is_group(nodes, definition)))) {
             if (not specialize_copy_range(specializer, definition, end, NULL, NULL, false,
                                           &copy)) {
                 return false;

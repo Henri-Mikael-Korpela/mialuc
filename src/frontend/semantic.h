@@ -103,6 +103,21 @@ typedef enum {
      */
     SEMANTIC_STATUS_CALL_TARGET_NOT_PROCEDURE,
     /**
+     * A procedure group names a procedure twice.
+     * The subject is the second name.
+     */
+    SEMANTIC_STATUS_GROUP_MEMBER_DUPLICATE,
+    /**
+     * A member of a procedure group is not a procedure that is defined as a constant.
+     * The subject is the name of the member.
+     */
+    SEMANTIC_STATUS_GROUP_MEMBER_NOT_PROCEDURE,
+    /**
+     * A member of a procedure group has a type parameter that a call gives as a type, `$T: type_id`.
+     * The subject is the name of the member.
+     */
+    SEMANTIC_STATUS_GROUP_MEMBER_TAKES_TYPE,
+    /**
      * An operand of `++` that is not known when the program is compiled, such as a variable or a
      * call, because the text of the result is made then.
      * The subject is the first name or string of the expression.

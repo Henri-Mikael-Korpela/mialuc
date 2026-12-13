@@ -70,6 +70,7 @@ typedef enum {
     AST_NODE_TYPE_PARAMETER,
     AST_NODE_TYPE_POINTER_TYPE,
     AST_NODE_TYPE_PROCEDURE,
+    AST_NODE_TYPE_PROCEDURE_GROUP,
     AST_NODE_TYPE_PROCEDURE_TYPE,
     AST_NODE_TYPE_RANGE,
     AST_NODE_TYPE_REMAINDER,
@@ -487,6 +488,10 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   statements. A foreign procedure has one `AST_NODE_TYPE_FOREIGN_BODY` instead of statements. The
  *   return type is in the payload, which is the text of the types that it returns: one, or two or
  *   more in parentheses separated by commas, as in `(Int, Str)`, see `ast_procedure_return_count`.
+ * - `AST_NODE_TYPE_PROCEDURE_GROUP`: `proc { first, second }`, the value of a constant definition:
+ *   one `AST_NODE_TYPE_IDENTIFIER` child for each member, which names a procedure. A call of the
+ *   name of the group is given the name of the member that takes its arguments by the
+ *   specialization, so the targets never meet a group.
  * - `AST_NODE_TYPE_PROCEDURE_TYPE`: one child per parameter, in the order of the source, each one a
  *   type: an `AST_NODE_TYPE_TYPE_NAME` or an `AST_NODE_TYPE_POINTER_TYPE`, and never a procedure
  *   type, an array or an array slice. It is the `proc(Int, Int) Int` of `^proc(Int, Int) Int`, the

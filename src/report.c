@@ -684,6 +684,33 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
                  "another compound assignment",
         .help = "read the component and set the new one, as in 'v[i] = v[i] + 1.0'",
     },
+    [ERROR_CODE_GROUP_MEMBER_NOT_PROCEDURE] = {
+        .title = "'{subject}' is a member of a procedure group but is not a procedure",
+        .help = "name between the braces of the group only procedures that are defined with "
+                "'name :: proc'",
+    },
+    [ERROR_CODE_GROUP_MEMBER_DUPLICATE] = {
+        .title = "'{subject}' is a member of the procedure group twice",
+    },
+    [ERROR_CODE_GROUP_MEMBER_TAKES_TYPE] = {
+        .title = "'{subject}' takes a type, so it cannot be a member of a procedure group",
+        .note = "a call of a procedure group picks its procedure by the values that it gives",
+    },
+    [ERROR_CODE_PROCEDURE_GROUP_NO_MATCH] = {
+        .title = "no procedure of the group '{subject}' takes the arguments ({detail})",
+        .note = "the number and the types of the arguments must be the ones of a procedure of the "
+                "group, and a procedure without a context calls only the ones that need none",
+    },
+    [ERROR_CODE_PROCEDURE_GROUP_AMBIGUOUS] = {
+        .title = "the call of '{subject}' with ({detail}) fits both '{other}' and '{target}'",
+        .help = "call the procedure that is meant by its own name, or cast an argument to the "
+                "type that it takes",
+    },
+    [ERROR_CODE_PROCEDURE_GROUP_NOT_CALLED] = {
+        .title = "'{subject}' is a procedure group, so it can only be called",
+        .label = "not called",
+        .help = "name the member that is meant",
+    },
     [ERROR_CODE_DELETE_KEY_INVALID] = {
         .title = "'delete_key' takes the address of a map and a key",
         .help = "write 'delete_key(@m, key)', where 'm' is a map",
@@ -1296,6 +1323,9 @@ static Error_Code const REPORT_SEMANTIC_CODES[] = {
     [SEMANTIC_STATUS_ASSIGNMENT_TARGET_NOT_VARIABLE] = ERROR_CODE_ASSIGNMENT_TARGET_NOT_VARIABLE,
     [SEMANTIC_STATUS_ASSIGNMENT_TARGET_ITERATOR] = ERROR_CODE_ASSIGNMENT_TARGET_ITERATOR,
     [SEMANTIC_STATUS_CALL_TARGET_NOT_PROCEDURE] = ERROR_CODE_CALL_TARGET_NOT_PROCEDURE,
+    [SEMANTIC_STATUS_GROUP_MEMBER_DUPLICATE] = ERROR_CODE_GROUP_MEMBER_DUPLICATE,
+    [SEMANTIC_STATUS_GROUP_MEMBER_NOT_PROCEDURE] = ERROR_CODE_GROUP_MEMBER_NOT_PROCEDURE,
+    [SEMANTIC_STATUS_GROUP_MEMBER_TAKES_TYPE] = ERROR_CODE_GROUP_MEMBER_TAKES_TYPE,
     [SEMANTIC_STATUS_CONTEXT_MISSING] = ERROR_CODE_CONTEXT_MISSING,
     [SEMANTIC_STATUS_ATTRIBUTE_DUPLICATE] = ERROR_CODE_ATTRIBUTE_DUPLICATE,
     [SEMANTIC_STATUS_ATTRIBUTE_UNKNOWN] = ERROR_CODE_ATTRIBUTE_UNKNOWN,
@@ -1903,6 +1933,15 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_MEMBER_LOOP_INVALID:
         code = ERROR_CODE_MEMBER_LOOP_INVALID;
+        break;
+    case SPECIALIZE_STATUS_PROCEDURE_GROUP_AMBIGUOUS:
+        code = ERROR_CODE_PROCEDURE_GROUP_AMBIGUOUS;
+        break;
+    case SPECIALIZE_STATUS_PROCEDURE_GROUP_NO_MATCH:
+        code = ERROR_CODE_PROCEDURE_GROUP_NO_MATCH;
+        break;
+    case SPECIALIZE_STATUS_PROCEDURE_GROUP_NOT_CALLED:
+        code = ERROR_CODE_PROCEDURE_GROUP_NOT_CALLED;
         break;
     case SPECIALIZE_STATUS_PROCEDURE_NOT_CALLED:
         code = ERROR_CODE_PROCEDURE_NOT_CALLED;

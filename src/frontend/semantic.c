@@ -111,6 +111,8 @@ static bool             semantic_parameter_check    (Semantic_Analyzer *analyzer
                                                      Ast_Node_Index parameter);
 static Semantic_Binding semantic_parameter_find     (Semantic_Analyzer const *analyzer,
                                                      Ast_Node_Index procedure, Str name);
+static bool             semantic_procedure_group_check(Semantic_Analyzer *analyzer,
+                                                       Ast_Node_Index group);
 static bool             semantic_procedure_resolve  (Semantic_Analyzer *analyzer,
                                                      Ast_Node_Index definition);
 static bool             semantic_variable_check     (Semantic_Analyzer *analyzer,
@@ -196,6 +198,9 @@ Semantic_Result semantic_analyze(Array_Slice nodes, Ast_Node_Index root, size_t 
             } else if (node_elements[value].node_type != AST_NODE_TYPE_ENUM_TYPE) {
                 // A struct has the names in the lengths of the arrays that its fields are.
                 is_ok = semantic_definition_names_resolve(&analyzer, definition);
+                if (is_ok && node_elements[value].node_type == AST_NODE_TYPE_PROCEDURE_GROUP) {
+                    is_ok = semantic_procedure_group_check(&analyzer, value);
+                }
             }
         } else if (node_elements[definition].node_type ==
                    AST_NODE_TYPE_GLOBAL_VARIABLE_DEFINITION) {
@@ -869,6 +874,40 @@ static bool semantic_attributes_check(Semantic_Analyzer *analyzer, Ast_Node_Inde
 }
 
 /**
+ * Checks the members of the procedure group `group`, whose names are resolved: each is a procedure
+ * that is defined as a constant, none is named twice, and none takes a type, because a call of a
+ * group picks its procedure by the values that it gives. Returns false after it recorded an error.
+ */
+static bool semantic_procedure_group_check(Semantic_Analyzer *analyzer, Ast_Node_Index group) {
+    Ast_Node const *nodes = analyzer->nodes;
+    // Every member is a distinct node, so the list ends.
+    for (Ast_Node_Index member = nodes[group].first_child; member != AST_NODE_INDEX_NONE;
+         member = nodes[member].next_sibling) {
+        Str name = nodes[member].payload.identifier.name;
+        Semantic_Binding binding = analyzer->bindings[member];
+        if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT ||
+            nodes[nodes[binding.target].first_child].node_type != AST_NODE_TYPE_PROCEDURE) {
+            return semantic_fail(analyzer, SEMANTIC_STATUS_GROUP_MEMBER_NOT_PROCEDURE, name);
+        }
+        for (Ast_Node_Index earlier = nodes[group].first_child; earlier != member;
+             earlier = nodes[earlier].next_sibling) {
+            if (analyzer->bindings[earlier].target == binding.target) {
+                return semantic_fail(analyzer, SEMANTIC_STATUS_GROUP_MEMBER_DUPLICATE, name);
+            }
+        }
+        for (Ast_Node_Index parameter = nodes[nodes[binding.target].first_child].first_child;
+             parameter != AST_NODE_INDEX_NONE &&
+             nodes[parameter].node_type == AST_NODE_TYPE_PARAMETER;
+             parameter = nodes[parameter].next_sibling) {
+            if (ast_parameter_is_type(nodes, parameter)) {
+                return semantic_fail(analyzer, SEMANTIC_STATUS_GROUP_MEMBER_TAKES_TYPE, name);
+            }
+        }
+    }
+    return true;
+}
+
+/**
  * Resolves the names in the body of the procedure that `definition` binds to its name, and checks
  * its parameters and variables. The nodes of the procedure, including the ones in its blocks, are
  * in the order of the source, so one pass over them meets everything in the order it is written:
@@ -1391,6 +1430,16 @@ static bool semantic_call_resolve(Semantic_Analyzer *analyzer, Ast_Node_Index pr
         return semantic_call_type_arguments_check(analyzer, call, AST_NODE_INDEX_NONE);
     }
     Ast_Node_Index value = analyzer->nodes[binding.target].first_child;
+    if (analyzer->nodes[value].node_type == AST_NODE_TYPE_PROCEDURE_GROUP) {
+        // Which procedure is called is for the specialization, which names it, and the analysis of
+        // the tree that has the name checks the call like any other. A procedure without a context
+        // has none to give, so it takes it out here, and only the members that need none fit.
+        analyzer->bindings[call] = binding;
+        if (semantic_is_contextless(analyzer, procedure)) {
+            ast_call_context_take_out(analyzer->nodes, call);
+        }
+        return semantic_call_type_arguments_check(analyzer, call, AST_NODE_INDEX_NONE);
+    }
     if (analyzer->nodes[value].node_type != AST_NODE_TYPE_PROCEDURE) {
         return semantic_fail(analyzer, SEMANTIC_STATUS_CALL_TARGET_NOT_PROCEDURE, name);
     }

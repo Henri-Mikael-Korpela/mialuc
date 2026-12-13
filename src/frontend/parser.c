@@ -164,6 +164,7 @@ static Ast_Node_Index parse_integer_literal     (Parser *parser);
 static Ast_Node_Index parse_float_literal       (Parser *parser);
 static Ast_Node_Index parse_rune_literal        (Parser *parser);
 static Ast_Node_Index parse_negative_number_literal(Parser *parser);
+static Ast_Node_Index parse_procedure_group(Parser *parser);
 static bool           parse_line_end_expect     (Parser *parser);
 static bool           parse_match_case          (Parser *parser, Ast_Node_Index match);
 static Ast_Node_Index parse_match_statement     (Parser *parser, Ast_Node_Index parent);
@@ -821,6 +822,10 @@ static Ast_Node_Index parse_definition(Parser *parser) {
         value = parse_enum_type(parser, INDENTATION_LEVEL_TOP);
     } else if (not is_typed_constant && next == TOKEN_KIND_KEYWORD_ATTR) {
         value = parse_attribute_type(parser);
+    } else if (not is_typed_constant && next == TOKEN_KIND_KEYWORD_PROC &&
+               parser->token_index + 1 < parser->token_count &&
+               parser->tokens[parser->token_index + 1].kind == TOKEN_KIND_BRACE_LEFT) {
+        value = parse_procedure_group(parser);
     } else if (not is_typed_constant && next == TOKEN_KIND_KEYWORD_PROC) {
         value = parse_procedure(parser, INDENTATION_LEVEL_TOP, false, AST_FOREIGN_TARGET_JS,
                                 STR_EMPTY);
@@ -845,6 +850,48 @@ static Ast_Node_Index parse_definition(Parser *parser) {
 
     assert(parser->nodes[definition].first_child == value);
     return definition;
+}
+
+/**
+ * Parses `proc { first, second }`, a procedure group: the names of its members between braces,
+ * separated by commas. They can be on lines of their own, and a comma can come after the last one.
+ * The current token is `proc`.
+ */
+static Ast_Node_Index parse_procedure_group(Parser *parser) {
+    assert(parser->status == PARSE_STATUS_OK);
+    assert(parse_token_current(parser)->kind == TOKEN_KIND_KEYWORD_PROC);
+
+    parse_token_advance(parser);
+    Ast_Node_Index group = parse_node_make(parser, AST_NODE_TYPE_PROCEDURE_GROUP);
+    if (group == AST_NODE_INDEX_NONE ||
+        not parse_token_expect(parser, TOKEN_KIND_BRACE_LEFT, STR("'{'"))) {
+        return AST_NODE_INDEX_NONE;
+    }
+
+    // Each member consumes at least its name, so there are fewer members than tokens.
+    for (size_t i = 0; i < parser->token_count; i += 1) {
+        parse_skip_indentation(parser);
+        if (parse_token_current(parser)->kind == TOKEN_KIND_BRACE_RIGHT &&
+            parser->nodes[group].first_child != AST_NODE_INDEX_NONE) {
+            break;
+        }
+        Ast_Node_Index member = parse_identifier(parser);
+        if (member == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        parse_node_append_child(parser, group, member);
+        parse_skip_indentation(parser);
+        if (parse_token_current(parser)->kind != TOKEN_KIND_COMMA) {
+            break;
+        }
+        parse_token_advance(parser);
+    }
+
+    if (not parse_token_expect(parser, TOKEN_KIND_BRACE_RIGHT, STR("',' or '}'")) ||
+        not parse_line_end_expect(parser)) {
+        return AST_NODE_INDEX_NONE;
+    }
+    return group;
 }
 
 /**

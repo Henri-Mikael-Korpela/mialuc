@@ -1,0 +1,11 @@
+error[E0475]: no procedure of the group 'show' takes the arguments (F64)
+  --> test-code/errors/x64/E0475-procedure-group-no-match.mu:9:5
+   |
+ 7 |
+ 8 | main :: proc() Int ->
+ 9 |     show(1.5)
+   |     ^^^^
+10 |     return 0
+   |
+   = note: the number and the types of the arguments must be the ones of a procedure of the group,
+           and a procedure without a context calls only the ones that need none

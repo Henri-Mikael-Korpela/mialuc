@@ -1,0 +1,11 @@
+error[E0474]: 'zero' takes a type, so it cannot be a member of a procedure group
+ --> test-code/errors/front/E0474-group-member-takes-type.mu:6:16
+  |
+4 |     return
+5 |
+6 | show :: proc { zero }
+  |                ^^^^
+7 |
+8 | main :: proc() Int ->
+  |
+  = note: a call of a procedure group picks its procedure by the values that it gives

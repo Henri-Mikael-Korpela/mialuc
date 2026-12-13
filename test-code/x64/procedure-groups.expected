@@ -1,0 +1,25 @@
+to_text(true)
+to_text(123)
+to_text('s')
+to_text(number)
+to_text(ratio)
+to_text(values)
+to_text(color)
+to_text(.RED)
+to_text(1, 'x')
+to_text(min(number, 2))
+to_text(min(ratio, 1.0))
+wrapped(number)
+wrapped(ratio)
+wrapped('s')
+point_text(nil)
+point_text(@number)
+sized(octet)
+sized(1000)
+min(ratio, 2.5) == 2.5
+min(number, 2) == 2
+min(1, 2) == 1
+min(min(number, 9), min(7, number)) == 5
+first == 1 and second == 2 and third == 3 and fourth == 2
+without_context() + either('y') + either(2) == 81
+exit code: 0

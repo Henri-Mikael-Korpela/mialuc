@@ -20,6 +20,10 @@
  * name of the program can be, so the copies are definitions of the program like any other, which
  * the analysis and the targets know nothing more about.
  *
+ * A call of a procedure group, `proc { first, second }`, is given the name of the one member that
+ * takes its arguments best, see `specialize_group_resolve`, before anything else is done with it,
+ * and the groups are left out of the tree, like the polymorphic definitions.
+ *
  * Specialization also does the reflection that depends on what the types are, so that the targets
  * never meet it either:
  *
@@ -136,6 +140,22 @@ typedef enum {
      * The analysis of the program with its copies found an error, which `semantic` has.
      */
     SPECIALIZE_STATUS_SEMANTIC,
+    /**
+     * A call of a procedure group fits more than one of its procedures equally well.
+     * The subject is the name of the call, `detail` the types of its arguments, and `other` and
+     * `target` the names of two procedures that it fits.
+     */
+    SPECIALIZE_STATUS_PROCEDURE_GROUP_AMBIGUOUS,
+    /**
+     * No procedure of a procedure group takes the arguments of a call.
+     * The subject is the name of the call and `detail` the types of its arguments.
+     */
+    SPECIALIZE_STATUS_PROCEDURE_GROUP_NO_MATCH,
+    /**
+     * A procedure group is used as a value, which has no type, because it is many procedures.
+     * The subject is its name.
+     */
+    SPECIALIZE_STATUS_PROCEDURE_GROUP_NOT_CALLED,
     /**
      * A polymorphic procedure is used as a value, which has no type, because it is many procedures.
      * The subject is its name.

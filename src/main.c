@@ -949,7 +949,9 @@ static void main_run_command_print_outline(Str source, Parse_Result parse_result
         Ast_Node_Type value_type = nodes[node->first_child].node_type;
         char const *kind = "constant";
         char const *child_kind = NULL;
-        if (value_type == AST_NODE_TYPE_PROCEDURE) {
+        if (value_type == AST_NODE_TYPE_PROCEDURE ||
+            value_type == AST_NODE_TYPE_PROCEDURE_GROUP) {
+            // An editor shows a group like the procedures that it is made of.
             kind = "procedure";
         } else if (value_type == AST_NODE_TYPE_STRUCT_TYPE) {
             kind = "struct";
@@ -1379,9 +1381,35 @@ static bool main_procedure_text_write(Ast_Node const *nodes, Ast_Node_Index proc
 }
 
 /**
+ * Writes what `group`, an `AST_NODE_TYPE_PROCEDURE_GROUP`, is to `text`, such as
+ * `proc { bool_to_string, int_to_string }`. Returns false when it does not fit.
+ */
+static bool main_group_text_write(Ast_Node const *nodes, Ast_Node_Index group, char *text,
+                                  size_t text_size_bytes) {
+    size_t length = 0;
+    char const *separator = "proc { ";
+    // Every member is a distinct node, so the list ends.
+    for (Ast_Node_Index member = nodes[group].first_child; member != AST_NODE_INDEX_NONE;
+         member = nodes[member].next_sibling) {
+        Str name = nodes[member].payload.identifier.name;
+        int written = snprintf(text + length, text_size_bytes - length, "%s%.*s", separator,
+                               (int)name.length, name.bytes);
+        if (written < 0 || (size_t)written >= text_size_bytes - length) {
+            return false;
+        }
+        length += (size_t)written;
+        separator = ", ";
+    }
+    int written = snprintf(text + length, text_size_bytes - length, " }");
+    return written >= 0 && (size_t)written < text_size_bytes - length;
+}
+
+/**
  * Writes what `attribute`, an `AST_NODE_TYPE_ATTRIBUTE_TYPE`, is to `text`, such as
  * `attr(name: Str)`. Returns false when it does not fit.
  */
+static bool main_group_text_write(Ast_Node const *nodes, Ast_Node_Index group, char *text,
+                                  size_t text_size_bytes);
 static bool main_attribute_text_write(Ast_Node const *nodes, Ast_Node_Index attribute,
                                       char *text, size_t text_size_bytes) {
     assert(nodes != NULL);
@@ -1469,6 +1497,9 @@ static bool main_definition_type_write(Ast_Node const *nodes, Semantic_Binding c
             }
             if (nodes[value].node_type == AST_NODE_TYPE_ATTRIBUTE_TYPE) {
                 return main_attribute_text_write(nodes, value, text, text_size_bytes);
+            }
+            if (nodes[value].node_type == AST_NODE_TYPE_PROCEDURE_GROUP) {
+                return main_group_text_write(nodes, value, text, text_size_bytes);
             }
             if (nodes[value].node_type == AST_NODE_TYPE_STRUCT_TYPE ||
                 nodes[value].node_type == AST_NODE_TYPE_ENUM_TYPE) {
