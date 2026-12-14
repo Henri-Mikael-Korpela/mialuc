@@ -6,6 +6,15 @@ package mu
 
 import foreign libc
 
+/// Radians in a degree.
+DEGREE :: 0.017453292519943295
+/// Half of `PI`, a quarter of a turn in radians.
+HALF_PI :: 1.57079632679489661923
+/// Half a turn in radians.
+PI :: 3.14159265358979323846
+/// A whole turn in radians.
+TAU :: 6.28318530717958647692
+
 /// The functions of the C library have their names here with `c_` before them, so that the
 /// procedures of this file can have the names that C has.
 foreign libc ->

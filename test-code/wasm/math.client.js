@@ -6,3 +6,4 @@ console.log("ceil_int:", ceiled(2.5), ceiled(-2.5), ceiled(3));
 console.log("round_int:", rounded(2.5), rounded(-2.5), rounded(-2.6), rounded(0.49999999999999994));
 console.log("lerp:", between(0.25), between(1.5));
 console.log("smoothstep:", eased(0), eased(1.5), eased(2), eased(4));
+console.log("Constants:", turn(180) === Math.PI, constants_agree());

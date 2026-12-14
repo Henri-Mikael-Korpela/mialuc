@@ -6,4 +6,5 @@ ceil_int: 3n -2n 3n
 round_int: 3n -2n -3n 0n
 lerp: 3 8
 smoothstep: 0 0.15625 0.5 1
+Constants: true 1
 exit code: 0

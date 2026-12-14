@@ -83,6 +83,10 @@ main :: proc() Int ->
     check(@wrong, "wrap_angle", mu.wrap_angle(4.71238898038469), -1.5707963267948966)
     check(@wrong, "wrap_angle", mu.wrap_angle(-4.71238898038469), 1.5707963267948966)
     check(@wrong, "wrap_angle", mu.wrap_angle(13.066370614359172), 0.5)
+    check(@wrong, "PI", mu.cos(mu.PI), -1.0)
+    check(@wrong, "TAU", mu.TAU - 2.0 * mu.PI, 0.0)
+    check(@wrong, "HALF_PI", mu.sin(mu.HALF_PI), 1.0)
+    check(@wrong, "DEGREE", 180.0 * mu.DEGREE - mu.PI, 0.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

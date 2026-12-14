@@ -37,7 +37,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 | [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | Allocators: an arena, which gives out pieces of memory that the program gives it and gives them back all at once, and a general purpose allocator. |
 | [map.mu](../src/mialu-std/map.mu) | none, a program that uses `map` has it | all | The hash table of the built-in [maps](mialu-programming-language.md#maps). |
 | [json.mu](../src/mialu-std/json.mu) | `import "mu:json"` | all | Experimental and unfinished: writing a struct as JSON. Its procedures can still change. |
-| [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of the C library `x64-win32` | The smaller and the larger of two numbers, a number held between two others, and functions of floating-point numbers. |
+| [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of the C library `x64-win32` | The smaller and the larger of two numbers, a number held between two others, other helpers of numbers, functions of floating-point numbers, and constants of angles. |
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
 | [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |
 | [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making texts: building one a part at a time, searching, splitting and lowercasing. |
@@ -118,6 +118,13 @@ answer :: proc() Int ->
 ## math
 
 `abs`, `min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target, and so do `floor_int`, `ceil_int`, `round_int`, `lerp` and `smoothstep`. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only, as is `wrap_angle`, which calls them.
+
+| Constant | What it is |
+|---|---|
+| `DEGREE` | Radians in a degree, so `90.0 * mu.DEGREE` is a quarter of a turn. |
+| `HALF_PI` | Half of `PI`, a quarter of a turn in radians. |
+| `PI` | Half a turn in radians. |
+| `TAU` | A whole turn in radians. |
 
 | Procedure | What it does |
 |---|---|

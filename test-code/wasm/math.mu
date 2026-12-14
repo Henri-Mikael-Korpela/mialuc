@@ -37,3 +37,9 @@ between :: proc(amount: F64) F64 ->
 
 eased :: proc(number: F64) F64 ->
     return mu.smoothstep(1.0, 3.0, number)
+
+turn :: proc(degrees: F64) F64 ->
+    return degrees * mu.DEGREE
+
+constants_agree :: proc() Bool ->
+    return mu.TAU == 2.0 * mu.PI and mu.PI == 2.0 * mu.HALF_PI
