@@ -47,6 +47,14 @@ main :: proc() Int ->
     // The squares of these are above the largest F64, but the length is not.
     huge := mu.exp(460.0)
     check(@wrong, "hypot", mu.hypot(3.0 * huge, 4.0 * huge) / huge, 5.0)
+    check(@wrong, "min", mu.min(1.5, -2.5), -2.5)
+    check(@wrong, "max", mu.max(1.5, -2.5), 1.5)
+    check(@wrong, "clamp", mu.clamp(2.5, 0.0, 1.0), 1.0)
+    check(@wrong, "clamp", mu.clamp(-2.5, 0.0, 1.0), 0.0)
+    check(@wrong, "clamp", mu.clamp(0.5, 0.0, 1.0), 0.5)
+    check(@wrong, "min", cast(F64)mu.min(3, 4), 3.0)
+    check(@wrong, "max", cast(F64)mu.max(3, 4), 4.0)
+    check(@wrong, "clamp", cast(F64)mu.clamp(50, 0, 10), 10.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

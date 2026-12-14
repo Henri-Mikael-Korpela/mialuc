@@ -1,0 +1,18 @@
+// The procedures of `mu:math` that only use the language itself, so they work for WebAssembly too.
+// The ones that are of the C library are checked in test-code/x64/math.mu.
+
+package math_numbers
+
+import "mu:math"
+
+smallest :: proc(a: F64, b: F64) F64 ->
+    return mu.min(a, b)
+
+largest :: proc(a: F64, b: F64) F64 ->
+    return mu.max(a, b)
+
+held :: proc(number: F64) F64 ->
+    return mu.clamp(number, 0.0, 1.0)
+
+held_int :: proc(number: Int) Int ->
+    return mu.clamp(number, 0, 10)

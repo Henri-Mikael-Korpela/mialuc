@@ -28,7 +28,7 @@ A file of the library that imports another one uses its definitions with their p
 
 A procedure of the library that takes memory takes an array slice, so a whole [array](mialu-programming-language.md#passing-arrays-to-procedures) is given to it by its name, as `buffer` and `wide_path` above, and a part of one as a slice, such as `buffer[0:count]`.
 
-The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `encoding`, `map`, `slices`, `strings`, `unicode` and `version` only use the language itself, and so they work on every target. So does `math`, except for its functions of floating-point numbers, which are the ones of the C library: the WebAssembly targets leave them out of the module, and a program for them that uses one is an error.
+The definitions of an imported file are all part of the program, whether it calls them or not, so a file that uses the system, such as `filesystem` and `process`, which are for Windows, does not build for the WebAssembly targets. `allocator`, `encoding`, `map`, `slices`, `strings`, `unicode` and `version` only use the language itself, and so they work on every target. So does `math`, except for its functions that are the ones of the C library: the WebAssembly targets leave them out of the module, and a program for them that uses one is an error.
 
 The files are in the directory [src/mialu-std](../src/mialu-std) of the project, which a compiler that is built from the project reads, and in the directory `lib` next to `mialuc.exe` in a [release](releasing.md), which is looked in first. A file that is in neither is an error that says where it looked. See [Standard library](mialu-programming-language.md#standard-library) in the specification.
 
@@ -37,7 +37,7 @@ The files are in the directory [src/mialu-std](../src/mialu-std) of the project,
 | [allocator.mu](../src/mialu-std/allocator.mu) | `import "mu:allocator"` | all | Allocators: an arena, which gives out pieces of memory that the program gives it and gives them back all at once, and a general purpose allocator. |
 | [map.mu](../src/mialu-std/map.mu) | none, a program that uses `map` has it | all | The hash table of the built-in [maps](mialu-programming-language.md#maps). |
 | [json.mu](../src/mialu-std/json.mu) | `import "mu:json"` | all | Experimental and unfinished: writing a struct as JSON. Its procedures can still change. |
-| [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of floating-point numbers `x64-win32` | The smaller and the larger of two numbers, a number held between two others, and functions of floating-point numbers. |
+| [math.mu](../src/mialu-std/math.mu) | `import "mu:math"` | all, the functions of the C library `x64-win32` | The smaller and the larger of two numbers, a number held between two others, and functions of floating-point numbers. |
 | [slices.mu](../src/mialu-std/slices.mu) | `import "mu:slices"` | all | Searching the elements of an array slice of any type, such as the bytes of a text. |
 | [encoding.mu](../src/mialu-std/encoding.mu) | `import "mu:encoding"` | all | How characters are written as bytes: `mu.utf8_length(character: Rune) Int` gives the number of bytes that the UTF-8 of a character takes, and `mu.utf8_decode(bytes: []Byte) (Str, Bool)` gives the `Str` of bytes, without a copy, and whether they are valid UTF-8. |
 | [strings.mu](../src/mialu-std/strings.mu) | `import "mu:strings"` | all | Making texts: building one a part at a time, searching, splitting and lowercasing. |
@@ -117,13 +117,16 @@ answer :: proc() Int ->
 
 ## math
 
-The numbers of `min`, `max` and `clamp` are `Int` values, and these work on every target. The others take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
+`min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
 
 | Procedure | What it does |
 |---|---|
 | `min(a: Int, b: Int) Int` | Gives the smaller of `a` and `b`. |
 | `max(a: Int, b: Int) Int` | Gives the larger of `a` and `b`. |
 | `clamp(number: Int, lowest: Int, highest: Int) Int` | Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is not above `highest`. |
+| `min(a: F64, b: F64) F64` | As `min` of two `Int` values. |
+| `max(a: F64, b: F64) F64` | As `max` of two `Int` values. |
+| `clamp(number: F64, lowest: F64, highest: F64) F64` | As `clamp` of `Int` values. |
 | `sin(angle: F64) F64` | Gives the sine of `angle`, which is in radians. |
 | `cos(angle: F64) F64` | Gives the cosine of `angle`, which is in radians. |
 | `atan2(y: F64, x: F64) F64` | Gives the angle in radians, above -pi and not above pi, from the positive x axis to the point (`x`, `y`). |

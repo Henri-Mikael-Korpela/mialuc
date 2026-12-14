@@ -1,6 +1,6 @@
 /// Numbers: the smallest and the largest of two, and a number held between two others, which work
-/// on every target, as they only use the language itself, and functions of floating-point numbers,
-/// which are the ones of the C library, so they are for `x64-win32` only. A program for another
+/// on every target, as they only use the language itself, and functions of floating-point numbers
+/// that are the ones of the C library, so they are for `x64-win32` only. A program for another
 /// target can import the file for the others.
 package mu
 
@@ -31,8 +31,13 @@ atan2 :: proc(y: F64, x: F64) F64 ->
 
 /// Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is
 /// not above `highest`.
-clamp :: proc(number: Int, lowest: Int, highest: Int) Int ->
-    return min(max(number, lowest), highest)
+clamp :: proc { clamp_f64, clamp_int }
+
+clamp_f64 :: proc(number: F64, lowest: F64, highest: F64) F64 ->
+    return min_f64(max_f64(number, lowest), highest)
+
+clamp_int :: proc(number: Int, lowest: Int, highest: Int) Int ->
+    return min_int(max_int(number, lowest), highest)
 
 /// Gives the cosine of `angle`, which is in radians. It is `cos` of the C library, so it is for
 /// `x64-win32` only.
@@ -51,13 +56,27 @@ hypot :: proc(x: F64, y: F64) F64 ->
     return c_hypot(x, y)
 
 /// Gives the larger of `a` and `b`.
-max :: proc(a: Int, b: Int) Int ->
+max :: proc { max_f64, max_int }
+
+max_f64 :: proc(a: F64, b: F64) F64 ->
+    if a > b ->
+        return a
+    return b
+
+max_int :: proc(a: Int, b: Int) Int ->
     if a > b ->
         return a
     return b
 
 /// Gives the smaller of `a` and `b`.
-min :: proc(a: Int, b: Int) Int ->
+min :: proc { min_f64, min_int }
+
+min_f64 :: proc(a: F64, b: F64) F64 ->
+    if a < b ->
+        return a
+    return b
+
+min_int :: proc(a: Int, b: Int) Int ->
     if a < b ->
         return a
     return b
