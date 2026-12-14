@@ -44,6 +44,9 @@ main :: proc() Int ->
     check(@wrong, "hypot", mu.hypot(3.0, 4.0), 5.0)
     check(@wrong, "hypot", mu.hypot(-5.0, 12.0), 13.0)
     check(@wrong, "hypot", mu.hypot(0.0, 0.0), 0.0)
+    check(@wrong, "hypot", mu.hypot(2.0, 3.0, 6.0), 7.0)
+    check(@wrong, "hypot", mu.hypot(-2.0, -3.0, -6.0), 7.0)
+    check(@wrong, "hypot", mu.hypot(0.0, 0.0, 0.0), 0.0)
     // The squares of these are above the largest F64, but the length is not.
     huge := mu.exp(460.0)
     check(@wrong, "hypot", mu.hypot(3.0 * huge, 4.0 * huge) / huge, 5.0)
@@ -69,6 +72,7 @@ main :: proc() Int ->
     check(@wrong, "round_int", cast(F64)mu.round_int(-2.5), -2.0)
     check(@wrong, "round_int", cast(F64)mu.round_int(-2.6), -3.0)
     check(@wrong, "round_int", cast(F64)mu.round_int(0.49999999999999994), 0.0)
+    check(@wrong, "hypot", mu.hypot(2.0 * huge, 3.0 * huge, 6.0 * huge) / huge, 7.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

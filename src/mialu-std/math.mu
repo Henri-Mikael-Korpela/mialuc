@@ -79,11 +79,17 @@ floor_int :: proc(number: F64) Int ->
         return whole - 1
     return whole
 
-/// Gives the length of the hypotenuse of the right triangle whose other sides are `x` and `y`,
-/// which is the square root of x*x + y*y, without the squares overflowing on the way. It is `_hypot`
-/// of the C library, which is the name that `hypot` has there, so it is for `x64-win32` only.
-hypot :: proc(x: F64, y: F64) F64 ->
+/// Gives the square root of the sum of the squares of the arguments, without the squares
+/// overflowing on the way. With two it is the length of the hypotenuse of the right triangle whose
+/// other sides are `x` and `y`. It is `_hypot` of the C library, which is the name that `hypot` has
+/// there, so it is for `x64-win32` only.
+hypot :: proc { hypot2, hypot3 }
+
+hypot2 :: proc(x: F64, y: F64) F64 ->
     return c_hypot(x, y)
+
+hypot3 :: proc(x: F64, y: F64, z: F64) F64 ->
+    return c_hypot(c_hypot(x, y), z)
 
 /// Gives the larger of `a` and `b`.
 max :: proc { max_f64, max_int }

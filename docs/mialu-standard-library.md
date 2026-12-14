@@ -140,6 +140,7 @@ answer :: proc() Int ->
 | `atan(ratio: F64) F64` | Gives the angle in radians, above -pi/2 and below pi/2, whose tangent is `ratio`. |
 | `tan(angle: F64) F64` | Gives the tangent of `angle`, which is in radians. |
 | `hypot(x: F64, y: F64) F64` | Gives the square root of `x`² + `y`², without the squares overflowing on the way. |
+| `hypot(x: F64, y: F64, z: F64) F64` | Gives the square root of `x`² + `y`² + `z`², without the squares overflowing on the way. `hypot` is a group of `hypot2` and `hypot3`. |
 
 ```
 import "mu:math"
