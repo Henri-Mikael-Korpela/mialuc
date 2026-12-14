@@ -73,6 +73,12 @@ main :: proc() Int ->
     check(@wrong, "round_int", cast(F64)mu.round_int(-2.6), -3.0)
     check(@wrong, "round_int", cast(F64)mu.round_int(0.49999999999999994), 0.0)
     check(@wrong, "hypot", mu.hypot(2.0 * huge, 3.0 * huge, 6.0 * huge) / huge, 7.0)
+    check(@wrong, "lerp", mu.lerp(2.0, 6.0, 0.25), 3.0)
+    check(@wrong, "lerp", mu.lerp(2.0, 6.0, 1.5), 8.0)
+    check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 0.0), 0.0)
+    check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 1.5), 0.15625)
+    check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 2.0), 0.5)
+    check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 4.0), 1.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

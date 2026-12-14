@@ -91,6 +91,11 @@ hypot2 :: proc(x: F64, y: F64) F64 ->
 hypot3 :: proc(x: F64, y: F64, z: F64) F64 ->
     return c_hypot(c_hypot(x, y), z)
 
+/// Gives the number that is the part `amount` of the way from `from` to `to`: `from` for 0.0, `to`
+/// for 1.0, and a number beyond them for an `amount` outside of those.
+lerp :: proc(from: F64, to: F64, amount: F64) F64 ->
+    return from + (to - from) * amount
+
 /// Gives the larger of `a` and `b`.
 max :: proc { max_f64, max_int }
 
@@ -130,6 +135,12 @@ round_int :: proc(number: F64) Int ->
 /// `x64-win32` only.
 sin :: proc(angle: F64) F64 ->
     return c_sin(angle)
+
+/// Gives 0.0 for a `number` at `low` or below, 1.0 at `high` or above, and between them a smooth
+/// step from the one to the other, which is flat at both ends. `low` is below `high`.
+smoothstep :: proc(low: F64, high: F64, number: F64) F64 ->
+    t := clamp_f64((number - low) / (high - low), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
 
 /// Gives the square root of `number`, and a number that is not one for a negative `number`. It is
 /// `sqrt` of the C library, so it is for `x64-win32` only.

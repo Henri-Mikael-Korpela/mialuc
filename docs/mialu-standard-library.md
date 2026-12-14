@@ -117,7 +117,7 @@ answer :: proc() Int ->
 
 ## math
 
-`abs`, `min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target, and so do `floor_int`, `ceil_int` and `round_int`. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
+`abs`, `min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target, and so do `floor_int`, `ceil_int`, `round_int`, `lerp` and `smoothstep`. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
 
 | Procedure | What it does |
 |---|---|
@@ -132,6 +132,8 @@ answer :: proc() Int ->
 | `floor_int(number: F64) Int` | Gives the largest whole number that is not above `number`. `number` has to fit in an `Int`, as for `ceil_int` and `round_int`. |
 | `ceil_int(number: F64) Int` | Gives the smallest whole number that is not below `number`. |
 | `round_int(number: F64) Int` | Gives the nearest whole number, and the upper one of two that are as near, as `Math.round` of JavaScript does: 2.5 gives 3 and -2.5 gives -2. |
+| `lerp(from: F64, to: F64, amount: F64) F64` | Gives the number that is the part `amount` of the way from `from` to `to`. An `amount` outside of 0.0 to 1.0 goes beyond them. |
+| `smoothstep(low: F64, high: F64, number: F64) F64` | Gives 0.0 at `low` and below, 1.0 at `high` and above, and a smooth step between them. `low` is below `high`. |
 | `sin(angle: F64) F64` | Gives the sine of `angle`, which is in radians. |
 | `cos(angle: F64) F64` | Gives the cosine of `angle`, which is in radians. |
 | `atan2(y: F64, x: F64) F64` | Gives the angle in radians, above -pi and not above pi, from the positive x axis to the point (`x`, `y`). |

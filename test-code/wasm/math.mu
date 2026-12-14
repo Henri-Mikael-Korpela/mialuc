@@ -31,3 +31,9 @@ ceiled :: proc(number: F64) Int ->
 
 rounded :: proc(number: F64) Int ->
     return mu.round_int(number)
+
+between :: proc(amount: F64) F64 ->
+    return mu.lerp(2.0, 6.0, amount)
+
+eased :: proc(number: F64) F64 ->
+    return mu.smoothstep(1.0, 3.0, number)
