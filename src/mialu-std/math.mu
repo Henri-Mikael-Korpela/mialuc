@@ -18,6 +18,21 @@ foreign libc ->
     c_sqrt :: proc #(link_name("sqrt")) (number: F64) F64 -> ...
     c_tan :: proc #(link_name("tan")) (angle: F64) F64 -> ...
 
+/// Gives `number` without its sign. The smallest `Int` has no positive number of its own, and
+/// comes back as it is.
+abs :: proc { abs_f64, abs_int }
+
+abs_f64 :: proc(number: F64) F64 ->
+    // Zero is in this case too, so that -0.0 comes back as 0.0.
+    if number <= 0.0 ->
+        return 0.0 - number
+    return number
+
+abs_int :: proc(number: Int) Int ->
+    if number < 0 ->
+        return 0 - number
+    return number
+
 /// Gives the angle in radians, above -pi/2 and below pi/2, whose tangent is `ratio`. It is `atan` of
 /// the C library, so it is for `x64-win32` only.
 atan :: proc(ratio: F64) F64 ->

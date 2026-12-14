@@ -117,10 +117,12 @@ answer :: proc() Int ->
 
 ## math
 
-`min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
+`abs`, `min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
 
 | Procedure | What it does |
 |---|---|
+| `abs(number: Int) Int` | Gives `number` without its sign. The smallest `Int` has no positive number, and comes back as it is. |
+| `abs(number: F64) F64` | Gives `number` without its sign. |
 | `min(a: Int, b: Int) Int` | Gives the smaller of `a` and `b`. |
 | `max(a: Int, b: Int) Int` | Gives the larger of `a` and `b`. |
 | `clamp(number: Int, lowest: Int, highest: Int) Int` | Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is not above `highest`. |

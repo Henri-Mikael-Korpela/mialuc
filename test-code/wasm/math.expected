@@ -1,3 +1,4 @@
 min, max: -2.5 1.5
 clamp: 1 0 0.5 10n
+abs: 2.5 2.5 0 7n
 exit code: 0

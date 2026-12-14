@@ -16,3 +16,9 @@ held :: proc(number: F64) F64 ->
 
 held_int :: proc(number: Int) Int ->
     return mu.clamp(number, 0, 10)
+
+magnitude :: proc(number: F64) F64 ->
+    return mu.abs(number)
+
+magnitude_int :: proc(number: Int) Int ->
+    return mu.abs(number)

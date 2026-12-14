@@ -55,6 +55,10 @@ main :: proc() Int ->
     check(@wrong, "min", cast(F64)mu.min(3, 4), 3.0)
     check(@wrong, "max", cast(F64)mu.max(3, 4), 4.0)
     check(@wrong, "clamp", cast(F64)mu.clamp(50, 0, 10), 10.0)
+    check(@wrong, "abs", mu.abs(-2.5), 2.5)
+    check(@wrong, "abs", mu.abs(2.5), 2.5)
+    check(@wrong, "abs", cast(F64)mu.abs(-7), 7.0)
+    check(@wrong, "abs", cast(F64)mu.abs(7), 7.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong
