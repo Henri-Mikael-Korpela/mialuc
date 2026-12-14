@@ -59,6 +59,16 @@ main :: proc() Int ->
     check(@wrong, "abs", mu.abs(2.5), 2.5)
     check(@wrong, "abs", cast(F64)mu.abs(-7), 7.0)
     check(@wrong, "abs", cast(F64)mu.abs(7), 7.0)
+    check(@wrong, "floor_int", cast(F64)mu.floor_int(2.5), 2.0)
+    check(@wrong, "floor_int", cast(F64)mu.floor_int(-2.5), -3.0)
+    check(@wrong, "floor_int", cast(F64)mu.floor_int(-3.0), -3.0)
+    check(@wrong, "ceil_int", cast(F64)mu.ceil_int(2.5), 3.0)
+    check(@wrong, "ceil_int", cast(F64)mu.ceil_int(-2.5), -2.0)
+    check(@wrong, "ceil_int", cast(F64)mu.ceil_int(3.0), 3.0)
+    check(@wrong, "round_int", cast(F64)mu.round_int(2.5), 3.0)
+    check(@wrong, "round_int", cast(F64)mu.round_int(-2.5), -2.0)
+    check(@wrong, "round_int", cast(F64)mu.round_int(-2.6), -3.0)
+    check(@wrong, "round_int", cast(F64)mu.round_int(0.49999999999999994), 0.0)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

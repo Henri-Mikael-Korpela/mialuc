@@ -1,4 +1,7 @@
 min, max: -2.5 1.5
 clamp: 1 0 0.5 10n
 abs: 2.5 2.5 0 7n
+floor_int: 2n -3n -3n
+ceil_int: 3n -2n 3n
+round_int: 3n -2n -3n 0n
 exit code: 0

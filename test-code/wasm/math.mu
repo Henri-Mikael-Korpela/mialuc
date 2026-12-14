@@ -22,3 +22,12 @@ magnitude :: proc(number: F64) F64 ->
 
 magnitude_int :: proc(number: Int) Int ->
     return mu.abs(number)
+
+floored :: proc(number: F64) Int ->
+    return mu.floor_int(number)
+
+ceiled :: proc(number: F64) Int ->
+    return mu.ceil_int(number)
+
+rounded :: proc(number: F64) Int ->
+    return mu.round_int(number)

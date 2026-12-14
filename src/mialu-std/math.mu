@@ -44,6 +44,13 @@ atan :: proc(ratio: F64) F64 ->
 atan2 :: proc(y: F64, x: F64) F64 ->
     return c_atan2(y, x)
 
+/// Gives the smallest whole number that is not below `number`, which has to fit in an `Int`.
+ceil_int :: proc(number: F64) Int ->
+    whole := cast(Int)number
+    if cast(F64)whole < number ->
+        return whole + 1
+    return whole
+
 /// Gives `number`, or `lowest` when it is below it, or `highest` when it is above it. `lowest` is
 /// not above `highest`.
 clamp :: proc { clamp_f64, clamp_int }
@@ -63,6 +70,14 @@ cos :: proc(angle: F64) F64 ->
 /// only.
 exp :: proc(power: F64) F64 ->
     return c_exp(power)
+
+/// Gives the largest whole number that is not above `number`, which has to fit in an `Int`.
+floor_int :: proc(number: F64) Int ->
+    // The cast drops the fraction, which is upwards for a negative number.
+    whole := cast(Int)number
+    if cast(F64)whole > number ->
+        return whole - 1
+    return whole
 
 /// Gives the length of the hypotenuse of the right triangle whose other sides are `x` and `y`,
 /// which is the square root of x*x + y*y, without the squares overflowing on the way. It is `_hypot`
@@ -95,6 +110,15 @@ min_int :: proc(a: Int, b: Int) Int ->
     if a < b ->
         return a
     return b
+
+/// Gives the whole number that is nearest to `number`, and the upper one of two that are as near,
+/// as `Math.round` of JavaScript does. `number` has to fit in an `Int`.
+round_int :: proc(number: F64) Int ->
+    whole := floor_int(number)
+    // Not `floor_int(number + 0.5)`, where the sum rounds up to 1.0 for the largest number below 0.5.
+    if number - cast(F64)whole >= 0.5 ->
+        return whole + 1
+    return whole
 
 /// Gives the sine of `angle`, which is in radians. It is `sin` of the C library, so it is for
 /// `x64-win32` only.
