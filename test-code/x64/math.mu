@@ -79,6 +79,10 @@ main :: proc() Int ->
     check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 1.5), 0.15625)
     check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 2.0), 0.5)
     check(@wrong, "smoothstep", mu.smoothstep(1.0, 3.0, 4.0), 1.0)
+    check(@wrong, "wrap_angle", mu.wrap_angle(0.5), 0.5)
+    check(@wrong, "wrap_angle", mu.wrap_angle(4.71238898038469), -1.5707963267948966)
+    check(@wrong, "wrap_angle", mu.wrap_angle(-4.71238898038469), 1.5707963267948966)
+    check(@wrong, "wrap_angle", mu.wrap_angle(13.066370614359172), 0.5)
     if wrong == 0 ->
         puts("math: every result is right")
     return wrong

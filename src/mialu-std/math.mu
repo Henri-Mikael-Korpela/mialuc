@@ -151,3 +151,8 @@ sqrt :: proc(number: F64) F64 ->
 /// `x64-win32` only.
 tan :: proc(angle: F64) F64 ->
     return c_tan(angle)
+
+/// Gives the angle from -pi to pi that points the same way as `angle`, which is in radians. It
+/// calls functions of the C library, so it is for `x64-win32` only.
+wrap_angle :: proc(angle: F64) F64 ->
+    return atan2(sin(angle), cos(angle))

@@ -117,7 +117,7 @@ answer :: proc() Int ->
 
 ## math
 
-`abs`, `min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target, and so do `floor_int`, `ceil_int`, `round_int`, `lerp` and `smoothstep`. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only.
+`abs`, `min`, `max` and `clamp` are [procedure groups](mialu-programming-language.md#procedure-groups): each takes either `Int` values or `F64` values, and has a member for each, such as `min_int` and `min_f64`. These work on every target, and so do `floor_int`, `ceil_int`, `round_int`, `lerp` and `smoothstep`. `sin`, `cos`, `tan`, `atan`, `atan2`, `sqrt`, `exp` and `hypot` take and give `F64` values and are the functions of the C library of the same names, so they are for `x64-win32` only, as is `wrap_angle`, which calls them.
 
 | Procedure | What it does |
 |---|---|
@@ -143,6 +143,7 @@ answer :: proc() Int ->
 | `tan(angle: F64) F64` | Gives the tangent of `angle`, which is in radians. |
 | `hypot(x: F64, y: F64) F64` | Gives the square root of `x`² + `y`², without the squares overflowing on the way. |
 | `hypot(x: F64, y: F64, z: F64) F64` | Gives the square root of `x`² + `y`² + `z`², without the squares overflowing on the way. `hypot` is a group of `hypot2` and `hypot3`. |
+| `wrap_angle(angle: F64) F64` | Gives the angle from -pi to pi that points the same way as `angle`, which is in radians. |
 
 ```
 import "mu:math"
