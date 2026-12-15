@@ -1,4 +1,4 @@
-![Mialu Logo](./media/mialu-logo.png)
+<img src="./media/mialu-logo.png" alt="Mialu Logo" width="200">
 
 # Mialu Programming Language
 
