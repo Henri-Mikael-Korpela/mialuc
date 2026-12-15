@@ -5838,6 +5838,7 @@ static Wasm_Type wasm_expression_type(Wasm_Builder const *builder, Ast_Node_Inde
     case AST_NODE_TYPE_MATCH_STATEMENT:
     case AST_NODE_TYPE_MODULE:
     case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
+    case AST_NODE_TYPE_NAMED_ARGUMENT:
     case AST_NODE_TYPE_PARAMETER:
     case AST_NODE_TYPE_POINTER_TYPE:
     case AST_NODE_TYPE_PROCEDURE:
@@ -7681,6 +7682,7 @@ static bool wasm_build_code_section_body_node(Wasm_Builder *builder, Ast_Node_In
     case AST_NODE_TYPE_MATCH_STATEMENT:
     case AST_NODE_TYPE_MODULE:
     case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
+    case AST_NODE_TYPE_NAMED_ARGUMENT:
     case AST_NODE_TYPE_PARAMETER:
     case AST_NODE_TYPE_POINTER_TYPE:
     case AST_NODE_TYPE_PROCEDURE:
@@ -9804,6 +9806,7 @@ static bool wasm_place_address_write(Wasm_Builder *builder, Ast_Node_Index defin
     case AST_NODE_TYPE_REMAINDER:
     case AST_NODE_TYPE_MULTIPLICATION:
     case AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT:
+    case AST_NODE_TYPE_NAMED_ARGUMENT:
     case AST_NODE_TYPE_NIL_LITERAL:
     case AST_NODE_TYPE_NOT:
     case AST_NODE_TYPE_OR:

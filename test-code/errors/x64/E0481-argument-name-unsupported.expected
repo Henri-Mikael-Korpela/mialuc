@@ -1,0 +1,11 @@
+error[E0481]: the call of 'through' cannot have named arguments
+ --> test-code/errors/x64/E0481-argument-name-unsupported.mu:8:12
+  |
+6 | main :: proc() Int ->
+7 |     through : ^proc(Int, Int) Int = weigh
+8 |     return through(1, step = 3)
+  |            ^^^^^^^
+  |
+  = note: only a call of a procedure that the program defines has names to give them to: not one
+          through a pointer to a procedure, one of the built-in procedures, nor one that has a type
+          parameter, as in '$T: type_id'

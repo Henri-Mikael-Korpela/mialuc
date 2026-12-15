@@ -186,6 +186,11 @@ These are found when the values of [constants](mialu-programming-language.md#con
 | E0475 | no procedure of the group 'name' takes the arguments (types) | The number and the types of the arguments must be the ones of a member, and a procedure without a context calls only the members that need none. |
 | E0476 | the call of 'name' with (types) fits both 'first' and 'second' | Neither takes the arguments better than the other. Call the one that is meant by its own name, or cast an argument. |
 | E0477 | 'name' is a procedure group, so it can only be called | A group is several procedures, so it has no one value. |
+| E0478 | 'name' is not a parameter of 'procedure' | An argument with a name is for the parameter of that name, so the name must be one of them. |
+| E0479 | the parameter 'name' of 'procedure' is given an argument twice | The arguments without a name are for the first parameters, and an argument with a name is for the parameter that has it, so a parameter gets one only. |
+| E0480 | the call of 'name' gives no argument for the parameter 'parameter' | A call with named arguments must give a value for each parameter that has no default value. |
+| E0481 | the call of 'name' cannot have named arguments | Only a call of a procedure that the program defines, and that has no type parameter such as `$T: type_id`, has names to give arguments by. |
+| E0482 | the default value of 'name' is not of its type, 'type' | A default value is a literal of the type of its parameter, as in `alpha: F64 = 1.0`. |
 
 ## E0501 - E0599: what both targets reject
 

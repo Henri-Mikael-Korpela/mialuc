@@ -1,0 +1,9 @@
+error[E0478]: 'stap' is not a parameter of 'weigh'
+ --> test-code/errors/x64/E0478-argument-name-unknown.mu:7:21
+  |
+5 |
+6 | main :: proc() Int ->
+7 |     return weigh(1, stap = 3)
+  |                     ^^^^ no such parameter
+  |
+  = help: write the name of one of the parameters of the procedure

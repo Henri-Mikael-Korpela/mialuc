@@ -1,0 +1,14 @@
+Only the first argument, 1 + 20 + 300: 321n
+A name for the last, 1 + 20 + 15: 36n
+Names in another order, 1 + 4 + 15: 20n
+Calls as arguments, 321 + 20 + 960: 1301n
+Evaluated in the order of the parameters, 1 + 2 + 6: 9n
+Float, string and byte defaults, 50 + 500 + 70000: 70550n
+A bool and an enum member by name, 70550 + 3000000: 3070550n
+A string by name, 50 + 100 + 70000: 70150n
+A group, a name picks the square, 3 * 3 * 2: 18n
+A group, a name picks the rectangle, 3 * 4: 12n
+A group, a default is taken, 3 * 3: 9n
+A polymorphic procedure, 6 + 11 * 100: 1106n
+A pointer to a procedure, 1 + 4 + 9: 14n
+exit code: 0

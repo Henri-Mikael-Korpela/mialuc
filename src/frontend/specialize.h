@@ -58,6 +58,35 @@ typedef enum {
      */
     SPECIALIZE_STATUS_ARGUMENT_COUNT_MISMATCH,
     /**
+     * A call with named arguments gives no argument for a parameter that has no default value.
+     * The subject is the name of the call and `detail` the name of the parameter.
+     */
+    SPECIALIZE_STATUS_ARGUMENT_MISSING,
+    /**
+     * The default value of a parameter is a constant that is not of the type of the parameter,
+     * as `alpha: F64 = 1` has an integer for a float.
+     * The subject is the name of the parameter and `detail` the name of its type.
+     */
+    SPECIALIZE_STATUS_ARGUMENT_DEFAULT_MISMATCH,
+    /**
+     * A named argument has the name of no parameter of the procedure.
+     * The subject is the name of the argument and `detail` the name of the procedure.
+     */
+    SPECIALIZE_STATUS_ARGUMENT_NAME_UNKNOWN,
+    /**
+     * A named argument is in a call of something whose parameters have no names or have no default
+     * values to give: a pointer to a procedure, a built-in procedure, or a procedure that has a type
+     * parameter, `$T: type_id`.
+     * The subject is the name of the call.
+     */
+    SPECIALIZE_STATUS_ARGUMENT_NAME_UNSUPPORTED,
+    /**
+     * A parameter is given an argument twice: by its position and by its name, or by its name
+     * twice.
+     * The subject is the name of the argument and `detail` the name of the procedure.
+     */
+    SPECIALIZE_STATUS_ARGUMENT_REPEATED,
+    /**
      * An argument whose type is not of the form of the type of its parameter, such as an `Int` for
      * `[]$T`.
      * The subject is the name of the call.

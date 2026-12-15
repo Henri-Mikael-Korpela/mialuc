@@ -64,6 +64,7 @@ typedef enum {
     AST_NODE_TYPE_MODULO,
     AST_NODE_TYPE_MULTIPLICATION,
     AST_NODE_TYPE_MULTIPLICATION_ASSIGNMENT,
+    AST_NODE_TYPE_NAMED_ARGUMENT,
     AST_NODE_TYPE_NIL_LITERAL,
     AST_NODE_TYPE_NOT,
     AST_NODE_TYPE_OR,
@@ -288,6 +289,10 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   `AST_NODE_TYPE_TYPE_NAME`, an `AST_NODE_TYPE_POINTER_TYPE` or an `AST_NODE_TYPE_ARRAY_TYPE`,
  *   see `ast_parameter_is_type`: a type that is a name is parsed as an `AST_NODE_TYPE_IDENTIFIER`,
  *   which the analysis makes the type name that it is.
+ *   An argument can be an `AST_NODE_TYPE_NAMED_ARGUMENT`, which the specialization takes out
+ *   again: it puts the arguments in the order of the parameters and gives the parameters that
+ *   no argument is for the default values of the procedure, see `AST_NODE_TYPE_PARAMETER`, so the
+ *   targets never meet one, nor a call with fewer arguments than the procedure has parameters.
  * - `AST_NODE_TYPE_CALL_STATEMENT`: one child, an `AST_NODE_TYPE_CALL` whose value, if it has
  *   one, is dropped. It is a statement of a procedure body.
  * - `AST_NODE_TYPE_CAST`: one child, the operand, as `b` in `cast(Int)b`. The name of the type that
@@ -468,6 +473,9 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   is a statement of a procedure body.
  * - `AST_NODE_TYPE_NIL_LITERAL`: no children. `nil`, the null pointer, which is a pointer of
  *   whatever pointer type the place that it is given to has.
+ * - `AST_NODE_TYPE_NAMED_ARGUMENT`: one child, the value, as in `color = red`. The name of the
+ *   parameter that it is for is in the payload. It is only a child of an `AST_NODE_TYPE_CALL`, and
+ *   after the arguments that have no name.
  * - `AST_NODE_TYPE_NOT`: one child, the operand. It is an expression of type `Bool` and the target
  *   requires the operand to be `Bool`. It binds looser than a comparison, so `not a == b` is
  *   `not (a == b)`.
@@ -476,7 +484,10 @@ static Ast_Node_Index const AST_NODE_INDEX_NONE = UINT32_MAX;
  *   requires both operands to be `Bool`. The right operand is only evaluated when the left one
  *   is `false`.
  * - `AST_NODE_TYPE_PARAMETER`: one child, its type, which is a `AST_NODE_TYPE_TYPE_NAME`, an
- *   `AST_NODE_TYPE_POINTER_TYPE` or an `AST_NODE_TYPE_ARRAY_TYPE`. A type parameter, written
+ *   `AST_NODE_TYPE_POINTER_TYPE` or an `AST_NODE_TYPE_ARRAY_TYPE`, and after it, when the
+ *   parameter has a default value, as in `alpha: F64 = 1.0`, that value, which is a literal: an
+ *   integer, a float, a rune, a string, a bool, `nil` or an enum member. The targets get a tree
+ *   without the default values, because the specialization has given them to the calls. A type parameter, written
  *   `$T: type_id`, has the name without the `$` and the type name `type_id`, the word, as its type,
  *   see `ast_parameter_is_type`.
  * - `AST_NODE_TYPE_POINTER_TYPE`: one child, the type that is pointed to, which is an
@@ -630,6 +641,10 @@ typedef struct {
             // Views the source text, so it is valid only as long as the source is.
             Str name;
         } constant_definition;
+        struct {
+            // The name of the parameter that the argument is for, as a view of the source text.
+            Str name;
+        } named_argument;
         struct {
             // The name between the parentheses, as a view of the source text, like the other names.
             Str name;

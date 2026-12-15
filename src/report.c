@@ -711,6 +711,32 @@ static Report_Entry const REPORT_ENTRIES[REPORT_CODE_COUNT] = {
         .label = "not called",
         .help = "name the member that is meant",
     },
+    [ERROR_CODE_ARGUMENT_NAME_UNKNOWN] = {
+        .title = "'{subject}' is not a parameter of '{detail}'",
+        .label = "no such parameter",
+        .help = "write the name of one of the parameters of the procedure",
+    },
+    [ERROR_CODE_ARGUMENT_REPEATED] = {
+        .title = "the parameter '{subject}' of '{detail}' is given an argument twice",
+        .label = "given twice",
+        .note = "the arguments without a name are for the first parameters, in the order that they "
+                "are written, and each one with a name is for the parameter that has it",
+    },
+    [ERROR_CODE_ARGUMENT_MISSING] = {
+        .title = "the call of '{subject}' gives no argument for the parameter '{detail}'",
+        .help = "give it a value, as in '{detail} = value', or a default value where the "
+                "procedure is defined",
+    },
+    [ERROR_CODE_ARGUMENT_NAME_UNSUPPORTED] = {
+        .title = "the call of '{subject}' cannot have named arguments",
+        .note = "only a call of a procedure that the program defines has names to give them to: "
+                "not one through a pointer to a procedure, one of the built-in procedures, nor one "
+                "that has a type parameter, as in '$T: type_id'",
+    },
+    [ERROR_CODE_ARGUMENT_DEFAULT_MISMATCH] = {
+        .title = "the default value of '{subject}' is not of its type, '{detail}'",
+        .help = "a default value is a literal of the type of the parameter, as in 'alpha: F64 = 1.0'",
+    },
     [ERROR_CODE_DELETE_KEY_INVALID] = {
         .title = "'delete_key' takes the address of a map and a key",
         .help = "write 'delete_key(@m, key)', where 'm' is a map",
@@ -1936,6 +1962,21 @@ void report_specialize_error(Reporter const *reporter, char const *path, Str sou
         break;
     case SPECIALIZE_STATUS_MEMBER_LOOP_INVALID:
         code = ERROR_CODE_MEMBER_LOOP_INVALID;
+        break;
+    case SPECIALIZE_STATUS_ARGUMENT_DEFAULT_MISMATCH:
+        code = ERROR_CODE_ARGUMENT_DEFAULT_MISMATCH;
+        break;
+    case SPECIALIZE_STATUS_ARGUMENT_MISSING:
+        code = ERROR_CODE_ARGUMENT_MISSING;
+        break;
+    case SPECIALIZE_STATUS_ARGUMENT_NAME_UNKNOWN:
+        code = ERROR_CODE_ARGUMENT_NAME_UNKNOWN;
+        break;
+    case SPECIALIZE_STATUS_ARGUMENT_NAME_UNSUPPORTED:
+        code = ERROR_CODE_ARGUMENT_NAME_UNSUPPORTED;
+        break;
+    case SPECIALIZE_STATUS_ARGUMENT_REPEATED:
+        code = ERROR_CODE_ARGUMENT_REPEATED;
         break;
     case SPECIALIZE_STATUS_PROCEDURE_GROUP_AMBIGUOUS:
         code = ERROR_CODE_PROCEDURE_GROUP_AMBIGUOUS;

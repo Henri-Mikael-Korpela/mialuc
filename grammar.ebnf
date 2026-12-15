@@ -151,7 +151,9 @@
        `Int` is not one, so `b : Byte = 256` is an error. A `Byte` has no arithmetic.
      - The name of a call must be a procedure, or a variable, a parameter or a global variable that
        holds a pointer to a procedure, and the arguments must match the parameters in number and in
-       type. A call of a procedure that returns nothing can only be a statement. The name of a
+       type, where a parameter that has a default value can be given none, and an argument with
+       a name is for the parameter of that name, which only a call of a procedure of the program
+       can have. A call of a procedure that returns nothing can only be a statement. The name of a
        procedure that is not called is a pointer to it, and it is accepted where a pointer to a
        procedure of the same parameter types and return type is, and so is `nil`. Calling `nil`
        traps.
@@ -470,7 +472,15 @@ parameters = parameter , { ws , "," , ws , parameter } ;
    type, so that the procedure is polymorphic. A type parameter is also declared by the type of a
    parameter, where its name has `$` before it, as in `values: []$T`, see `type_name`. The compiler
    checks that a type parameter is declared once, and only in the parameters of a procedure. *)
-parameter = type_parameter | name , ws , ":" , ws , type ;
+parameter =
+    type_parameter | name , ws , ":" , ws , type , [ ws , "=" , ws , default_value ] ;
+
+(* The default value of a parameter, `step: Int = 10`, which a call that gives no argument for the
+   parameter takes. It is a literal, and the compiler checks that it has the type of the
+   parameter, and that a parameter that has one is not a type parameter. *)
+default_value =
+    float_literal | signed_float_literal | integer_literal | signed_integer_literal | rune_literal |
+    string_literal | bool_literal | nil_literal | enum_literal ;
 
 type_parameter = declared_type_parameter , ws , ":" , ws , "type_id" ;
 
@@ -993,9 +1003,18 @@ qualified_name = [ name , "." ] , name ;
 (* An argument is an expression, or a type that is given to a type parameter, `$T: type_id`, when
    the call gives every parameter, as in `zero(Int)`. A type that is a name is an expression to the
    grammar, and the compiler tells it apart. *)
-arguments = argument , { ws , "," , ws , argument } ;
+arguments =
+    argument , { ws , "," , ws , argument } , [ ws , "," , ws , named_arguments ] | named_arguments ;
 
 argument = expression | type_argument ;
+
+(* The arguments with a name come after the ones without, and each is for the parameter that has
+   its name, as in `fill(canvas, x, y, color = red)`. The compiler checks that the names are the
+   ones of parameters, that no parameter gets two arguments, and that every parameter that no
+   argument is for has a default value. *)
+named_arguments = named_argument , { ws , "," , ws , named_argument } ;
+
+named_argument = name , ws , "=" , ws , expression ;
 
 type_argument = "^" , ws , plain_type | "[" , ws , "]" , ws , element_type ;
 

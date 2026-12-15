@@ -1,0 +1,8 @@
+error[E0202]: unexpected 'limit'
+ --> test-code/errors/front/E0202-unexpected-token-default-not-literal.mu:5:38
+  |
+3 | limit :: 10
+4 |
+5 | weigh :: proc(base: Int, step: Int = limit) Int ->
+  |                                      ^^^^^ expected a literal as the default value of a parameter
+6 |     return base + step

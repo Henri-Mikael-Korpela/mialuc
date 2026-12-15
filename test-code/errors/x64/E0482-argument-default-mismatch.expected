@@ -1,0 +1,11 @@
+error[E0482]: the default value of 'alpha' is not of its type, 'F64'
+ --> test-code/errors/x64/E0482-argument-default-mismatch.mu:3:26
+  |
+1 | package argument_default_mismatch
+2 |
+3 | fade :: proc(value: Int, alpha: F64 = 1) F64 ->
+  |                          ^^^^^
+4 |     return alpha
+5 |
+  |
+  = help: a default value is a literal of the type of the parameter, as in 'alpha: F64 = 1.0'

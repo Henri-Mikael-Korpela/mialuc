@@ -2751,8 +2751,31 @@ static Ast_Node_Index parse_parameter(Parser *parser) {
         return AST_NODE_INDEX_NONE;
     }
     parse_node_append_child(parser, parameter, type);
-
     assert(parser->nodes[parameter].first_child == type);
+
+    // A default value, `alpha: F64 = 1.0`, is a literal, which a call that gives no argument for
+    // the parameter is given a copy of.
+    if (parse_token_current(parser)->kind == TOKEN_KIND_EQUALS) {
+        parse_token_advance(parser);
+        size_t value_token = parser->token_index;
+        Ast_Node_Index value = parse_expression(parser);
+        if (value == AST_NODE_INDEX_NONE) {
+            return AST_NODE_INDEX_NONE;
+        }
+        Ast_Node_Type value_type = parser->nodes[value].node_type;
+        if (value_type != AST_NODE_TYPE_INTEGER_LITERAL &&
+            value_type != AST_NODE_TYPE_FLOAT_LITERAL &&
+            value_type != AST_NODE_TYPE_RUNE_LITERAL &&
+            value_type != AST_NODE_TYPE_STRING_LITERAL &&
+            value_type != AST_NODE_TYPE_BOOL_LITERAL && value_type != AST_NODE_TYPE_NIL_LITERAL &&
+            value_type != AST_NODE_TYPE_ENUM_LITERAL) {
+            parse_fail(parser, STR("a literal as the default value of a parameter"));
+            // The error is at the value, and not at the token after it.
+            parser->error_token_index = value_token;
+            return AST_NODE_INDEX_NONE;
+        }
+        parse_node_append_child(parser, parameter, value);
+    }
     return parameter;
 }
 
@@ -3282,6 +3305,7 @@ static Ast_Node_Index parse_call(Parser *parser) {
     if (parse_token_current(parser)->kind != TOKEN_KIND_PARENTHESIS_RIGHT) {
         // Every argument consumes a token, so there are fewer arguments than tokens, which bounds
         // the loop.
+        bool has_named = false;
         for (size_t i = 0; i < parser->token_count; i += 1) {
             // A type can be given to a type parameter of a polymorphic procedure, see
             // `ast_parameter_is_type`. A type that is a name is a name like any other here, which
@@ -3293,7 +3317,29 @@ static Ast_Node_Index parse_call(Parser *parser) {
                             parser->tokens[parser->token_index + 1].kind ==
                                 TOKEN_KIND_BRACKET_RIGHT);
             Ast_Node_Index argument = AST_NODE_INDEX_NONE;
-            if (is_type) {
+            // `name = value` gives the argument for the parameter of that name.
+            bool is_named = first == TOKEN_KIND_IDENTIFIER &&
+                            parser->tokens[parser->token_index + 1].kind == TOKEN_KIND_EQUALS;
+            if (is_named) {
+                Token const *argument_name = parse_token_current(parser);
+                argument = parse_node_make(parser, AST_NODE_TYPE_NAMED_ARGUMENT);
+                if (argument == AST_NODE_INDEX_NONE) {
+                    return AST_NODE_INDEX_NONE;
+                }
+                parser->nodes[argument].payload.named_argument.name =
+                    argument_name->payload.identifier.text;
+                parse_token_advance(parser);
+                parse_token_advance(parser);
+                Ast_Node_Index value = parse_expression(parser);
+                if (value == AST_NODE_INDEX_NONE) {
+                    return AST_NODE_INDEX_NONE;
+                }
+                parse_node_append_child(parser, argument, value);
+                has_named = true;
+            } else if (has_named) {
+                return parse_fail(parser, STR("a named argument, because the arguments after a "
+                                              "named one are named too"));
+            } else if (is_type) {
                 argument = parse_type(parser, STR("a type"));
                 // A brace after the type of a map starts a map literal, which is not an argument.
                 if (argument != AST_NODE_INDEX_NONE && first == TOKEN_KIND_KEYWORD_MAP &&

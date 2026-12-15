@@ -153,6 +153,13 @@ typedef enum {
 // order.
 typedef enum {
     /**
+     * A call with named arguments, or with fewer arguments than the procedure `target` has
+     * parameters, becomes a call of the name `text`, or of its own name when that is empty, with
+     * the arguments in the order of the parameters, and for the parameters that no argument is
+     * for, the default values.
+     */
+    SPECIALIZE_PLAN_CALL,
+    /**
      * `length_of(type_info_of(S).member_ids)` becomes the number `count`.
      */
     SPECIALIZE_PLAN_LENGTH,
@@ -262,6 +269,8 @@ typedef struct {
     // Whether the untyped constants say types although an argument is of a type that is not known,
     // which they do once a round has nothing else left to do.
     bool is_guessing;
+    // Whether the tree that is made is the last, which has no default values of parameters.
+    bool is_final;
     // Whether the program has a polymorphic definition or a procedure group, which the last tree
     // leaves out, also when nothing uses it.
     bool has_left_out;
@@ -280,7 +289,48 @@ typedef struct {
     Specialize_Status status;
 } Specializer;
 
+/**
+ * How the arguments of a call and the parameters of the procedure that it calls go together, see
+ * `specialize_arrange`: `parameters` are the ones that take an argument, which are all but the
+ * context, and `given[i]` is the node of the argument for the parameter `i`, which is the value of a
+ * named one, or `AST_NODE_INDEX_NONE` when the call gives none and the default value is taken.
+ * `argument_of` is the index of the parameter of each argument of the call, in the order of the
+ * source, which a call of a procedure group is ranked by.
+ */
+typedef struct {
+    Ast_Node_Index parameters[SPECIALIZE_GROUP_ARGUMENT_MAX];
+    Ast_Node_Index given[SPECIALIZE_GROUP_ARGUMENT_MAX];
+    size_t argument_of[SPECIALIZE_GROUP_ARGUMENT_MAX];
+    size_t parameter_count;
+    size_t argument_count;
+    bool has_names;
+    // The argument or the parameter that an error is about.
+    Ast_Node_Index culprit;
+} Specialize_Arrangement;
+
+typedef enum {
+    /** The call needs nothing done: it gives as many arguments as there are parameters. */
+    SPECIALIZE_ARRANGE_PLAIN,
+    /** The arguments are put in the order of the parameters, and the defaults are given. */
+    SPECIALIZE_ARRANGE_NEEDED,
+    SPECIALIZE_ARRANGE_MISSING,
+    SPECIALIZE_ARRANGE_NAME_UNKNOWN,
+    SPECIALIZE_ARRANGE_REPEATED,
+    SPECIALIZE_ARRANGE_UNSUPPORTED,
+    /** More arguments or parameters than the compiler keeps. */
+    SPECIALIZE_ARRANGE_LIMIT,
+} Specialize_Arrange_Status;
+
 static bool specialize_is_group(Ast_Node const *nodes, Ast_Node_Index definition);
+static Ast_Node_Index specialize_argument_value(Ast_Node const *nodes, Ast_Node_Index argument);
+static Ast_Node_Index specialize_parameter_default(Ast_Node const *nodes,
+                                                   Ast_Node_Index parameter);
+static bool specialize_is_untyped(Constant_Value constant);
+static Specialize_Arrange_Status specialize_arrange(Specializer const *specializer,
+                                                    Ast_Node_Index call, Ast_Node_Index procedure,
+                                                    Specialize_Arrangement *arrangement);
+static bool specialize_call_arrange(Specializer *specializer, Ast_Node_Index call,
+                                    Ast_Node_Index definition, Str name, bool *is_planned);
 static bool specialize_group_resolve(Specializer *specializer, Ast_Node_Index call,
                                      Ast_Node_Index group, Ast_Node_Index *member);
 static bool             specialize_map_built_in        (Specializer *specializer,
@@ -408,6 +458,9 @@ static Specialize_Lookup specialize_struct_find        (Specializer const *speci
                                                         Ast_Node_Index *struct_type);
 static bool             specialize_struct_has_union    (Specializer const *specializer,
                                                         Ast_Node_Index struct_type);
+static bool             specialize_subtree_bounds      (Specializer *specializer,
+                                                        Ast_Node_Index node, Ast_Node_Index *first,
+                                                        Ast_Node_Index *end);
 static bool             specialize_subtree_end         (Specializer *specializer,
                                                         Ast_Node_Index node, Ast_Node_Index *end);
 static bool             specialize_type_is_known       (Specializer const *specializer,
@@ -504,6 +557,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .pending_status = SPECIALIZE_STATUS_OK,
         .pending_subject = STR_EMPTY,
         .is_guessing = false,
+        .is_final = false,
         .has_left_out = false,
         .plan_count = 0,
         .skip_start = AST_NODE_INDEX_NONE,
@@ -529,6 +583,16 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
         .imported_end = imported_end,
         .status = SPECIALIZE_STATUS_OK,
     };
+
+    // The last tree has no default values of parameters, which the calls have been given, so a
+    // program that has some is copied.
+    for (size_t i = 0; i < nodes.length; i += 1) {
+        Ast_Node_Index type = ((Ast_Node const *)nodes.elements)[i].first_child;
+        if (((Ast_Node const *)nodes.elements)[i].node_type == AST_NODE_TYPE_PARAMETER &&
+            ((Ast_Node const *)nodes.elements)[type].next_sibling != AST_NODE_INDEX_NONE) {
+            specializer->has_left_out = true;
+        }
+    }
 
     // The trees of the rounds alternate between the two buffers, and the first round reads the
     // tree that was given.
@@ -634,6 +698,7 @@ Specialize_Result specialize(Array_Slice nodes, Ast_Node_Index root, size_t impo
     specializer->target_origins = origin_buffers[next].elements;
     specializer->generation += 1;
     specializer->round_generation = specializer->generation;
+    specializer->is_final = true;
     if (not specialize_copy_tree(specializer, true)) {
         result.subject = specializer->subject;
         result.number = specializer->number;
@@ -864,6 +929,24 @@ static bool specialize_round_scan(Specializer *specializer) {
                     return false;
                 }
                 break;
+            case AST_NODE_TYPE_PARAMETER: {
+                // A default value that is a constant is of the type of the parameter, which the
+                // calls that use it would find out, but a procedure that no call uses it of
+                // would not say.
+                Ast_Node_Index type = current->first_child;
+                Ast_Node_Index value = specialize_parameter_default(nodes, node);
+                if (value != AST_NODE_INDEX_NONE &&
+                    nodes[type].node_type == AST_NODE_TYPE_TYPE_NAME &&
+                    specialize_is_untyped(specializer->constants[value]) &&
+                    constant_convert_to(nodes, type, value, specializer->constants[value]).status !=
+                        CONSTANT_STATUS_OK) {
+                    specializer->detail = nodes[type].payload.type_name.name;
+                    return specialize_fail(specializer,
+                                           SPECIALIZE_STATUS_ARGUMENT_DEFAULT_MISMATCH,
+                                           current->payload.parameter.name);
+                }
+                break;
+            }
             case AST_NODE_TYPE_IDENTIFIER: {
                 Semantic_Binding binding = specializer->bindings[node];
                 if (binding.kind == SEMANTIC_BINDING_KIND_CONSTANT &&
@@ -935,6 +1018,67 @@ static bool specialize_round_scan(Specializer *specializer) {
 }
 
 /**
+ * Looks at how `call` of the procedure `definition` gives its arguments, see `specialize_arrange`:
+ * when they must be put in the order of the parameters, or the default values given, the call is
+ * planned to be made again that way, with the name `name`, or its own when that has no bytes, and
+ * `*is_planned` is true. The arguments are left alone until the next round, which finds the call
+ * with all of them in place. Returns false after it recorded an error.
+ */
+static bool specialize_call_arrange(Specializer *specializer, Ast_Node_Index call,
+                                    Ast_Node_Index definition, Str name, bool *is_planned) {
+    Ast_Node const *nodes = specializer->nodes;
+    *is_planned = false;
+    Ast_Node_Index procedure = nodes[definition].first_child;
+    Specialize_Arrangement arrangement;
+    switch (specialize_arrange(specializer, call, procedure, &arrangement)) {
+    case SPECIALIZE_ARRANGE_PLAIN:
+        return true;
+    case SPECIALIZE_ARRANGE_LIMIT:
+        specializer->number = SPECIALIZE_GROUP_ARGUMENT_MAX;
+        return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, nodes[call].payload.call.name);
+    case SPECIALIZE_ARRANGE_UNSUPPORTED:
+        return specialize_fail(specializer, SPECIALIZE_STATUS_ARGUMENT_NAME_UNSUPPORTED,
+                               nodes[call].payload.call.name);
+    case SPECIALIZE_ARRANGE_MISSING:
+        specializer->detail = nodes[arrangement.culprit].payload.parameter.name;
+        return specialize_fail(specializer, SPECIALIZE_STATUS_ARGUMENT_MISSING,
+                               nodes[call].payload.call.name);
+    case SPECIALIZE_ARRANGE_NAME_UNKNOWN:
+        specializer->detail = ast_definition_name(&nodes[definition]);
+        return specialize_fail(specializer, SPECIALIZE_STATUS_ARGUMENT_NAME_UNKNOWN,
+                               nodes[arrangement.culprit].payload.named_argument.name);
+    case SPECIALIZE_ARRANGE_REPEATED:
+        specializer->detail = ast_definition_name(&nodes[definition]);
+        return specialize_fail(specializer, SPECIALIZE_STATUS_ARGUMENT_REPEATED,
+                               nodes[arrangement.culprit].payload.named_argument.name);
+    case SPECIALIZE_ARRANGE_NEEDED:
+        break;
+    }
+
+    Specialize_Plan plan = {
+        .text = name,
+        .count = 0,
+        .target = procedure,
+        .kind = SPECIALIZE_PLAN_CALL,
+    };
+    specialize_plan_add(specializer, call, plan);
+    if (not specialize_is_planned(specializer, call)) {
+        return true;
+    }
+    *is_planned = true;
+    // The arguments are copied with the call, and looked at again in the next round.
+    Ast_Node_Index end = call + 1;
+    if (not specialize_subtree_end(specializer, call, &end)) {
+        return false;
+    }
+    if (end > call + 1) {
+        specializer->skip_start = call + 1;
+        specializer->skip_end = end;
+    }
+    return true;
+}
+
+/**
  * Looks at `call` of `definition`, which is not polymorphic: a call of a polymorphic procedure has
  * its types deduced, the copy for them is requested, and the call is noted to call it, without the
  * arguments that are types when it gives them. A call whose types are not known yet is counted, to
@@ -945,6 +1089,16 @@ static bool specialize_call_scan(Specializer *specializer, Ast_Node_Index call,
     (void)definition;
     Ast_Node const *nodes = specializer->nodes;
     Semantic_Binding binding = specializer->bindings[call];
+    // Only the parameters of a procedure that the program defines have names.
+    bool has_names = false;
+    for (Ast_Node_Index argument = nodes[call].first_child; argument != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling) {
+        has_names = has_names || nodes[argument].node_type == AST_NODE_TYPE_NAMED_ARGUMENT;
+    }
+    if (binding.kind != SEMANTIC_BINDING_KIND_CONSTANT && has_names) {
+        return specialize_fail(specializer, SPECIALIZE_STATUS_ARGUMENT_NAME_UNSUPPORTED,
+                               nodes[call].payload.call.name);
+    }
     if (binding.kind == SEMANTIC_BINDING_KIND_NONE) {
         return specialize_map_built_in(specializer, call);
     }
@@ -960,19 +1114,37 @@ static bool specialize_call_scan(Specializer *specializer, Ast_Node_Index call,
             return true;
         }
         binding.target = member;
+        // The next round binds the call to the member, with its arguments in the order of the
+        // parameters, so it is polymorphic or not as the member is.
+        Str stored = specialize_store(specializer, ast_definition_name(&nodes[member]),
+                                      nodes[call].payload.call.name);
+        if (stored.bytes == NULL) {
+            return false;
+        }
+        bool is_planned = false;
+        if (not specialize_call_arrange(specializer, call, member, stored, &is_planned)) {
+            return false;
+        }
+        if (is_planned) {
+            return true;
+        }
         if (not ast_definition_is_polymorphic(nodes, member)) {
-            // The next round binds the call to the member.
-            Str stored = specialize_store(specializer, ast_definition_name(&nodes[member]),
-                                          nodes[call].payload.call.name);
-            if (stored.bytes == NULL) {
-                return false;
-            }
             specializer->rewrites[call] = stored;
             specializer->change_count += 1;
             return true;
         }
-    } else if (not ast_definition_is_polymorphic(nodes, binding.target)) {
-        return true;
+    } else {
+        bool is_planned = false;
+        if (not specialize_call_arrange(specializer, call, binding.target, STR_EMPTY,
+                                        &is_planned)) {
+            return false;
+        }
+        if (is_planned) {
+            return true;
+        }
+        if (not ast_definition_is_polymorphic(nodes, binding.target)) {
+            return true;
+        }
     }
 
     Specialize_Substitution deduced = {0};
@@ -1100,6 +1272,229 @@ static bool specialize_is_untyped(Constant_Value constant) {
             constant.type == CONSTANT_TYPE_UNTYPED_INTEGER ||
             constant.type == CONSTANT_TYPE_UNTYPED_RUNE ||
             constant.type == CONSTANT_TYPE_UNTYPED_STRING || constant.type == CONSTANT_TYPE_RUNE);
+}
+
+/** Returns the expression of an argument: the value of a named one, and otherwise itself. */
+static Ast_Node_Index specialize_argument_value(Ast_Node const *nodes, Ast_Node_Index argument) {
+    if (nodes[argument].node_type == AST_NODE_TYPE_NAMED_ARGUMENT) {
+        return nodes[argument].first_child;
+    }
+    return argument;
+}
+
+/** Returns the default value of `parameter`, or `AST_NODE_INDEX_NONE` when it has none. */
+static Ast_Node_Index specialize_parameter_default(Ast_Node const *nodes,
+                                                   Ast_Node_Index parameter) {
+    return nodes[nodes[parameter].first_child].next_sibling;
+}
+
+/**
+ * Works out how `call` gives its arguments to the parameters of `procedure`, an
+ * `AST_NODE_TYPE_PROCEDURE`: the arguments without a name are for the first parameters in the order
+ * that they are written, and each one with a name is for the parameter of that name. A parameter
+ * that gets no argument takes its default value, and one that has none is an error when the call
+ * has named arguments. A call without names that gives fewer arguments than there are parameters,
+ * of which one has no default value, is left as it is, for the target to say that it has too few.
+ */
+static Specialize_Arrange_Status specialize_arrange(Specializer const *specializer,
+                                                    Ast_Node_Index call, Ast_Node_Index procedure,
+                                                    Specialize_Arrangement *arrangement) {
+    Ast_Node const *nodes = specializer->nodes;
+    *arrangement = (Specialize_Arrangement){
+        .parameter_count = 0, .argument_count = 0, .has_names = false, .culprit = AST_NODE_INDEX_NONE};
+
+    bool has_type_parameter = false;
+    for (Ast_Node_Index parameter = nodes[procedure].first_child;
+         parameter != AST_NODE_INDEX_NONE && nodes[parameter].node_type == AST_NODE_TYPE_PARAMETER;
+         parameter = nodes[parameter].next_sibling) {
+        if (str_equals(nodes[parameter].payload.parameter.name, ast_context_name())) {
+            continue;
+        }
+        if (ast_parameter_is_type(nodes, parameter)) {
+            has_type_parameter = true;
+        }
+        if (arrangement->parameter_count == SPECIALIZE_GROUP_ARGUMENT_MAX) {
+            return SPECIALIZE_ARRANGE_LIMIT;
+        }
+        arrangement->parameters[arrangement->parameter_count] = parameter;
+        arrangement->given[arrangement->parameter_count] = AST_NODE_INDEX_NONE;
+        arrangement->parameter_count += 1;
+    }
+
+    Ast_Node_Index first = nodes[call].first_child;
+    if (first != AST_NODE_INDEX_NONE && ast_argument_is_context(&nodes[first])) {
+        first = nodes[first].next_sibling;
+    }
+    size_t positional_count = 0;
+    for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling) {
+        if (nodes[argument].node_type == AST_NODE_TYPE_NAMED_ARGUMENT) {
+            arrangement->has_names = true;
+        } else {
+            positional_count += 1;
+        }
+    }
+    // A procedure with a type parameter takes its types as arguments, which the names and the
+    // defaults would be mixed up with.
+    if (has_type_parameter) {
+        return arrangement->has_names ? SPECIALIZE_ARRANGE_UNSUPPORTED : SPECIALIZE_ARRANGE_PLAIN;
+    }
+    if (not arrangement->has_names && positional_count >= arrangement->parameter_count) {
+        for (size_t i = 0; i < positional_count && i < SPECIALIZE_GROUP_ARGUMENT_MAX; i += 1) {
+            arrangement->argument_of[i] = i;
+        }
+        arrangement->argument_count = positional_count;
+        return SPECIALIZE_ARRANGE_PLAIN;
+    }
+
+    // The arguments without a name are for the first parameters.
+    size_t index = 0;
+    for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
+         argument = nodes[argument].next_sibling) {
+        if (index == SPECIALIZE_GROUP_ARGUMENT_MAX) {
+            return SPECIALIZE_ARRANGE_LIMIT;
+        }
+        if (nodes[argument].node_type == AST_NODE_TYPE_NAMED_ARGUMENT) {
+            size_t found = arrangement->parameter_count;
+            for (size_t i = 0; i < arrangement->parameter_count; i += 1) {
+                if (str_equals(nodes[arrangement->parameters[i]].payload.parameter.name,
+                               nodes[argument].payload.named_argument.name)) {
+                    found = i;
+                }
+            }
+            if (found == arrangement->parameter_count) {
+                arrangement->culprit = argument;
+                return SPECIALIZE_ARRANGE_NAME_UNKNOWN;
+            }
+            // By position, or by an earlier name.
+            if (found < positional_count || arrangement->given[found] != AST_NODE_INDEX_NONE) {
+                arrangement->culprit = argument;
+                return SPECIALIZE_ARRANGE_REPEATED;
+            }
+            arrangement->given[found] = specialize_argument_value(nodes, argument);
+            arrangement->argument_of[index] = found;
+        } else if (index < arrangement->parameter_count) {
+            arrangement->given[index] = argument;
+            arrangement->argument_of[index] = index;
+        } else {
+            // More arguments than parameters, which the target counts.
+            return SPECIALIZE_ARRANGE_PLAIN;
+        }
+        index += 1;
+    }
+    arrangement->argument_count = index;
+
+    for (size_t i = 0; i < arrangement->parameter_count; i += 1) {
+        if (arrangement->given[i] != AST_NODE_INDEX_NONE) {
+            continue;
+        }
+        if (specialize_parameter_default(nodes, arrangement->parameters[i]) ==
+            AST_NODE_INDEX_NONE) {
+            arrangement->culprit = arrangement->parameters[i];
+            return arrangement->has_names ? SPECIALIZE_ARRANGE_MISSING : SPECIALIZE_ARRANGE_PLAIN;
+        }
+    }
+    return SPECIALIZE_ARRANGE_NEEDED;
+}
+
+/**
+ * Makes the call that the plan of `call` says, at the end of the next tree, and sets `*copy` to it:
+ * the arguments are copies of the ones of `call`, in the order of the parameters of
+ * `plan->target`, and the parameters that none is for have a copy of the default value, which is a
+ * literal. Returns false after it recorded an error.
+ */
+static bool specialize_call_emit(Specializer *specializer, Ast_Node_Index call,
+                                 Specialize_Plan const *plan, Ast_Node_Index *copy) {
+    Ast_Node const *nodes = specializer->nodes;
+    Specialize_Arrangement arrangement;
+    Specialize_Arrange_Status status = specialize_arrange(specializer, call, plan->target,
+                                                          &arrangement);
+    assert(status == SPECIALIZE_ARRANGE_NEEDED);
+    (void)status;
+
+    if (specializer->target_count == specializer->target_max) {
+        specializer->number = (int64_t)specializer->target_max;
+        return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, nodes[call].payload.call.name);
+    }
+    Ast_Node_Index made = (Ast_Node_Index)specializer->target_count;
+    specializer->target[made] = nodes[call];
+    specializer->target[made].first_child = AST_NODE_INDEX_NONE;
+    specializer->target[made].last_child = AST_NODE_INDEX_NONE;
+    specializer->target[made].next_sibling = AST_NODE_INDEX_NONE;
+    if (plan->text.bytes != NULL) {
+        specializer->target[made].payload.call.name = plan->text;
+    }
+    specializer->target_origins[made] = specialize_origin(specializer, call);
+    specializer->target_count += 1;
+
+    // The context, then an argument for each parameter, whose default value is a literal of the
+    // definition of the procedure, which is not under the call.
+    Ast_Node_Index sources[SPECIALIZE_GROUP_ARGUMENT_MAX + 1];
+    bool is_default[SPECIALIZE_GROUP_ARGUMENT_MAX + 1];
+    size_t source_count = 0;
+    Ast_Node_Index context = nodes[call].first_child;
+    if (context != AST_NODE_INDEX_NONE && ast_argument_is_context(&nodes[context])) {
+        sources[source_count] = context;
+        is_default[source_count] = false;
+        source_count += 1;
+    }
+    for (size_t i = 0; i < arrangement.parameter_count; i += 1) {
+        Ast_Node_Index source = arrangement.given[i];
+        bool is_taken = source == AST_NODE_INDEX_NONE;
+        if (is_taken) {
+            source = specialize_parameter_default(nodes, arrangement.parameters[i]);
+        }
+        sources[source_count] = source;
+        is_default[source_count] = is_taken;
+        source_count += 1;
+    }
+
+    Ast_Node_Index previous = AST_NODE_INDEX_NONE;
+    for (size_t i = 0; i < source_count; i += 1) {
+        Ast_Node_Index source = sources[i];
+        Ast_Node_Index root = AST_NODE_INDEX_NONE;
+        if (is_default[i]) {
+            if (specializer->target_count == specializer->target_max) {
+                specializer->number = (int64_t)specializer->target_max;
+                return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT,
+                                       nodes[call].payload.call.name);
+            }
+            root = (Ast_Node_Index)specializer->target_count;
+            specializer->target[root] = nodes[source];
+            specializer->target[root].first_child = AST_NODE_INDEX_NONE;
+            specializer->target[root].last_child = AST_NODE_INDEX_NONE;
+            specializer->target[root].next_sibling = AST_NODE_INDEX_NONE;
+            specializer->target_origins[root] = specialize_origin(specializer, source);
+            specializer->target_count += 1;
+        } else {
+            Ast_Node_Index start = source;
+            Ast_Node_Index end = source + 1;
+            if (not specialize_subtree_bounds(specializer, source, &start, &end)) {
+                return false;
+            }
+            // The link to the node that comes after the argument is of no use here.
+            Ast_Node_Index after = nodes[source].next_sibling;
+            if (after != AST_NODE_INDEX_NONE) {
+                specializer->positions[after] = AST_NODE_INDEX_NONE;
+            }
+            Ast_Node_Index first = AST_NODE_INDEX_NONE;
+            if (not specialize_copy_range(specializer, start, end, NULL, NULL, true, &first)) {
+                return false;
+            }
+            root = specializer->positions[source];
+        }
+        if (previous == AST_NODE_INDEX_NONE) {
+            specializer->target[made].first_child = root;
+        } else {
+            specializer->target[specialize_chain_end(specializer, previous)].next_sibling = root;
+        }
+        previous = root;
+    }
+    specializer->target[made].last_child = previous == AST_NODE_INDEX_NONE
+                                               ? AST_NODE_INDEX_NONE
+                                               : specialize_chain_end(specializer, previous);
+    *copy = made;
+    return true;
 }
 
 /**
@@ -1239,7 +1634,8 @@ static Str specialize_group_argument_types(Specializer *specializer, Ast_Node_In
         if (argument != first) {
             specialize_text_append(&types, STR(", "));
         }
-        if (specialize_expression_type(specializer, argument, 0, &type)) {
+        if (specialize_expression_type(
+                specializer, specialize_argument_value(specializer->nodes, argument), 0, &type)) {
             specialize_text_append(&types, specialize_text_str(&type));
         } else {
             specialize_text_append(&types, STR("?"));
@@ -1265,9 +1661,14 @@ static bool specialize_group_resolve(Specializer *specializer, Ast_Node_Index ca
     if (has_context) {
         first = nodes[first].next_sibling;
     }
+    // The expressions of the arguments, in the order that they are written.
+    Ast_Node_Index values[SPECIALIZE_GROUP_ARGUMENT_MAX];
     size_t argument_count = 0;
     for (Ast_Node_Index argument = first; argument != AST_NODE_INDEX_NONE;
          argument = nodes[argument].next_sibling) {
+        if (argument_count < SPECIALIZE_GROUP_ARGUMENT_MAX) {
+            values[argument_count] = specialize_argument_value(nodes, argument);
+        }
         argument_count += 1;
     }
 
@@ -1288,21 +1689,19 @@ static bool specialize_group_resolve(Specializer *specializer, Ast_Node_Index ca
             not specialize_parameters_collect(specializer, definition, &deduced)) {
             return false;
         }
-        Ast_Node_Index parameters[SPECIALIZE_GROUP_ARGUMENT_MAX];
-        size_t parameter_count = 0;
-        for (Ast_Node_Index parameter = nodes[procedure].first_child;
-             parameter != AST_NODE_INDEX_NONE &&
-             nodes[parameter].node_type == AST_NODE_TYPE_PARAMETER;
-             parameter = nodes[parameter].next_sibling) {
-            if (str_equals(nodes[parameter].payload.parameter.name, ast_context_name())) {
-                continue;
-            }
-            if (parameter_count < SPECIALIZE_GROUP_ARGUMENT_MAX) {
-                parameters[parameter_count] = parameter;
-            }
-            parameter_count += 1;
+        // A member takes the call when the arguments that it gives are for parameters and the
+        // others have defaults, or it gives as many arguments as there are parameters.
+        Specialize_Arrangement arrangement;
+        Specialize_Arrange_Status arranged =
+            specialize_arrange(specializer, call, procedure, &arrangement);
+        if (arranged == SPECIALIZE_ARRANGE_LIMIT) {
+            specializer->number = SPECIALIZE_GROUP_ARGUMENT_MAX;
+            return specialize_fail(specializer, SPECIALIZE_STATUS_LIMIT, name);
         }
-        if (parameter_count != argument_count) {
+        bool is_fitting = arranged == SPECIALIZE_ARRANGE_NEEDED ||
+                          (arranged == SPECIALIZE_ARRANGE_PLAIN && not arrangement.has_names &&
+                           arrangement.argument_count == arrangement.parameter_count);
+        if (not is_fitting) {
             continue;
         }
         if (argument_count > SPECIALIZE_GROUP_ARGUMENT_MAX ||
@@ -1318,20 +1717,20 @@ static bool specialize_group_resolve(Specializer *specializer, Ast_Node_Index ca
         bool is_taken = true;
         // The typed arguments say what the type parameters are before the untyped constants do.
         for (int pass = 0; pass < 2 && is_taken; pass += 1) {
-            Ast_Node_Index argument = first;
             for (size_t i = 0; i < argument_count && is_taken; i += 1) {
+                Ast_Node_Index argument = values[i];
+                Ast_Node_Index parameter = arrangement.parameters[arrangement.argument_of[i]];
                 if (specialize_is_untyped(specializer->constants[argument]) == (pass == 1)) {
                     Specialize_Rank rank = SPECIALIZE_RANK_NONE;
                     if (not specialize_group_argument_rank(
-                            specializer, call, argument, nodes[parameters[i]].first_child,
-                            &deduced, &rank)) {
+                            specializer, call, argument, nodes[parameter].first_child, &deduced,
+                            &rank)) {
                         return false;
                     }
                     is_pending = is_pending || rank == SPECIALIZE_RANK_PENDING;
                     is_taken = rank != SPECIALIZE_RANK_NONE;
                     candidate->ranks[i] = (uint8_t)rank;
                 }
-                argument = nodes[argument].next_sibling;
             }
         }
         if (is_taken) {
@@ -3146,6 +3545,11 @@ static bool specialize_plan_mark(Specializer *specializer, Ast_Node_Index node,
     Ast_Node_Index start = node + 1;
     Ast_Node_Index end = node + 1;
     switch (plan->kind) {
+    case SPECIALIZE_PLAN_CALL:
+        if (not specialize_subtree_end(specializer, node, &end)) {
+            return false;
+        }
+        break;
     case SPECIALIZE_PLAN_LENGTH:
         // The argument is made after what it has, so it is the last node of the call.
         end = nodes[node].first_child + 1;
@@ -3181,17 +3585,34 @@ static bool specialize_plan_mark(Specializer *specializer, Ast_Node_Index node,
  */
 static bool specialize_subtree_end(Specializer *specializer, Ast_Node_Index node,
                                    Ast_Node_Index *end) {
+    Ast_Node_Index first = node;
+    return specialize_subtree_bounds(specializer, node, &first, end);
+}
+
+/**
+ * Sets `*first` to the first node and `*end` to the index after the last node of the subtree of
+ * `node`. The nodes of a subtree are in a row, and the node itself is the first of them when it was
+ * made before its operands, as a call is, and the last when it was made after them, as an
+ * operator is. Returns false after it recorded an error, which is an expression with more nodes
+ * waiting than there is room for.
+ */
+static bool specialize_subtree_bounds(Specializer *specializer, Ast_Node_Index node,
+                                      Ast_Node_Index *first, Ast_Node_Index *end) {
     Ast_Node const *nodes = specializer->nodes;
     Ast_Node_Index stack[SPECIALIZE_SUBTREE_STACK_MAX];
     size_t count = 1;
     stack[0] = node;
     Ast_Node_Index last = node;
+    Ast_Node_Index lowest = node;
     // Every node is visited once.
     for (size_t step = 0; step < specializer->node_count && count > 0; step += 1) {
         count -= 1;
         Ast_Node_Index current = stack[count];
         if (current > last) {
             last = current;
+        }
+        if (current < lowest) {
+            lowest = current;
         }
         for (Ast_Node_Index child = nodes[current].first_child; child != AST_NODE_INDEX_NONE;
              child = nodes[child].next_sibling) {
@@ -3204,6 +3625,7 @@ static bool specialize_subtree_end(Specializer *specializer, Ast_Node_Index node
             count += 1;
         }
     }
+    *first = lowest;
     *end = last + 1;
     return true;
 }
@@ -3220,6 +3642,9 @@ static bool specialize_plan_emit(Specializer *specializer, Ast_Node_Index node,
 
     if (plan->kind == SPECIALIZE_PLAN_TYPE) {
         return specialize_type_nodes_emit(specializer, plan->text, place, copy);
+    }
+    if (plan->kind == SPECIALIZE_PLAN_CALL) {
+        return specialize_call_emit(specializer, node, plan, copy);
     }
     if (plan->kind == SPECIALIZE_PLAN_LENGTH || plan->kind == SPECIALIZE_PLAN_NAME) {
         if (specializer->target_count == specializer->target_max) {
@@ -3521,6 +3946,16 @@ static bool specialize_copy_range(Specializer *specializer, Ast_Node_Index start
     if (is_span) {
         specializer->generation += 1;
         generation = specializer->generation;
+    }
+    // The default values of the parameters are left out of the last tree, because the calls that
+    // need them have a copy.
+    if (specializer->is_final) {
+        for (Ast_Node_Index node = start; node < end; node += 1) {
+            if (nodes[node].node_type == AST_NODE_TYPE_PARAMETER &&
+                nodes[nodes[node].first_child].next_sibling != AST_NODE_INDEX_NONE) {
+                specializer->marks[nodes[nodes[node].first_child].next_sibling] = generation;
+            }
+        }
     }
     if (member != NULL) {
         // The member ID of `x.{id}` is left out, because the node becomes the access of a field.

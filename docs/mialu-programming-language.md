@@ -85,6 +85,10 @@
   - [Pointers in structs and arrays](#pointers-in-structs-and-arrays)
 - [Procedures](#procedures)
   - [Calling procedures](#calling-procedures)
+  - [Default values and named arguments](#default-values-and-named-arguments)
+    - [Default values and procedure groups](#default-values-and-procedure-groups)
+    - [Default values and polymorphic procedures](#default-values-and-polymorphic-procedures)
+    - [Named arguments and pointers to procedures](#named-arguments-and-pointers-to-procedures)
   - [Multiple return values](#multiple-return-values)
   - [Procedure groups](#procedure-groups)
   - [The context](#the-context)
@@ -3103,14 +3107,14 @@ forty_two :: proc() Int ->
     return add(forty(), 2)
 ```
 
-Here `forty_two` returns 42. When a procedure is called, its arguments are evaluated first, from left to right, and the procedure runs with its parameters set to them. The call has the value that the procedure returns.
+Here `forty_two` returns 42. When a procedure is called, its arguments are evaluated first, from left to right (in the order of the parameters when some have [names](#default-values-and-named-arguments)), and the procedure runs with its parameters set to them. The call has the value that the procedure returns.
 
 A call is an expression, so it can be the value of a variable or of a `return`, a condition, an operand of an operator, or an argument of another call. It binds tighter than any operator, so `double(3) + 1` means `(double(3)) + 1`, which is 7, and `not is_even(3)` is `not (is_even(3))`. Arguments are expressions as well, so `add(1 + 2, double(4))` is valid.
 
 The call must match the procedure:
 
 - the name must be that of a constant that is a procedure, or that of a variable, a parameter or a global variable that holds a [pointer to a procedure](#pointers-to-procedures), so a call of a name that is something else, such as an `Int` or a constant string, is an error,
-- there must be as many arguments as the procedure has parameters,
+- there must be as many arguments as the procedure has parameters, except that a parameter that has a [default value](#default-values-and-named-arguments) can be given none,
 - each argument must have the type of the parameter that it is given to, because nothing is converted: an `Int` is not a `Bool`, and `add(1, true)` is an error.
 
 The procedure is looked up in the module scope, so it can be defined above or below the procedure that calls it, and a procedure can call itself, which makes it recursive:
@@ -3142,6 +3146,58 @@ ignores_result :: proc(n: Int) Int ->
     double(n)
     return n
 ```
+
+### Default values and named arguments
+
+A parameter can have a default value, which is written after its type with a `=`. A call that gives no argument for the parameter has the default value as that argument:
+
+```mialu
+fill_rect :: proc(canvas: ^Canvas, x: Int, y: Int, width: Int, height: Int, color: Int, alpha: F64 = 1.0, soft: Bool = false) ->
+    // ...
+
+draw :: proc(canvas: ^Canvas) ->
+    fill_rect(canvas, 10, 10, 100, 50, 0xff0000)
+    fill_rect(canvas, 10, 70, 100, 50, 0x00ff00, 0.5)
+```
+
+The first call gives no `alpha` and no `soft`, so they are `1.0` and `false`, and the second gives `alpha` and takes `false` for `soft`. A default value is a literal: an integer, a float, a rune, a string, `true` or `false`, `nil` or a member of an enum such as `.LIGHT`, which has the type of the parameter, so `alpha: F64 = 1` is an error and `alpha: F64 = 1.0` is not. It is not an expression or a constant, so `alpha: F64 = FULL` is an error, because the default value is copied to each call, and what a name means can depend on where it is written. A parameter that has a default value can be followed by parameters that have none: they are given by position, or by name.
+
+An argument can be given the name of its parameter, written before it with a `=`, as in `color = 0xff0000`, which is how an argument is given for a parameter that comes after one that is left out, and how a call says what its arguments are for:
+
+```mialu
+fill_rect(canvas, 10, 70, 100, 50, color = 0x00ff00, soft = true)
+fill_rect(canvas, x = 10, y = 70, width = 100, height = 50, color = 0x00ff00)
+```
+
+The arguments without a name are written first, and are for the first parameters in the order that they are written. The ones with a name come after them, in any order, and each is for the parameter that has its name. A call that has a name that is no parameter's, that gives an argument twice for one parameter, by its place and by its name or by two names, or that gives none for a parameter that has no default value, is an error. The arguments are evaluated in the order of the parameters and not in the order that they are written, so `fill_rect(canvas, x = next(), y = next(), ...)` and `fill_rect(canvas, y = next(), x = next(), ...)` give `x` the first value in both. A call that has no names and gives fewer arguments than there are parameters, one of which has no default value, is the error of too few arguments, as it is for any procedure.
+
+The compiler makes the arguments in order before the procedure is called, so the default values, the names and the order are not in what a target builds: `fill_rect(canvas, 10, 10, 100, 50, color = red)` is the call `fill_rect(canvas, 10, 10, 100, 50, red, 1.0, false)`. The default values are not part of the type of the procedure, which is made of the types of the parameters and the return type, so they are not part of a pointer to it, and neither are the names.
+
+#### Default values and procedure groups
+
+A [procedure group](#procedure-groups) picks its member by the arguments of the call, and the arguments with names and the default values are part of that. A member takes a call when each of its arguments is for a parameter, by its place or by its name, fits that parameter as described there, and every parameter that is given no argument has a default value. A member takes a call that has as many arguments as it has parameters in the same way as before, whether it has default values or not. So a name can pick the member, as `area(3, height = 4)` does for a member that has a parameter `height` when no other has one, and the arguments are compared as they are for any group: an argument is taken as well by one member as by another when the parameters are of the same type, so a call that gives fewer arguments than two members have parameters, and fits both, is ambiguous, and the error says so. The arguments that the call does not give, which take their default values, do not count for a member being better than another.
+
+```mialu
+square_area :: proc(side: Int, unit: Int = 1) Int ->
+    return side * side * unit
+
+rectangle_area :: proc(width: Int, height: Int, unit: Int = 1) Int ->
+    return width * height * unit
+
+area :: proc { square_area, rectangle_area }
+```
+
+`area(3)` calls `square_area`, because `rectangle_area` has no default value for `height`. `area(3, unit = 2)` calls it too, since `unit` is the name of a parameter of both but only `square_area` is given everything that it needs, and `area(3, height = 4)` calls `rectangle_area`. `area(3, 4)` fits both members, with the same types, so it is an error, which is the rule of the group that has no member that takes it better: it says which two fit. Write `rectangle_area(3, 4)` there, or give a name. A call of a group that names an argument is a call of a member, and the member is called by its own name when it is called directly.
+
+#### Default values and polymorphic procedures
+
+A [polymorphic procedure](#polymorphic-procedures) can have default values and be called with names. The type parameters of its parameters, such as the `T` of `values: []$T`, are deduced from the arguments as for any call, and the argument that a default value gives is one of them: the literal is untyped, so `sum_from(values)` for `sum_from :: proc(values: []$T, start: T = 0) T` has the type that `values` gives `T`, and `0` becomes it, which is an error when it does not fit, as `0.5` for a slice of `Int` does. A default value is copied to the call before the types are deduced.
+
+A procedure that has a parameter that is a type, `$T: type_id`, takes no names and has no default values at its calls: its call gives the types as arguments, by position, and naming them would be a second way to write one. Such a call that has a name is an error, and a default value on a procedure like that has no effect on the calls that give every parameter.
+
+#### Named arguments and pointers to procedures
+
+A pointer to a procedure has the types of the parameters of the procedure and not its names, so a call through one has no names to give an argument by: `through(1, step = 3)` is an error. It has no default values either, so a call through a pointer gives an argument for every parameter, and so does the call of a built-in procedure, which has no names. A procedure that has default values can be given to a variable or a parameter of a pointer type that has all of its parameters, and the defaults are used only by the calls of the procedure by its own name.
 
 ### Multiple return values
 
@@ -3202,7 +3258,7 @@ A member is a procedure that is defined as a constant, also a polymorphic or a f
 
 The member that a call calls is picked when the program is compiled:
 
-1. The members that take the arguments of the call are the ones that have as many parameters as the call has arguments, and in which each argument fits its parameter. An argument fits a parameter of its type, an untyped constant fits a type that it can become, as `0.5` can become an `F32`, `nil` fits a pointer, `.MEMBER` fits an enum that has the member, an array fits a slice of its element type, and a parameter with a type parameter fits the types that its form matches.
+1. The members that take the arguments of the call are the ones that have as many parameters as the call has arguments, or that have a [default value](#default-values-and-named-arguments) for each parameter that the arguments are not for, and in which each argument, by its place or by its name, fits its parameter. An argument fits a parameter of its type, an untyped constant fits a type that it can become, as `0.5` can become an `F32`, `nil` fits a pointer, `.MEMBER` fits an enum that has the member, an array fits a slice of its element type, and a parameter with a type parameter fits the types that its form matches.
 2. Each argument is taken in one of these ways, the first being the best: as its own type, where the own type of an untyped constant is its default type, such as `Int` for `7`; converted, as an untyped constant or an array is; by a parameter that is made of a type parameter, such as `[]$T`; or by a parameter that is a type parameter alone, `$T`.
 3. The call calls the member that takes every argument at least as well as each of the others does, and at least one of them better.
 

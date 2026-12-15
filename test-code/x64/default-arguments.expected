@@ -1,0 +1,20 @@
+only the first argument, 1 + 20 + 300 = 321: 321
+a name for the last, 1 + 20 + 15 = 36: 36
+a name for the middle, 1 + 6 + 300 = 307: 307
+names in another order, 1 + 4 + 15 = 20: 20
+a name for the first, 1 + 20 + 300 = 321: 321
+all by position, 1 + 4 + 9 = 14: 14
+all by name, 14: 14
+calls as arguments, 321 + 20 + 960 = 1301: 1301
+evaluated in the order of the parameters, 1 + 2 + 6 = 9: 9
+float, string and byte defaults, 50 + 500 + 70000 = 70550: 70550
+a bool and an enum member by name, 70550 + 3000000: 3070550
+a string by name, 50 + 100 + 70000 = 70150: 70150
+a float by position, 40 + 500 + 70000 = 70540: 70540
+a group, a name picks the square, 3 * 3 * 2 = 18: 18
+a group, a name picks the rectangle, 3 * 4 = 12: 12
+a group, a default is taken, 3 * 3 = 9: 9
+a polymorphic procedure, 6: 6
+a polymorphic procedure with a name, 5 + 6 = 11: 11
+a pointer to a procedure, 1 + 4 + 9 = 14: 14
+exit code: 0

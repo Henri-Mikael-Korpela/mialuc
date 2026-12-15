@@ -362,9 +362,39 @@
         "calls": {
             "patterns": [
                 {
-                    "name": "entity.name.function.call.mialu",
-                    "comment": "A name that is directly followed by an opening parenthesis is a call. The reserved words come first, so proc( is not one.",
-                    "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\()"
+                    "name": "meta.function-call.mialu",
+                    "comment": "A name that is directly followed by an opening parenthesis is a call, which lasts up to its closing parenthesis, so that the name of a named argument, as in the bonus of weigh(1, bonus = 5), is found. The reserved words come first, so proc( is not one.",
+                    "begin": "\\b([A-Za-z_][A-Za-z0-9_]*)(\\()",
+                    "beginCaptures": {
+                        "1": {
+                            "name": "entity.name.function.call.mialu"
+                        }
+                    },
+                    "end": "\\)",
+                    "patterns": [
+                        {
+                            "comment": "The name of a parameter that an argument is for, as in the bonus of weigh(1, bonus = 5): a name after the opening parenthesis or a comma, and before a = that is not the start of ==.",
+                            "match": "(?:(?<=[(,])|(?<=[(,] ))([A-Za-z_][A-Za-z0-9_]*)[ \\t]*(?==(?!=))",
+                            "captures": {
+                                "1": {
+                                    "name": "variable.parameter.named-argument.mialu"
+                                }
+                            }
+                        },
+                        {
+                            "comment": "Parentheses inside the arguments, which do not end the call.",
+                            "begin": "\\(",
+                            "end": "\\)",
+                            "patterns": [
+                                {
+                                    "include": "$self"
+                                }
+                            ]
+                        },
+                        {
+                            "include": "$self"
+                        }
+                    ]
                 }
             ]
         },

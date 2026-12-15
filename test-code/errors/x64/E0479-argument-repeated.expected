@@ -1,0 +1,10 @@
+error[E0479]: the parameter 'step' of 'weigh' is given an argument twice
+ --> test-code/errors/x64/E0479-argument-repeated.mu:7:24
+  |
+5 |
+6 | main :: proc() Int ->
+7 |     return weigh(1, 2, step = 3)
+  |                        ^^^^ given twice
+  |
+  = note: the arguments without a name are for the first parameters, in the order that they are
+          written, and each one with a name is for the parameter that has it
