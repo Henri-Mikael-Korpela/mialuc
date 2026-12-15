@@ -1,0 +1,11 @@
+A struct of nothing has zero elements: 0n
+Elements of a field are assigned, 5 + 7 + 100: 112n
+An array literal gives a field its elements, 1 * 1000 + 4 * 100 + 3 * 10 + 9: 1439n
+A copy has elements of its own, 11 and 22: 1122n
+A struct is passed with its array, 1 + 2 + 3 + 4: 10n
+A pointer reaches the elements, 2 + 40: 42n
+Length 4 and 2 of a slice, 1000 * 4 + 100 * 2 + 70 + 7: 4277n
+A struct in a struct, in an array, 8 * 10 + 9: 89n
+An index below the length is fine: 0n
+An index that is not below the length traps: true
+exit code: 0

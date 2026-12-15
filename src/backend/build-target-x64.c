@@ -1053,6 +1053,12 @@ static void         x64_type_measure             (X64_Builder const *builder, X6
 static bool         x64_struct_measure           (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node, size_t *size,
                                                   size_t *alignment);
+static bool         x64_struct_measure_nested    (X64_Builder const *builder,
+                                                  Ast_Node_Index struct_node, size_t nesting,
+                                                  size_t *size, size_t *alignment);
+static bool         x64_field_measure            (X64_Builder const *builder, X64_Type type,
+                                                  size_t nesting, size_t *size,
+                                                  size_t *alignment);
 static bool         x64_type_is_field_of_c       (X64_Type type);
 static size_t       x64_struct_size_exact        (X64_Builder const *builder,
                                                   Ast_Node_Index struct_node);
@@ -4171,8 +4177,10 @@ static bool x64_assignment_write(X64_Builder *builder, Ast_Node_Index statement)
         return x64_fail_unsupported(builder);
     }
 
-    if (type.kind == X64_TYPE_KIND_DYNAMIC) {
-        // A dynamic array is not assigned to as a whole, in a variable or in a field.
+    if (type.kind == X64_TYPE_KIND_DYNAMIC ||
+        (type.kind == X64_TYPE_KIND_ARRAY && target_type == AST_NODE_TYPE_FIELD_ACCESS)) {
+        // An array and a dynamic array are not assigned to as a whole, in a variable or in a
+        // field.
         return x64_fail(builder, X64_BUILD_STATUS_ARRAY_INITIALIZER_INVALID, subject);
     }
 
@@ -4778,6 +4786,23 @@ static bool x64_child_done(X64_Builder *builder, X64_Expression_Frame const *par
         return x64_fail(builder, X64_BUILD_STATUS_STRUCT_FIELD_TYPE_MISMATCH, name);
     }
 
+    if (field_type.kind == X64_TYPE_KIND_ARRAY) {
+        // The value is the address of the elements of an array literal in the frame, and they are
+        // copied into the struct, where the elements of the field are.
+        size_t length_bytes = 0;
+        size_t alignment = 1;
+        bool is_measured = x64_field_measure(builder, field_type, 0, &length_bytes, &alignment);
+        assert(is_measured);
+        (void)is_measured;
+        int32_t address = x64_stack_displacement(builder, builder->stack_words - 1, 1);
+        int32_t place = x64_stack_displacement(builder, parent->stack_start,
+                                               x64_type_word_count(builder, type)) +
+                        (int32_t)offset;
+        x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R10, X64_REGISTER_RBP, address);
+        x64_stack_pop(builder, 1);
+        x64_bytes_copy(builder, X64_REGISTER_R10, 0, X64_REGISTER_RBP, place, length_bytes);
+        return true;
+    }
     size_t word_count = x64_type_word_count(builder, field_type);
     // `make` of a dynamic array and a call that returns one leave all four words of it.
     if (field_type.kind == X64_TYPE_KIND_DYNAMIC && x64_value_is_whole_dynamic(builder, value)) {
@@ -5134,6 +5159,11 @@ static bool x64_expression_node_write(X64_Builder *builder, X64_Expression_Frame
         }
         {
             X64_Type type = x64_expression_type(builder, node);
+            if (type.kind == X64_TYPE_KIND_ARRAY) {
+                // An array is its address, as it is for a variable, and its elements are in the
+                // struct, so the address of the field is the value.
+                return true;
+            }
             int32_t address = x64_stack_displacement(builder, builder->stack_words - 1, 1);
             x64_write_memory(builder, X64_OPCODE_LOAD, X64_REGISTER_R10, X64_REGISTER_RBP,
                              address);
@@ -9380,6 +9410,52 @@ static void x64_type_measure(X64_Builder const *builder, X64_Type type, size_t *
  */
 static bool x64_struct_measure(X64_Builder const *builder, Ast_Node_Index struct_node,
                                size_t *size, size_t *alignment) {
+    return x64_struct_measure_nested(builder, struct_node, 0, size, alignment);
+}
+
+/**
+ * Sets `*size` and `*alignment` of a field of `type`, which is placed in a struct: a struct is
+ * measured, see `x64_struct_measure`, and an array takes the room of all its elements, one after
+ * the other, with the alignment of an element, so a field that is an array is in the struct and not
+ * somewhere else. `nesting` is how many arrays of structs the measuring has gone through, so that
+ * a struct that holds an array of itself ends instead of going on for ever. Returns false when the
+ * size cannot be worked out: the structs are inside each other too deep, or the array has no length
+ * that is known.
+ */
+static bool x64_field_measure(X64_Builder const *builder, X64_Type type, size_t nesting,
+                              size_t *size, size_t *alignment) {
+    if (type.kind == X64_TYPE_KIND_ARRAY) {
+        if (type.length < 0 || nesting >= X64_STRUCT_DEPTH_MAX) {
+            return false;
+        }
+        X64_Type element = x64_type_element(type);
+        size_t element_size = 0;
+        if (element.kind == X64_TYPE_KIND_STRUCT) {
+            if (not x64_struct_measure_nested(builder, element.definition, nesting + 1,
+                                              &element_size, alignment)) {
+                return false;
+            }
+        } else {
+            x64_type_measure(builder, element, &element_size, alignment);
+        }
+        if (element_size != 0 && (size_t)type.length > SIZE_MAX / element_size) {
+            return false;
+        }
+        *size = (size_t)type.length * element_size;
+        return true;
+    }
+    if (type.kind == X64_TYPE_KIND_STRUCT) {
+        return x64_struct_measure_nested(builder, type.definition, nesting, size, alignment);
+    }
+    x64_type_measure(builder, type, size, alignment);
+    return true;
+}
+
+/**
+ * Does the work of `x64_struct_measure` for a struct that is `nesting` arrays of structs deep.
+ */
+static bool x64_struct_measure_nested(X64_Builder const *builder, Ast_Node_Index struct_node,
+                                      size_t nesting, size_t *size, size_t *alignment) {
     assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
 
     Ast_Node_Index next_fields[X64_STRUCT_DEPTH_MAX];
@@ -9418,7 +9494,9 @@ static bool x64_struct_measure(X64_Builder const *builder, Ast_Node_Index struct
                 depth += 1;
                 continue;
             }
-            x64_type_measure(builder, type, &field_size, &field_alignment);
+            if (not x64_field_measure(builder, type, nesting, &field_size, &field_alignment)) {
+                return false;
+            }
         }
         places[top] = (places[top] + field_alignment - 1) / field_alignment * field_alignment +
                       field_size;
@@ -9579,9 +9657,7 @@ static bool x64_struct_field_find(X64_Builder const *builder, Ast_Node_Index str
         X64_Type field_type = x64_type_of_node(builder, builder->nodes[field].first_child);
         size_t size = 0;
         size_t alignment = 1;
-        if (field_type.kind != X64_TYPE_KIND_STRUCT) {
-            x64_type_measure(builder, field_type, &size, &alignment);
-        } else if (not x64_struct_measure(builder, field_type.definition, &size, &alignment)) {
+        if (not x64_field_measure(builder, field_type, 0, &size, &alignment)) {
             return false;
         }
         place = (place + alignment - 1) / alignment * alignment;
@@ -9935,18 +10011,16 @@ static bool x64_structs_check(X64_Builder *builder) {
         if (field == AST_NODE_INDEX_NONE) {
             continue;
         }
-        if (x64_struct_word_count(builder, node) == X64_WORD_COUNT_INVALID) {
-            return x64_fail(builder, X64_BUILD_STATUS_STRUCT_RECURSIVE,
-                            builder->nodes[field].payload.field.name);
-        }
         // Every field is a distinct node, so there cannot be more than there are nodes.
         for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
             Ast_Node_Index type_node = builder->nodes[field].first_child;
             X64_Type type = x64_type_of_node(builder, type_node);
             // An array slice is the address and the number of its elements, which is a value that
             // can be kept anywhere, as is a dynamic array, whose elements in a field are on the
-            // heap, and an array is not, see `Arrays`.
-            bool is_valid = type.kind == X64_TYPE_KIND_BOOL || type.kind == X64_TYPE_KIND_BYTE ||
+            // heap. An array of a length that is written is in the struct, which has room for all
+            // of its elements, and one of no length, `[const]`, is not, see `Arrays`.
+            bool is_valid = (type.kind == X64_TYPE_KIND_ARRAY && type.length >= 0) ||
+                            type.kind == X64_TYPE_KIND_BOOL || type.kind == X64_TYPE_KIND_BYTE ||
                             type.kind == X64_TYPE_KIND_DYNAMIC ||
                             type.kind == X64_TYPE_KIND_SLICE ||
                             type.kind == X64_TYPE_KIND_ENUM || type.kind == X64_TYPE_KIND_F32 ||
@@ -9962,6 +10036,11 @@ static bool x64_structs_check(X64_Builder *builder) {
                                 x64_type_subject(builder, type_node));
             }
             field = builder->nodes[field].next_sibling;
+        }
+        // The size is worked out once every field has a type that has one.
+        if (x64_struct_word_count(builder, node) == X64_WORD_COUNT_INVALID) {
+            return x64_fail(builder, X64_BUILD_STATUS_STRUCT_RECURSIVE,
+                            builder->nodes[builder->nodes[node].first_child].payload.field.name);
         }
     }
     return true;

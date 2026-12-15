@@ -1,0 +1,8 @@
+a struct of nothing has zero elements: 0
+elements of a field are assigned, 5 + 7 + 100: 112
+an array literal gives a field its elements: 1439
+a copy has elements of its own, 11 and 22: 1122
+a struct is passed with its array, 1 + 2 + 3 + 4: 10
+a pointer reaches the elements, 2 + 40: 42
+the length of a field and of its slice: 4277
+exit code: 0

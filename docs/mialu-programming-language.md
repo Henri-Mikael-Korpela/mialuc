@@ -422,7 +422,7 @@ A type takes the same number of bytes in a field of a struct, in an element of a
 | `Str`, an [array slice](#array-slices) | 16 |
 | a [dynamic array](#dynamic-arrays) | 32 |
 
-The elements of an array are next to each other, so an array of 3 `I16` values is 6 bytes. A struct is laid out as C lays one out: the fields are in the order that they are written, each at the next place that is a multiple of its alignment, which is its size for a number and a pointer, and 8 for the types of 16 and 32 bytes. The struct has the alignment of the field that has the largest, and its size is a multiple of it. So there are bytes between two fields, or after the last one, only where an alignment needs them:
+The elements of an array are next to each other, so an array of 3 `I16` values is 6 bytes. A struct is laid out as C lays one out: the fields are in the order that they are written, each at the next place that is a multiple of its alignment, which is its size for a number and a pointer, and 8 for the types of 16 and 32 bytes. A field that is an array takes the number of its elements times the size of an element, and has the alignment of an element. The struct has the alignment of the field that has the largest, and its size is a multiple of it. So there are bytes between two fields, or after the last one, only where an alignment needs them:
 
 ```mialu
 Header :: struct ->
@@ -2095,7 +2095,7 @@ An array literal is an expression, so it can also be used without a variable, fo
 
 > **Lessons learnt from C** In C, an array turns into a pointer to its first element as soon as it is passed to a procedure, and the length is lost on the way, so `sizeof` gives the wrong answer there and the callee has to be told the length by another parameter that can be wrong. A parameter that is written like an array is really a pointer. In Mialu, a procedure takes an array slice, which carries its length, also when it is [given an array](#passing-arrays-to-procedures), and an index outside of it traps and does not read or write the memory next to the array.
 
-An array cannot be the type of a parameter, of a global variable (except for the [members of an enum](#reflection), which are constant) or of a returned value, because its elements are in the frame of the procedure that defines it: a parameter would have to be a copy, and the elements of a returned array would be gone when the procedure returns. A procedure that works on the elements of an array takes an [array slice](#array-slices) of them.
+An array cannot be the type of a parameter, of a global variable (except for the [members of an enum](#reflection), which are constant) or of a returned value, because its elements are in the frame of the procedure that defines it: a parameter would have to be a copy, and the elements of a returned array would be gone when the procedure returns. A procedure that works on the elements of an array takes an [array slice](#array-slices) of them. The one place where an array is a value that is kept is a [field of a struct](#structs), where its elements are in the struct.
 
 ### Elements
 
@@ -2605,7 +2605,27 @@ Person :: struct ->
     name: Str
 ```
 
-The type of a field can be a [number](#integers), `Bool`, `Byte`, `Rune`, `Str`, an [enum](#enumerations), another struct, a [pointer](#pointers), a [pointer to a procedure](#pointers-to-procedures), an [array slice](#array-slices), such as `bytes: []Byte`, a [map](#maps), or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It cannot be an [array](#arrays), whose elements are in the frame of a procedure. Where the fields are in memory is in [Sizes in memory](#sizes-in-memory).
+The type of a field can be a [number](#integers), `Bool`, `Byte`, `Rune`, `Str`, an [enum](#enumerations), another struct, a [pointer](#pointers), a [pointer to a procedure](#pointers-to-procedures), an [array slice](#array-slices), such as `bytes: []Byte`, a [map](#maps), or a [dynamic array](#dynamic-arrays), such as `items: [dynamic]Int`, whose elements are on the heap then. It can be an [array](#arrays) of a length that is written, such as `cells: [16]F64`, which is a number or a constant expression of one: its elements are in the struct, one after the other, so the struct has the room of all of them, and a copy of the struct has elements of its own. An array whose length is `const` cannot be a field, because it takes its length from the literal that it is defined with, and a struct cannot contain itself through an array. The elements of the field are read, assigned and sliced as those of any array, as in `m.cells[2] = 5` and `m.cells[1:3]`, and `length_of(m.cells)` is its length, which is part of its type. An array is never assigned as a whole, so `m.cells = other` is an error, as it is for a variable. A struct literal gives the field an array literal, as in `Matrix { cells = [4]F64 { 1.0, 0.0, 0.0, 1.0 } }`, whose elements are copied into the struct, and leaves the field zero, in every element, when its braces are empty. Where the fields are in memory is in [Sizes in memory](#sizes-in-memory).
+
+```mialu
+Color :: struct ->
+    r: Int
+    g: Int
+
+Matrix :: struct ->
+    tag: Byte
+    cells: [4]Int
+    colors: [2]Color
+
+main :: proc() Int ->
+    a := Matrix {}
+    a.cells[1] = 11
+    b := a
+    b.cells[1] = 22
+    return a.cells[1] + b.cells[1]
+```
+
+This returns 33: `b` is a copy of `a` with elements of its own, so changing one of them leaves the other as it was. A struct that has an array is passed to a procedure, and used through a pointer, like any other struct. Its elements are in memory, so the WebAssembly target keeps a variable of such a struct in the frame of its procedure, and does not return one yet, see [WebAssembly](build-target-wasm.md).
 
 The fields of a struct must have names unique to the fieldset. A struct cannot contain itself, since it would never end, as in a field `next: Person` of `Person`, and not through other structs. A pointer to the struct is not the struct, so a field `next: ^Person` is fine because it's a pointer whose size can be determined without the knowing the full struct definition.
 

@@ -256,6 +256,11 @@ typedef struct {
     // the same of the elements.
     uint8_t narrow_bytes;
     uint8_t element_narrow_bytes;
+    // The number of elements of an array whose type says it, as the type of a field does, and -1
+    // for every other type. The type of an array that a variable holds does not say it, and
+    // `wasm_array_length` finds it out from the literal. It is not part of what makes two types the
+    // same, as in the other target.
+    int64_t length;
 } Wasm_Type;
 
 
@@ -933,6 +938,23 @@ static void            wasm_type_measure                      (Wasm_Type type, s
 static bool            wasm_struct_measure                    (Wasm_Builder const *builder,
                                                                Ast_Node_Index struct_node,
                                                                size_t *size, size_t *alignment);
+static bool            wasm_struct_measure_nested             (Wasm_Builder const *builder,
+                                                               Ast_Node_Index struct_node,
+                                                               size_t nesting, size_t *size,
+                                                               size_t *alignment);
+static bool            wasm_field_measure                     (Wasm_Builder const *builder,
+                                                               Wasm_Type type, size_t nesting,
+                                                               size_t *size, size_t *alignment);
+static bool            wasm_type_has_array                    (Wasm_Builder const *builder,
+                                                               Wasm_Type type, size_t depth);
+static bool            wasm_slot_is_array                     (Wasm_Builder const *builder,
+                                                               Wasm_Type type, size_t slot);
+static void            wasm_address_add_write                 (Wasm_Builder *builder,
+                                                               size_t offset_bytes);
+static void            wasm_slot_array_store                  (Wasm_Builder *builder,
+                                                               Ast_Node_Index procedure,
+                                                               Wasm_Type type, size_t slot,
+                                                               size_t address, size_t offset_bytes);
 static void            wasm_slot_place                        (Wasm_Builder const *builder,
                                                                Wasm_Type type, size_t slot,
                                                                size_t *offset_bytes,
@@ -4821,8 +4843,8 @@ static bool wasm_build_code_section_body_field_assignment(Wasm_Builder *builder,
         return wasm_fail(builder, path.status, path.subject);
     }
     Str field_name = builder->nodes[target].payload.field_access.name;
-    if (path.type.kind == WASM_VALUE_TYPE_DYNAMIC) {
-        // A dynamic array is not assigned to as a whole.
+    if (path.type.kind == WASM_VALUE_TYPE_DYNAMIC || path.type.kind == WASM_VALUE_TYPE_ARRAY) {
+        // An array and a dynamic array are not assigned to as a whole.
         return wasm_fail(builder, WASM_BUILD_STATUS_ARRAY_INITIALIZER_INVALID, field_name);
     }
 
@@ -8553,10 +8575,41 @@ static bool wasm_variable_is_in_memory(Wasm_Builder const *builder, Ast_Node_Ind
 
     // A dynamic array that `make` made, or that a call returned, is kept whole, with the values
     // that `destroy` needs.
-    return builder->nodes[variable].node_type == AST_NODE_TYPE_VARIABLE_DEFINITION &&
-           (builder->bindings[variable].is_address_taken ||
-            wasm_variable_is_made(builder, variable) ||
-            wasm_variable_field_is_destroyed(builder, variable));
+    if (builder->nodes[variable].node_type != AST_NODE_TYPE_VARIABLE_DEFINITION) {
+        return false;
+    }
+    if (builder->bindings[variable].is_address_taken || wasm_variable_is_made(builder, variable) ||
+        wasm_variable_field_is_destroyed(builder, variable)) {
+        return true;
+    }
+    // A struct that has an array holds its elements, which are bytes in memory, so it is kept
+    // there too, and its array value is the address of them.
+    Wasm_Type type = wasm_variable_type(builder, variable);
+    return type.kind == WASM_VALUE_TYPE_STRUCT && wasm_type_has_array(builder, type, 0);
+}
+
+/**
+ * Returns whether a value of `type` is a struct that has a field that is an array of a length that
+ * is written, or has a struct that does, at any depth that `WASM_STRUCT_DEPTH_MAX` allows. Such a
+ * struct has its elements in it, which no WebAssembly value can hold, so a value of it is the
+ * address of each of its arrays together with its other values, and the struct itself is kept in
+ * memory, where it is copied byte by byte.
+ */
+static bool wasm_type_has_array(Wasm_Builder const *builder, Wasm_Type type, size_t depth) {
+    if (type.kind != WASM_VALUE_TYPE_STRUCT || depth >= WASM_STRUCT_DEPTH_MAX) {
+        return false;
+    }
+    Ast_Node_Index field = builder->nodes[type.definition].first_child;
+    // Every field is a distinct node, so there cannot be more than there are nodes.
+    for (size_t i = 0; i < builder->node_count && field != AST_NODE_INDEX_NONE; i += 1) {
+        Wasm_Type field_type = wasm_type_of_node(builder, builder->nodes[field].first_child);
+        if (field_type.kind == WASM_VALUE_TYPE_ARRAY ||
+            wasm_type_has_array(builder, field_type, depth + 1)) {
+            return true;
+        }
+        field = builder->nodes[field].next_sibling;
+    }
+    return false;
 }
 
 /**
@@ -8769,6 +8822,13 @@ static size_t wasm_array_length(Wasm_Builder const *builder, Ast_Node_Index expr
         // The members of an enum are as many as the enum has.
         if (wasm_type_info_access_is(builder, current)) {
             return wasm_type_info_member_count(builder, current);
+        }
+
+        // An array that is a field of a struct has its length in its type.
+        if (builder->nodes[current].node_type == AST_NODE_TYPE_FIELD_ACCESS) {
+            Wasm_Type field_type = wasm_expression_type(builder, current);
+            assert(field_type.kind == WASM_VALUE_TYPE_ARRAY && field_type.length >= 0);
+            return (size_t)field_type.length;
         }
 
         assert(builder->nodes[current].node_type == AST_NODE_TYPE_IDENTIFIER);
@@ -10055,6 +10115,7 @@ static Wasm_Type wasm_type_make(Wasm_Value_Type kind) {
         .element_is_c = false,
         .narrow_bytes = 0,
         .element_narrow_bytes = 0,
+        .length = -1,
     };
 }
 
@@ -10727,6 +10788,10 @@ static Wasm_Type wasm_type_of_node(Wasm_Builder const *builder, Ast_Node_Index t
     if (type_node->payload.array_type.length_kind == AST_ARRAY_LENGTH_DYNAMIC) {
         sequence.kind = WASM_VALUE_TYPE_DYNAMIC;
     }
+    if (sequence.kind == WASM_VALUE_TYPE_ARRAY &&
+        type_node->payload.array_type.length_kind == AST_ARRAY_LENGTH_FIXED) {
+        sequence.length = type_node->payload.array_type.length;
+    }
     sequence.element_kind = element.kind;
     sequence.element_definition = element.definition;
     sequence.element_pointee_kind = element.pointee_kind;
@@ -10820,10 +10885,15 @@ static size_t wasm_struct_slots(Wasm_Builder const *builder, Ast_Node_Index stru
             }
         } else if (builder->nodes[type_node].node_type == AST_NODE_TYPE_ARRAY_TYPE) {
             // An array slice is two 32-bit values, its address and its length, like a `Str`, and a
-            // dynamic array has the room that it has as a third.
-            leaf = WASM_VALUE_TYPE_STR;
-            is_dynamic = builder->nodes[type_node].payload.array_type.length_kind ==
-                         AST_ARRAY_LENGTH_DYNAMIC;
+            // dynamic array has the room that it has as a third. An array of a length that is
+            // written is one 32-bit value, the address of its elements, which are in the struct
+            // when it is in memory, and are in the leaf that `wasm_slot_place` finds.
+            Ast_Array_Length_Kind length_kind = builder->nodes[type_node].payload.array_type
+                                                    .length_kind;
+            if (length_kind == AST_ARRAY_LENGTH_OMITTED || length_kind == AST_ARRAY_LENGTH_DYNAMIC) {
+                leaf = WASM_VALUE_TYPE_STR;
+            }
+            is_dynamic = length_kind == AST_ARRAY_LENGTH_DYNAMIC;
         }
 
         if (nested != AST_NODE_INDEX_NONE) {
@@ -11005,6 +11075,51 @@ static void wasm_type_measure(Wasm_Type type, size_t *size, size_t *alignment) {
  */
 static bool wasm_struct_measure(Wasm_Builder const *builder, Ast_Node_Index struct_node,
                                 size_t *size, size_t *alignment) {
+    return wasm_struct_measure_nested(builder, struct_node, 0, size, alignment);
+}
+
+/**
+ * Sets `*size` and `*alignment` of a field of `type`, which is placed in a struct: a struct is
+ * measured, see `wasm_struct_measure`, and an array takes the room of all its elements, one after
+ * the other, with the alignment of an element, so that a field that is an array is in the struct
+ * and not somewhere else. `nesting` is how many arrays of structs the measuring has gone through,
+ * so that a struct that holds an array of itself ends. Returns false when the size cannot be worked
+ * out: the structs are inside each other too deep, or the array has no length that is known.
+ */
+static bool wasm_field_measure(Wasm_Builder const *builder, Wasm_Type type, size_t nesting,
+                               size_t *size, size_t *alignment) {
+    if (type.kind == WASM_VALUE_TYPE_ARRAY) {
+        if (type.length < 0 || nesting >= WASM_STRUCT_DEPTH_MAX) {
+            return false;
+        }
+        Wasm_Type element = wasm_type_element(type);
+        size_t element_size = 0;
+        if (element.kind == WASM_VALUE_TYPE_STRUCT) {
+            if (not wasm_struct_measure_nested(builder, element.definition, nesting + 1,
+                                               &element_size, alignment)) {
+                return false;
+            }
+        } else {
+            wasm_type_measure(element, &element_size, alignment);
+        }
+        if (element_size != 0 && (size_t)type.length > SIZE_MAX / element_size) {
+            return false;
+        }
+        *size = (size_t)type.length * element_size;
+        return true;
+    }
+    if (type.kind == WASM_VALUE_TYPE_STRUCT) {
+        return wasm_struct_measure_nested(builder, type.definition, nesting, size, alignment);
+    }
+    wasm_type_measure(type, size, alignment);
+    return true;
+}
+
+/**
+ * Does the work of `wasm_struct_measure` for a struct that is `nesting` arrays of structs deep.
+ */
+static bool wasm_struct_measure_nested(Wasm_Builder const *builder, Ast_Node_Index struct_node,
+                                       size_t nesting, size_t *size, size_t *alignment) {
     assert(builder->nodes[struct_node].node_type == AST_NODE_TYPE_STRUCT_TYPE);
 
     Ast_Node_Index next_fields[WASM_STRUCT_DEPTH_MAX];
@@ -11043,7 +11158,9 @@ static bool wasm_struct_measure(Wasm_Builder const *builder, Ast_Node_Index stru
                 depth += 1;
                 continue;
             }
-            wasm_type_measure(type, &field_size, &field_alignment);
+            if (not wasm_field_measure(builder, type, nesting, &field_size, &field_alignment)) {
+                return false;
+            }
         }
         places[top] = (places[top] + field_alignment - 1) / field_alignment * field_alignment +
                       field_size;
@@ -11074,14 +11191,9 @@ static void wasm_slot_place(Wasm_Builder const *builder, Wasm_Type type, size_t 
             Wasm_Type field_type = wasm_type_of_node(builder, builder->nodes[field].first_child);
             size_t size = 0;
             size_t alignment = 1;
-            if (field_type.kind != WASM_VALUE_TYPE_STRUCT) {
-                wasm_type_measure(field_type, &size, &alignment);
-            } else {
-                bool is_measured =
-                    wasm_struct_measure(builder, field_type.definition, &size, &alignment);
-                assert(is_measured);
-                (void)is_measured;
-            }
+            bool is_measured = wasm_field_measure(builder, field_type, 0, &size, &alignment);
+            assert(is_measured);
+            (void)is_measured;
             place = (place + alignment - 1) / alignment * alignment;
             size_t slot_count = field_type.kind == WASM_VALUE_TYPE_DYNAMIC
                                     ? WASM_DYNAMIC_SLOT_COUNT
@@ -11672,7 +11784,11 @@ static Str wasm_signature_return_unsupported(Wasm_Builder const *builder,
     size_t count = ast_procedure_return_count(&builder->nodes[signature]);
     for (size_t i = 0; i < count; i += 1) {
         Str name = ast_procedure_return_type_at(&builder->nodes[signature], i);
-        if (wasm_type_of_name(builder, name).kind == WASM_VALUE_TYPE_NONE) {
+        Wasm_Type type = wasm_type_of_name(builder, name);
+        // A struct that has an array is its other values and the address of each array, which is
+        // in the frame of the procedure that returns it, and a frame is gone when it returns, so
+        // such a struct is not returned yet.
+        if (type.kind == WASM_VALUE_TYPE_NONE || wasm_type_has_array(builder, type, 0)) {
             return name;
         }
     }
@@ -11816,10 +11932,7 @@ static bool wasm_struct_field_find(Wasm_Builder const *builder, Ast_Node_Index s
         size_t size = 0;
         size_t alignment = 1;
         if (offset_bytes != NULL) {
-            if (field_type.kind != WASM_VALUE_TYPE_STRUCT) {
-                wasm_type_measure(field_type, &size, &alignment);
-            } else if (not wasm_struct_measure(builder, field_type.definition, &size,
-                                               &alignment)) {
+            if (not wasm_field_measure(builder, field_type, 0, &size, &alignment)) {
                 return false;
             }
             place = (place + alignment - 1) / alignment * alignment;
@@ -11859,9 +11972,12 @@ static bool wasm_check_structs(Wasm_Builder *builder) {
         // be kept anywhere, as is a dynamic array, whose elements in a field are on the heap, and
         // an array is not.
         Ast_Node_Index type = builder->nodes[i].first_child;
+        // An array of a length that is written is in the struct, which is then in memory, see
+        // `wasm_variable_is_in_memory`; one without a length, `[const]`, is not.
         if (builder->nodes[type].node_type == AST_NODE_TYPE_ARRAY_TYPE &&
             builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_OMITTED &&
-            builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_DYNAMIC) {
+            builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_DYNAMIC &&
+            builder->nodes[type].payload.array_type.length_kind != AST_ARRAY_LENGTH_FIXED) {
             return wasm_fail(builder, WASM_BUILD_STATUS_ARRAY_TYPE_MISPLACED,
                              wasm_type_subject(builder, type));
         }
@@ -11886,6 +12002,15 @@ static bool wasm_check_structs(Wasm_Builder *builder) {
         }
         if (wasm_struct_slots(builder, (Ast_Node_Index)i, SIZE_MAX, NULL) ==
             WASM_SLOT_COUNT_INVALID) {
+            Ast_Node_Index first_field = builder->nodes[i].first_child;
+            return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_RECURSIVE,
+                             builder->nodes[first_field].payload.field.name);
+        }
+        // The slots do not go into an array, so a struct that holds an array of itself is found
+        // out by measuring its bytes, which does.
+        size_t size_bytes = 0;
+        size_t alignment_bytes = 1;
+        if (not wasm_struct_measure(builder, (Ast_Node_Index)i, &size_bytes, &alignment_bytes)) {
             Ast_Node_Index first_field = builder->nodes[i].first_child;
             return wasm_fail(builder, WASM_BUILD_STATUS_STRUCT_RECURSIVE,
                              builder->nodes[first_field].payload.field.name);
@@ -12339,10 +12464,83 @@ static void wasm_slots_load(Wasm_Builder *builder, Wasm_Type type, size_t addres
     size_t slot_count = wasm_type_slot_count(builder, type);
     for (size_t slot = 0; slot < slot_count; slot += 1) {
         wasm_write_local_instruction(&builder->writer, WASM_OPCODE_LOCAL_GET, address);
+        if (wasm_slot_is_array(builder, type, slot)) {
+            // The value of an array is where its elements are, which is in the struct.
+            wasm_address_add_write(builder, offset_bytes +
+                                                wasm_slot_offset_bytes(builder, type, slot));
+            continue;
+        }
         wasm_write_memory_instruction(
             &builder->writer, wasm_type_load_opcode(builder, type, slot),
             offset_bytes + wasm_slot_offset_bytes(builder, type, slot));
     }
+}
+
+/**
+ * Returns whether the slot `slot` of a value of `type` is an array that is a field, which is the
+ * address of its elements, and which is in memory as its elements are, and not as a value of 32 bits.
+ */
+static bool wasm_slot_is_array(Wasm_Builder const *builder, Wasm_Type type, size_t slot) {
+    size_t offset_bytes = 0;
+    Wasm_Type leaf = type;
+    wasm_slot_place(builder, type, slot, &offset_bytes, &leaf);
+    // Only the type of a field says its length, and the type of any other array does not.
+    return leaf.kind == WASM_VALUE_TYPE_ARRAY && leaf.length >= 0;
+}
+
+/**
+ * Writes the instructions that add `offset_bytes` to the address on top of the stack, which is
+ * nothing for 0.
+ */
+static void wasm_address_add_write(Wasm_Builder *builder, size_t offset_bytes) {
+    if (offset_bytes == 0) {
+        return;
+    }
+    wasm_write_i32_const(&builder->writer, (int64_t)offset_bytes);
+    wasm_write_byte(&builder->writer, WASM_OPCODE_I32_ADD);
+}
+
+/**
+ * Writes the instructions that store the array that is the slot `slot` of a value of `type`, whose
+ * address is on top of the stack, into the struct at the local `address` plus `offset_bytes`: its
+ * elements are copied there, as many as the array of the field has. The address 0, which is no array
+ * and is what the default value of a struct has for one, makes all of them zero. The address is
+ * held in a scratch local for the test.
+ */
+static void wasm_slot_array_store(Wasm_Builder *builder, Ast_Node_Index procedure, Wasm_Type type,
+                                  size_t slot, size_t address, size_t offset_bytes) {
+    size_t place_bytes = 0;
+    Wasm_Type leaf = type;
+    wasm_slot_place(builder, type, slot, &place_bytes, &leaf);
+    size_t size_bytes = 0;
+    size_t alignment_bytes = 1;
+    bool is_measured = wasm_field_measure(builder, leaf, 0, &size_bytes, &alignment_bytes);
+    assert(is_measured);
+    (void)is_measured;
+    size_t held = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
+    Wasm_Writer *writer = &builder->writer;
+
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_SET, held);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, held);
+    wasm_write_byte(writer, WASM_OPCODE_I32_EQZ);
+    wasm_structured_begin(builder, WASM_OPCODE_IF);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address);
+    wasm_address_add_write(builder, offset_bytes + place_bytes);
+    wasm_write_i32_const(writer, 0);
+    wasm_write_i32_const(writer, (int64_t)size_bytes);
+    wasm_write_byte(writer, WASM_OPCODE_PREFIX_MISC);
+    wasm_write_unsigned(writer, WASM_OPCODE_MISC_MEMORY_FILL);
+    wasm_write_byte(writer, 0x00);
+    wasm_write_byte(writer, WASM_OPCODE_ELSE);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, address);
+    wasm_address_add_write(builder, offset_bytes + place_bytes);
+    wasm_write_local_instruction(writer, WASM_OPCODE_LOCAL_GET, held);
+    wasm_write_i32_const(writer, (int64_t)size_bytes);
+    wasm_write_byte(writer, WASM_OPCODE_PREFIX_MISC);
+    wasm_write_unsigned(writer, WASM_OPCODE_MISC_MEMORY_COPY);
+    wasm_write_byte(writer, 0x00);
+    wasm_write_byte(writer, 0x00);
+    wasm_write_byte(writer, WASM_OPCODE_END);
 }
 
 /**
@@ -12354,6 +12552,10 @@ static void wasm_slots_load(Wasm_Builder *builder, Wasm_Type type, size_t addres
 static void wasm_slots_load_from_stack(Wasm_Builder *builder, Ast_Node_Index procedure,
                                        Wasm_Type type, size_t offset_bytes) {
     if (wasm_type_slot_count(builder, type) == 1) {
+        if (wasm_slot_is_array(builder, type, 0)) {
+            wasm_address_add_write(builder, offset_bytes + wasm_slot_offset_bytes(builder, type, 0));
+            return;
+        }
         wasm_write_memory_instruction(
             &builder->writer, wasm_type_load_opcode(builder, type, 0), offset_bytes);
         return;
@@ -12374,6 +12576,10 @@ static void wasm_slots_store(Wasm_Builder *builder, Ast_Node_Index procedure, Wa
                              size_t address, size_t offset_bytes) {
     size_t slot_count = wasm_type_slot_count(builder, type);
     for (size_t slot = slot_count; slot > 0; slot -= 1) {
+        if (wasm_slot_is_array(builder, type, slot - 1)) {
+            wasm_slot_array_store(builder, procedure, type, slot - 1, address, offset_bytes);
+            continue;
+        }
         byte kind = wasm_type_slot_kind(builder, type, slot - 1);
         size_t held = wasm_scratch_local_index(builder, procedure, WASM_SCRATCH_TEMPORARY_32);
         if (kind == WASM_TYPE_I64) {
