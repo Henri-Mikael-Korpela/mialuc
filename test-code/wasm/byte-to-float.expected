@@ -1,0 +1,6 @@
+A Byte of 255 as an F64, and of 200 as an F32: 255 200
+200 * 3 / 4 with a cast of each byte, 150: 150
+An element of a slice, 20 * 0.5 = 10: 10
+A field, 7 + 2 * 256 = 519: 519
+What a pointer points to, 33: 33
+exit code: 0

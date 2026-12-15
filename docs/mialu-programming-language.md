@@ -622,7 +622,7 @@ A procedure of C or of JavaScript can take and give them. Only the bits of the t
 
 A `Byte` is an unsigned 8-bit integer: it holds the numbers from 0 to 255. It can be used to represent individual bytes of memory. The default value for `Byte` is `0`.
 
-A `Byte` is made an `Int` with a [cast](#casts), `cast(Int)b`, which never loses anything, and the built-in procedure [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` that is from 0 to 255.
+A `Byte` is made an `Int` with a [cast](#casts), `cast(Int)b`, which never loses anything, and an `F32` or an `F64` with a cast as well, `cast(F64)b`, in one step and without a cast to an `Int` first: every number from 0 to 255 is exact in both, so the float is the number of the byte. The cast is written before a variable, an element, a field or what a pointer points to, as it is for any other operand, so `cast(F64)pixels[i] * 0.5` is the product of the float of the element and `0.5`. And the built-in procedure [`try_int_to_byte`](#try_int_to_byte) makes a `Byte` of an `Int` that is from 0 to 255.
 
 An untyped integer from 0 to 255, which is a literal, a constant without a type or a constant expression of them, is a `Byte` where a `Byte` is wanted, so `b : Byte = 200`, `b >= 65` and `[3]Byte { 1, 2, 3 }` need no conversion, and `b : Byte = 300` is an error, see [Untyped constants](#constants). An `Int` is never a `Byte`, whatever its value, because its value is known only when the program runs.
 

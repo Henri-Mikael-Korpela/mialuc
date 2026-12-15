@@ -1,0 +1,7 @@
+a Byte of 255 as an F64, 255: 255.000000
+200 * 3 / 4 with casts, 150: 150.000000
+a Byte as an F32, then an F64, 129: 129.000000
+an element, 20 * 0.5 = 10: 10.000000
+a field, 7 + 2 * 256 = 519: 519.000000
+what a pointer points to, 33: 33.000000
+exit code: 0
